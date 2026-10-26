@@ -1,3 +1,10 @@
+const path = require("path");
+
+// Must run before nativewind loads; see tailwind-v3-resolve.js.
+const tailwindV3Resolve = path.resolve(__dirname, "tailwind-v3-resolve.js");
+require(tailwindV3Resolve);
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --require ${tailwindV3Resolve}`;
+
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
 
