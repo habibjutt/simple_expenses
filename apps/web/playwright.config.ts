@@ -11,6 +11,10 @@ import path from "path";
 
 const authFile = path.join(__dirname, "playwright/.auth/user.json");
 
+// Point the tests at an already-running dev server on another port with
+// PLAYWRIGHT_BASE_URL (e.g. http://localhost:3002); otherwise one is started on 3000.
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -19,7 +23,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: "html",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL,
     trace: "on-first-retry",
   },
 
@@ -64,11 +68,18 @@ export default defineConfig({
       },
       dependencies: ["setup"],
     },
+
+    // 5. REST API (v1) tests — no browser; each test seeds its own user and
+    //    authenticates with a bearer token (see e2e/fixtures/api.ts).
+    {
+      name: "api",
+      testMatch: /api\/.*\.spec\.ts/,
+    },
   ],
 
   webServer: {
     command: "npm run dev",
-    url: "http://localhost:3000",
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
   },
