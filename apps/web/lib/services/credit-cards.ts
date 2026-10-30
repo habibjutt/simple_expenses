@@ -7,7 +7,6 @@
  * ServiceErrors in ./errors.
  */
 
-import { db } from "@/lib/db";
 import { checkCanAddCreditCard, withUserPlanLock } from "@/lib/plan-guards";
 import { CreditCardSchema } from "@/lib/validations/credit-card";
 import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
@@ -114,8 +113,12 @@ export async function updateCreditCard(
 
 /** Deletes a card and, with it, its transactions and invoices (onDelete: Cascade). */
 export async function deleteCreditCard(userId: string, cardId: string) {
-  const { count } = await db.credit_card.deleteMany({
-    where: { id: cardId, userId },
+  // Under the user's lock, so it can't race a transaction being written
+  const count = await withUserPlanLock(userId, async ({ tx }) => {
+    const result = await tx.credit_card.deleteMany({
+      where: { id: cardId, userId },
+    });
+    return result.count;
   });
   if (count === 0) throw new NotFoundError("Credit card not found");
 }

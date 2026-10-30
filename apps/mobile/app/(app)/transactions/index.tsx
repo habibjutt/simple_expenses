@@ -2,13 +2,14 @@ import { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { auth, transactions } from "@simple-expenses/api";
+import { transactions } from "@simple-expenses/api";
 import type { Transaction } from "@simple-expenses/types";
 import { ListSkeleton } from "../../../components/ScreenLoader";
 import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { colors, fonts, shadow } from "../../../lib/theme";
+import { useCurrency } from "../../../hooks/useCurrency";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -23,6 +24,14 @@ const TYPE_CFG = {
 
 function currencyOf(tx: Transaction) {
   return tx.creditCard?.currency ?? tx.bankAccount?.currency;
+}
+
+// What a row is, from its amount's sign (expense positive, income negative),
+// as on web; a stored type can disagree (recurring income used to be saved as
+// "expense"). Both legs of a transfer are their own kind.
+function kindOf(tx: Transaction): "income" | "expense" | "transfer" {
+  if (isTransfer(tx)) return "transfer";
+  return tx.amount < 0 ? "income" : "expense";
 }
 
 // Either leg of a transfer, which the server refuses to edit
@@ -58,12 +67,8 @@ export default function TransactionsScreen() {
     queryFn: () => transactions.list({ month, year }),
   });
 
-  // The currency for the totals when no row can give one
-  const { data: me } = useQuery({
-    queryKey: ["me"],
-    queryFn: () => auth.me(),
-    staleTime: 60_000,
-  });
+  // The currency for the totals when the rows don't agree on one
+  const preferredCurrency = useCurrency();
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => transactions.delete(id),
@@ -87,15 +92,20 @@ export default function TransactionsScreen() {
   const totals = useMemo(() => {
     let income = 0, expense = 0;
     for (const t of visible) {
-      if (t.type === "income") income += Math.abs(t.amount);
-      else if (t.type === "expense") expense += Math.abs(t.amount);
+      const kind = kindOf(t);
+      if (kind === "income") income += Math.abs(t.amount);
+      else if (kind === "expense") expense += Math.abs(t.amount);
     }
     return { income, expense, net: income - expense };
   }, [visible]);
 
   // The totals add up the rows' amounts, so show them in the rows' currency
-  // (the first row's, if the accounts differ)
-  const totalsCurrency = (visible[0] && currencyOf(visible[0])) ?? me?.preferredCurrency;
+  // when they all share one; with none, or a mix, use the user's currency
+  const totalsCurrency = useMemo(() => {
+    const currencies = new Set(visible.map(currencyOf));
+    const only = currencies.size === 1 ? [...currencies][0] : undefined;
+    return only ?? preferredCurrency;
+  }, [visible, preferredCurrency]);
 
   function handleEdit(tx: (typeof visible)[0]) {
     router.push({
@@ -217,7 +227,8 @@ export default function TransactionsScreen() {
           </View>
         }
         renderItem={({ item: tx }) => {
-          const cfg = TYPE_CFG[tx.type as keyof typeof TYPE_CFG] ?? TYPE_CFG.expense;
+          const kind = kindOf(tx);
+          const cfg = TYPE_CFG[kind];
           const accountName = tx.creditCard?.name ?? tx.bankAccount?.name;
           return (
             <View style={[s.row, shadow.card]}>
@@ -233,8 +244,8 @@ export default function TransactionsScreen() {
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={[s.amt, { color: tx.type === "income" ? colors.success : tx.type === "transfer" ? colors.primary : colors.text }]}>
-                  {tx.type === "income" ? "+" : tx.type === "expense" ? "−" : ""}{formatCurrency(Math.abs(tx.amount), currencyOf(tx))}
+                <Text style={[s.amt, { color: kind === "income" ? colors.success : kind === "transfer" ? colors.primary : colors.text }]}>
+                  {kind === "income" ? "+" : kind === "expense" ? "−" : ""}{formatCurrency(Math.abs(tx.amount), currencyOf(tx))}
                 </Text>
                 {tx.installments > 1 && (
                   <Text style={s.installment}>{tx.installmentNumber}/{tx.installments}</Text>

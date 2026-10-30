@@ -7,7 +7,6 @@
  * ServiceErrors in ./errors.
  */
 
-import { db } from "@/lib/db";
 import { checkCanAddBankAccount, withUserPlanLock } from "@/lib/plan-guards";
 import { BankAccountSchema } from "@/lib/validations/bank-account";
 import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
@@ -105,8 +104,12 @@ export async function updateBankAccount(
 
 /** Deletes an account and, with it, its transactions (onDelete: Cascade). */
 export async function deleteBankAccount(userId: string, accountId: string) {
-  const { count } = await db.bank_account.deleteMany({
-    where: { id: accountId, userId },
+  // Under the user's lock, so it can't race a transaction being written
+  const count = await withUserPlanLock(userId, async ({ tx }) => {
+    const result = await tx.bank_account.deleteMany({
+      where: { id: accountId, userId },
+    });
+    return result.count;
   });
   if (count === 0) throw new NotFoundError("Bank account not found");
 }

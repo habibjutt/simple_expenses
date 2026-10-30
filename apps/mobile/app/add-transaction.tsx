@@ -33,6 +33,9 @@ import { colors, fonts, shadow } from "../lib/theme";
 
 type TxType = "expense" | "income" | "transfer";
 
+/** Same cap as the server (MAX_INSTALLMENTS in the transactions service). */
+const MAX_INSTALLMENTS = 60;
+
 const TYPE_CONFIG: Record<TxType, { label: string; icon: keyof typeof Ionicons.glyphMap; color: string; dim: string }> = {
   expense:  { label: "Expense",  icon: "arrow-up-circle",   color: colors.danger,  dim: colors.dangerDim },
   income:   { label: "Income",   icon: "arrow-down-circle",  color: colors.success, dim: colors.successDim },
@@ -290,17 +293,19 @@ export default function AddTransactionScreen() {
     const amt = parseFloat(amount);
 
     if (txType === "transfer") {
-      transferMutation.mutate({
+      // The description names both legs of the transfer, as on web.
+      const payload: TransferInput = {
         fromBankAccountId: fromAccountId,
         toBankAccountId: toAccountId,
         amount: amt,
         date: dateStr,
-        notes: notes || undefined,
-      });
+        description: name.trim() || undefined,
+      };
+      transferMutation.mutate(payload);
     } else {
       const signedAmount = txType === "income" ? -amt : amt;
       const numInstallments =
-        txType === "expense" && accountType === "card" ? Math.max(1, parseInt(installments) || 1) : 1;
+        txType === "expense" && accountType === "card" ? Math.min(MAX_INSTALLMENTS, Math.max(1, parseInt(installments) || 1)) : 1;
 
       const payload: CreateTransactionInput = {
         name: name.trim() || (txType === "income" ? "Income" : "Expense"),
@@ -468,7 +473,7 @@ export default function AddTransactionScreen() {
                   style={s.inputField}
                   value={name}
                   onChangeText={handleNameChange}
-                  placeholder={txType === "transfer" ? "Transfer note…" : "What was this for?"}
+                  placeholder={txType === "transfer" ? "What is this transfer for?" : "What was this for?"}
                   placeholderTextColor={colors.textMuted}
                 />
               </View>
@@ -620,12 +625,23 @@ export default function AddTransactionScreen() {
                       <TextInput
                         style={s.inputField}
                         value={installments}
-                        onChangeText={setInstallments}
+                        onChangeText={(text) => {
+                          const digits = text.replace(/\D/g, "").slice(0, 3);
+                          setInstallments(
+                            digits !== "" && Number(digits) > MAX_INSTALLMENTS
+                              ? String(MAX_INSTALLMENTS)
+                              : digits,
+                          );
+                        }}
+                        maxLength={3}
                         placeholder="1"
                         placeholderTextColor={colors.textMuted}
                         keyboardType="number-pad"
                       />
                     </View>
+                    <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 6 }}>
+                      Up to {MAX_INSTALLMENTS} installments
+                    </Text>
                   </View>
                 )}
 

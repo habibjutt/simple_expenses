@@ -1,7 +1,8 @@
 /**
  * lib/services/transactions.ts
  *
- * Editing and deleting transactions and moving money between accounts. The
+ * Creating, editing and deleting transactions and moving money between
+ * accounts. The
  * server actions (app/api/transaction-action.ts) and the v1 routes
  * (app/api/v1/transactions) both call these, so web and mobile follow the same
  * rules. Failures are thrown as the ServiceErrors in ./errors.
@@ -13,17 +14,22 @@
  * can't overwrite each other.
  */
 
+import type { ZodType } from "zod";
 import { parseTransactionDate } from "@/lib/api-auth";
 import { validateUserCategory } from "@/lib/category-validation";
-import { withUserPlanLock } from "@/lib/plan-guards";
+import { checkCanAddTransaction, withUserPlanLock } from "@/lib/plan-guards";
 import { sanitizeString } from "@/lib/sanitize";
-import { NotFoundError, ValidationError } from "./errors";
+import { CreateTransactionSchema } from "@/lib/validations/transaction";
+import { NotFoundError, PlanLimitError, ValidationError } from "./errors";
 
 /** The largest amount (in either direction) a transaction or transfer can have. */
 export const MAX_AMOUNT = 1e12;
 
 const MAX_NAME_LENGTH = 255;
 const MAX_NOTES_LENGTH = 500;
+
+/** Most installments a purchase can be split into. */
+export const MAX_INSTALLMENTS = 60;
 
 /** Float noise smaller than this doesn't count as crossing a limit. */
 const EPSILON = 1e-9;
@@ -42,7 +48,7 @@ export function asRecord(input: unknown): Record<string, unknown> {
 }
 
 /**
- * An amount: a number or a numeric string that is finite, not zero and at most
+ * An amount: a number or a plain decimal string that is finite, not zero and at most
  * MAX_AMOUNT in either direction. The sign is kept (expense positive, income
  * negative).
  */
@@ -50,7 +56,8 @@ export function parseAmount(raw: unknown): number {
   let amount: number;
   if (typeof raw === "number") {
     amount = raw;
-  } else if (typeof raw === "string" && raw.trim() !== "") {
+  } else if (typeof raw === "string" && /^-?(\d+\.?\d*|\.\d+)$/.test(raw)) {
+    // Plain decimals only: not "0x10", "1e3", " 5 " or "Infinity"
     amount = Number(raw);
   } else {
     throw new ValidationError("amount must be a number");
@@ -132,6 +139,341 @@ export function assertAccountCanChange(
       `Insufficient funds. Available: ${account.currentBalance}, Requested: ${delta}`,
     );
   }
+}
+
+// ─── Create ───────────────────────────────────────────────────────────────────
+
+export type RecurringFrequency = "daily" | "weekly" | "monthly" | "yearly";
+
+/** The day `day` of the month `month` (0-based, may overflow) as a UTC date, or its last day if the month is shorter. */
+function utcDayOfMonth(year: number, month: number, day: number): Date {
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(day, lastDay)));
+}
+
+/**
+ * The date after `from` that a recurring transaction repeats on, in UTC. A
+ * month or year that is too short for the day lands on its last day (31 Jan
+ * repeats on 28/29 Feb, not on 3 Mar). `anchorDay` is the day of the month the
+ * series started on (the template's own date); monthly and yearly dates are
+ * computed from it so a short month doesn't pull later ones down (31 Jan, 28
+ * Feb, 31 Mar, 30 Apr). It defaults to the day of `from`.
+ */
+export function computeNextRecurDate(
+  from: Date,
+  frequency: string,
+  anchorDay?: number,
+): Date {
+  const y = from.getUTCFullYear();
+  const m = from.getUTCMonth();
+  const d = from.getUTCDate();
+  const day = anchorDay ?? d;
+  const time = from.getTime() - Date.UTC(y, m, d);
+  switch (frequency) {
+    case "daily":
+      return new Date(Date.UTC(y, m, d + 1) + time);
+    case "weekly":
+      return new Date(Date.UTC(y, m, d + 7) + time);
+    case "monthly":
+      return new Date(utcDayOfMonth(y, m + 1, day).getTime() + time);
+    case "yearly":
+      return new Date(utcDayOfMonth(y + 1, m, day).getTime() + time);
+    default:
+      return new Date(from);
+  }
+}
+
+/** Runs one of the CreateTransactionSchema fields, with the first problem as a ValidationError. */
+function checked<T>(schema: ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new ValidationError(result.error.issues[0].message);
+  }
+  return result.data;
+}
+
+/** "", null and undefined count as not given. */
+const isBlank = (value: unknown) =>
+  value === undefined || value === null || value === "";
+
+/** An id field: text, or not given. */
+function parseId(value: unknown, label: string): string | null {
+  if (isBlank(value)) return null;
+  if (typeof value !== "string") {
+    throw new ValidationError(`${label} must be text`);
+  }
+  return value;
+}
+
+/**
+ * A whole number of installments from 1 to MAX_INSTALLMENTS, as a number or a
+ * numeric string (form data). Not given means 1.
+ */
+export function parseInstallments(raw: unknown): number {
+  if (isBlank(raw)) return 1;
+  const n =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && raw.trim() !== ""
+        ? Number(raw)
+        : NaN;
+  if (!Number.isInteger(n) || n < 1 || n > MAX_INSTALLMENTS) {
+    throw new ValidationError(
+      `installments must be a whole number from 1 to ${MAX_INSTALLMENTS}`,
+    );
+  }
+  return n;
+}
+
+export interface CreateTransactionInput {
+  name: unknown;
+  /** Expense positive, income (cashback, refunds) negative. */
+  amount: unknown;
+  date: unknown;
+  category: unknown;
+  notes?: unknown;
+  creditCardId?: unknown;
+  bankAccountId?: unknown;
+  installments?: unknown;
+  isRecurring?: unknown;
+  recurringFrequency?: unknown;
+  recurringEndDate?: unknown;
+  /** Only "expense" and "income" are accepted, and the amount's sign decides anyway. */
+  type?: unknown;
+}
+
+/**
+ * Adds a transaction to one of the user's cards or accounts and moves its
+ * balance. Returns the new row; for an installment plan, the parent row (the
+ * original purchase), with the installments created under it.
+ *
+ * - The sign of the amount decides the type: expense positive, income
+ *   negative, whatever `type` says.
+ * - A card expense can't take the available balance below 0, cashback can't
+ *   take it above the limit, and a bank expense can't take the balance below 0.
+ * - Installments (credit cards only) are a whole number from 1 to
+ *   MAX_INSTALLMENTS, one per bill from the first bill the purchase falls in:
+ *   a purchase after the bill-generation day goes on the next month's bill,
+ *   one on or before it stays on this month's.
+ * - A recurring transaction repeats on its frequency until its end date (the
+ *   cron route creates the repeats); it can't also be an installment plan.
+ * - The plan limit, the balance check and the inserts run under the user's
+ *   plan lock, so overlapping requests can't overspend or pass the limit.
+ */
+export async function createTransaction(userId: string, input: unknown) {
+  // Cheap early refusal; checked again under the lock below
+  const guard = await checkCanAddTransaction(userId);
+  if (!guard.allowed) throw new PlanLimitError(guard);
+
+  const body = asRecord(input);
+  const shape = CreateTransactionSchema.shape;
+
+  if (typeof body.name !== "string")
+    throw new ValidationError("Name is required");
+  const name = checked(shape.name, body.name);
+  if (!name) throw new ValidationError("Name is required");
+
+  const amount = parseAmount(body.amount);
+  const date = parseDay(body.date);
+
+  if (typeof body.category !== "string") {
+    throw new ValidationError("Category is required");
+  }
+  const category = checked(shape.category, body.category);
+  if (!category) throw new ValidationError("Category is required");
+  assertNotTransferCategory(category);
+
+  if (body.type === "transfer") {
+    throw new ValidationError("Use a transfer to move money between accounts");
+  }
+
+  let notes: string | null = null;
+  if (!isBlank(body.notes)) {
+    if (typeof body.notes !== "string") {
+      throw new ValidationError("Notes must be text");
+    }
+    notes = checked(shape.notes, body.notes) || null;
+  }
+
+  const creditCardId = parseId(body.creditCardId, "creditCardId");
+  const bankAccountId = parseId(body.bankAccountId, "bankAccountId");
+  if (!creditCardId && !bankAccountId) {
+    throw new ValidationError(
+      "Either a credit card or a bank account must be selected",
+    );
+  }
+  if (creditCardId && bankAccountId) {
+    throw new ValidationError(
+      "Cannot use both a credit card and a bank account for the same transaction",
+    );
+  }
+
+  const installments = parseInstallments(body.installments);
+  if (installments > 1 && !creditCardId) {
+    throw new ValidationError("Installments are only for credit cards");
+  }
+
+  let isRecurring = false;
+  if (!isBlank(body.isRecurring)) {
+    if (typeof body.isRecurring !== "boolean") {
+      throw new ValidationError("isRecurring must be true or false");
+    }
+    isRecurring = body.isRecurring;
+  }
+  let recurringFrequency: RecurringFrequency | null = null;
+  let recurringEndDate: Date | null = null;
+  if (isRecurring) {
+    if (isBlank(body.recurringFrequency)) {
+      throw new ValidationError("Please select a recurring frequency");
+    }
+    recurringFrequency = checked(
+      shape.recurringFrequency,
+      body.recurringFrequency,
+    ) as RecurringFrequency;
+    if (installments > 1) {
+      throw new ValidationError(
+        "A recurring transaction can't be split into installments",
+      );
+    }
+    if (!isBlank(body.recurringEndDate)) {
+      if (typeof body.recurringEndDate !== "string") {
+        throw new ValidationError("Invalid end date");
+      }
+      recurringEndDate = new Date(body.recurringEndDate);
+      if (isNaN(recurringEndDate.getTime())) {
+        throw new ValidationError("Invalid end date");
+      }
+      if (recurringEndDate < date) {
+        throw new ValidationError("End date can't be before the start date");
+      }
+    }
+  }
+
+  // The sign of the amount decides the type, whatever the client sends
+  const type = amount < 0 ? "income" : "expense";
+
+  // validateUserCategory uses the shared connection pool, so it can't run
+  // inside the lock (see withUserPlanLock)
+  const categoryCheck = await validateUserCategory(userId, category, type);
+  if (!categoryCheck.valid) throw new ValidationError(categoryCheck.error!);
+
+  const nextRecurDate = recurringFrequency
+    ? computeNextRecurDate(date, recurringFrequency)
+    : null;
+  const recurring = isRecurring
+    ? {
+        isRecurring: true,
+        recurringFrequency,
+        recurringEndDate,
+        isRecurringActive: true,
+        nextRecurDate,
+      }
+    : {};
+
+  // Parallel requests all pass the checks above before any of them inserts,
+  // and would all read the same balance, so everything from here on runs under
+  // the user's plan lock: check again, read the account, write.
+  return withUserPlanLock(userId, async (lock) => {
+    const { tx } = lock;
+
+    const lockedGuard = await checkCanAddTransaction(userId, lock);
+    if (!lockedGuard.allowed) throw new PlanLimitError(lockedGuard);
+
+    if (creditCardId) {
+      const card = await tx.credit_card.findFirst({
+        where: { id: creditCardId, userId },
+      });
+      if (!card) throw new NotFoundError("Credit card not found");
+      assertCardCanChange(card, amount);
+
+      let created;
+      if (installments > 1) {
+        created = await tx.transaction.create({
+          data: {
+            name: `${name} (${installments} installments)`,
+            amount,
+            date,
+            category,
+            notes,
+            installments,
+            creditCardId,
+            installmentNumber: 0, // 0 marks the parent
+            type,
+          },
+        });
+
+        // A purchase after the bill-generation day goes on the next month's
+        // bill; one on or before it stays on this month's
+        const first = date.getUTCDate() > card.billGenerationDate ? 1 : 0;
+        const perInstallment = amount / installments;
+        for (let i = 1; i <= installments; i++) {
+          await tx.transaction.create({
+            data: {
+              name: `${name} (${i}/${installments})`,
+              amount: perInstallment,
+              date: utcDayOfMonth(
+                date.getUTCFullYear(),
+                date.getUTCMonth() + first + (i - 1),
+                card.billGenerationDate,
+              ),
+              category,
+              notes,
+              installments,
+              parentTransactionId: created.id,
+              installmentNumber: i,
+              creditCardId,
+              type,
+            },
+          });
+        }
+      } else {
+        created = await tx.transaction.create({
+          data: {
+            name,
+            amount,
+            date,
+            category,
+            notes,
+            installments,
+            creditCardId,
+            type,
+            ...recurring,
+          },
+        });
+      }
+
+      await tx.credit_card.update({
+        where: { id: card.id },
+        data: { availableBalance: { decrement: amount } },
+      });
+      return created;
+    }
+
+    const account = await tx.bank_account.findFirst({
+      where: { id: bankAccountId!, userId },
+    });
+    if (!account) throw new NotFoundError("Bank account not found");
+    assertAccountCanChange(account, amount);
+
+    const created = await tx.transaction.create({
+      data: {
+        name,
+        amount,
+        date,
+        category,
+        notes,
+        installments,
+        bankAccountId: account.id,
+        type,
+        ...recurring,
+      },
+    });
+    await tx.bank_account.update({
+      where: { id: account.id },
+      data: { currentBalance: { decrement: amount } },
+    });
+    return created;
+  });
 }
 
 // ─── Update ───────────────────────────────────────────────────────────────────
@@ -379,6 +721,21 @@ export interface TransferInput {
     fromAccountName: string,
     toAccountName: string,
   ) => { from: string; to: string };
+}
+
+/**
+ * The leg names web and mobile give a transfer: "Transfer to <account>:
+ * <description>" on the source and "Transfer from <account>: <description>"
+ * on the destination ("Transfer" when there is no description).
+ */
+export function transferLegNames(
+  description?: string | null,
+): TransferInput["legNames"] {
+  const label = description || "Transfer";
+  return (from, to) => ({
+    from: `Transfer to ${to}: ${label}`,
+    to: `Transfer from ${from}: ${label}`,
+  });
 }
 
 /**

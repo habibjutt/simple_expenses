@@ -16,6 +16,7 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { getEffectivePlan } from "@/lib/subscription";
 import { getPlanLimits, type EffectivePlan, type PlanTier } from "@/lib/plans";
+import { LockTimeoutError } from "@/lib/services/errors";
 
 export interface GuardResult {
   allowed: boolean;
@@ -61,6 +62,10 @@ type GuardDb = Pick<typeof db, "credit_card" | "bank_account" | "transaction">;
  *  - Don't open a nested `$transaction`; `lock.tx` is already one.
  *  - Don't await anything slow (a request body, the network): the lock and a
  *    connection are held until `fn` returns.
+ *
+ * If the lock or a connection can't be had within the timeout, or `fn` runs
+ * past it (Prisma P2028), nothing is changed and a LockTimeoutError is thrown
+ * (v1: 503 with Retry-After) instead of a raw Prisma error.
  */
 export async function withUserPlanLock<T>(
   userId: string,
@@ -68,16 +73,24 @@ export async function withUserPlanLock<T>(
 ): Promise<T> {
   const plan = await getEffectivePlan(userId);
 
-  return db.$transaction(
-    async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`plan-limits:${userId}`}, 0))`;
-      return fn({ tx, plan });
-    },
-    // Time spent waiting for the lock counts towards the timeout, and a burst
-    // queues for pooled connections too. The defaults (2s and 5s) are too short
-    // for a large one.
-    { maxWait: 10_000, timeout: 10_000 },
-  );
+  try {
+    return await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`plan-limits:${userId}`}, 0))`;
+        return fn({ tx, plan });
+      },
+      // Time spent waiting for the lock counts towards the timeout, and a burst
+      // queues for pooled connections too. The defaults (2s and 5s) are too short
+      // for a large one.
+      { maxWait: 10_000, timeout: 10_000 },
+    );
+  } catch (error) {
+    // P2028: the transaction couldn't start in time, or ran out of time
+    if ((error as { code?: unknown } | null)?.code === "P2028") {
+      throw new LockTimeoutError();
+    }
+    throw error;
+  }
 }
 
 // ─── Credit Cards ─────────────────────────────────────────────────────────────

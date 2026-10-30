@@ -25,8 +25,31 @@ export class PlanLimitError extends ServiceError {
   }
 }
 
+/**
+ * The per-user lock (withUserPlanLock) couldn't be had, or the work under it
+ * didn't finish, in time: the server is stalled or the user's requests are
+ * queued behind a slow one. Nothing was changed. v1: 503 with Retry-After.
+ */
+export class LockTimeoutError extends ServiceError {
+  constructor() {
+    super("The server is busy right now. Please try again in a moment.");
+  }
+}
+
+/** Seconds a client is told to wait before retrying after a LockTimeoutError. */
+export const LOCK_RETRY_AFTER_SECONDS = 5;
+
 /** The v1 response for a ServiceError; rethrows anything else. */
 export function toApiResponse(error: unknown): Response {
+  if (error instanceof LockTimeoutError) {
+    return Response.json(
+      { error: error.message },
+      {
+        status: 503,
+        headers: { "Retry-After": String(LOCK_RETRY_AFTER_SECONDS) },
+      },
+    );
+  }
   if (error instanceof PlanLimitError) return api.planLimit(error.guard);
   if (error instanceof NotFoundError) return api.notFound(error.message);
   if (error instanceof ServiceError) return api.badRequest(error.message);
