@@ -80,7 +80,7 @@ export function rateLimit(
 /** Read operations (GET): 120 req / 60 s per IP */
 export const READ_LIMIT: RateLimitConfig = { max: 120, windowSeconds: 60 };
 
-/** Write operations (POST/PUT/DELETE): 40 req / 60 s per IP */
+/** Write operations (POST/PUT/PATCH/DELETE): 40 req / 60 s per IP */
 export const WRITE_LIMIT: RateLimitConfig = { max: 40, windowSeconds: 60 };
 
 /** Expensive operations (exports, reports): 10 req / 60 s per IP */
