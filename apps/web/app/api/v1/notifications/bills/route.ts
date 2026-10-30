@@ -1,40 +1,29 @@
 import { getApiUser, api } from "@/lib/api-auth";
-import { db } from "@/lib/db";
+import { getUpcomingBills } from "@/lib/services/notifications";
 
 // GET /api/v1/notifications/bills
-// Returns unpaid invoices due in the next 7 days
+// The same bills the web bell shows: unpaid, not dismissed, due today up to 14
+// days ahead. paymentDueDate is the UTC-midnight calendar day; invoiceId is
+// null while the bill has no invoice row yet (its amount comes from the
+// transactions in the billing window).
 export async function GET(request: Request) {
   const user = await getApiUser(request);
   if (!user) return api.unauthorized();
 
-  const today = new Date();
-  const in7Days = new Date();
-  in7Days.setDate(today.getDate() + 7);
-
-  const upcomingInvoices = await db.invoice.findMany({
-    where: {
-      creditCard: { userId: user.id },
-      isPaid: false,
-      paymentDueDate: { gte: today, lte: in7Days },
-    },
-    include: {
-      creditCard: { select: { id: true, name: true } },
-    },
-    orderBy: { paymentDueDate: "asc" },
-  });
+  const bills = await getUpcomingBills(user.id);
 
   return api.ok({
-    count: upcomingInvoices.length,
-    bills: upcomingInvoices.map((inv) => ({
-      invoiceId: inv.id,
-      creditCardId: inv.creditCardId,
-      creditCardName: inv.creditCard.name,
-      totalAmount: inv.totalAmount,
-      paymentDueDate: inv.paymentDueDate,
-      daysUntilDue: Math.ceil(
-        (inv.paymentDueDate.getTime() - today.getTime()) /
-          (1000 * 60 * 60 * 24),
-      ),
+    count: bills.length,
+    bills: bills.map((b) => ({
+      invoiceId: b.invoiceId,
+      creditCardId: b.cardId,
+      creditCardName: b.cardName,
+      totalAmount: b.totalAmount,
+      paymentDueDate: b.paymentDueDate,
+      daysUntilDue: b.daysUntilDue,
+      isPaid: b.isPaid,
+      currency: b.currency,
+      notificationKey: b.notificationKey,
     })),
   });
 }

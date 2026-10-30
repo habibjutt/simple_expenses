@@ -156,6 +156,8 @@ export function NotificationsBell() {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    // a UTC-midnight calendar day, not a moment in time
+                    timeZone: "UTC",
                   })}
                 </p>
                 <Link
