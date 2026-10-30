@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { creditCards, invoices, transactions as txApi } from "@simple-expenses/api";
 import type { Invoice, Transaction } from "@simple-expenses/types";
-import { formatCurrency, formatDate, formatShortDate } from "@simple-expenses/utils";
+import { formatCurrency, formatDate, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -19,6 +19,13 @@ function getOrdinal(n: number) {
   const s = ["th", "st", "nd", "rd"];
   const v = n % 100;
   return s[(v - 20) % 10] || s[v] || s[0];
+}
+
+// Bill dates are stored as UTC midnight, so show their UTC day (as local
+// midnight, like formatShortDateUTC) instead of the day before west of UTC
+function formatDateUTC(date: string) {
+  const d = new Date(date);
+  return formatDate(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
 export default function CreditCardDetailScreen() {
@@ -181,7 +188,7 @@ export default function CreditCardDetailScreen() {
                 {activeInvoice.isPaid ? "Paid" : "Current Invoice"}
               </Text>
               <Text style={st.invoicePeriod}>
-                {formatShortDate(activeInvoice.billStartDate)} – {formatShortDate(activeInvoice.billEndDate)}
+                {formatShortDateUTC(activeInvoice.billStartDate)} – {formatShortDateUTC(activeInvoice.billEndDate)}
               </Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
@@ -198,7 +205,7 @@ export default function CreditCardDetailScreen() {
             <InvoiceStat
               icon="calendar-outline"
               label="Due Date"
-              value={formatDate(activeInvoice.paymentDueDate)}
+              value={formatDateUTC(activeInvoice.paymentDueDate)}
               color={!activeInvoice.isPaid && new Date(activeInvoice.paymentDueDate) < new Date() ? colors.danger : colors.textSub}
             />
             <InvoiceStat
@@ -289,7 +296,7 @@ export default function CreditCardDetailScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={st.txName} numberOfLines={1}>{tx.name}</Text>
                 <Text style={st.txDate}>
-                  {formatShortDate(tx.date)}
+                  {formatShortDateUTC(tx.date)}
                   {tx.category ? ` · ${tx.category}` : ""}
                   {tx.installmentNumber && tx.installments && tx.installments > 1
                     ? ` · ${tx.installmentNumber}/${tx.installments}`

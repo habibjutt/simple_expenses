@@ -10,6 +10,7 @@ import { getCategories } from "@/app/api/category-action";
 import { type Category as CategoryType } from "@/lib/category-data";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { formatCurrency } from "@/lib/utils";
+import { formatShortDateUTC, toUTCISODate } from "@simple-expenses/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -188,13 +189,16 @@ export default function CreditCardDetailsPage() {
     // Initialize from invoice data if not set
     if (selectedMonth === undefined || selectedYear === undefined) {
       if (!invoiceData) return;
+      // Bill dates are UTC midnight, so read their month from the UTC fields:
+      // west of UTC the local month is the previous one for a bill starting
+      // on the 1st
       const billDate = new Date(invoiceData.billStartDate);
       const prevMonth =
-        billDate.getMonth() === 0 ? 11 : billDate.getMonth() - 1;
+        billDate.getUTCMonth() === 0 ? 11 : billDate.getUTCMonth() - 1;
       const prevYear =
-        billDate.getMonth() === 0
-          ? billDate.getFullYear() - 1
-          : billDate.getFullYear();
+        billDate.getUTCMonth() === 0
+          ? billDate.getUTCFullYear() - 1
+          : billDate.getUTCFullYear();
       setSelectedMonth(prevMonth);
       setSelectedYear(prevYear);
     } else if (selectedMonth === 0) {
@@ -211,11 +215,11 @@ export default function CreditCardDetailsPage() {
       if (!invoiceData) return;
       const billDate = new Date(invoiceData.billStartDate);
       const nextMonth =
-        billDate.getMonth() === 11 ? 0 : billDate.getMonth() + 1;
+        billDate.getUTCMonth() === 11 ? 0 : billDate.getUTCMonth() + 1;
       const nextYear =
-        billDate.getMonth() === 11
-          ? billDate.getFullYear() + 1
-          : billDate.getFullYear();
+        billDate.getUTCMonth() === 11
+          ? billDate.getUTCFullYear() + 1
+          : billDate.getUTCFullYear();
       setSelectedMonth(nextMonth);
       setSelectedYear(nextYear);
     } else if (selectedMonth === 11) {
@@ -237,17 +241,19 @@ export default function CreditCardDetailsPage() {
     return date.toLocaleDateString("en-US", {
       year: "numeric",
       month: "short",
+      timeZone: "UTC",
     });
   };
 
   const getPreviousMonthLabel = () => {
     if (!invoiceData) return "...";
     const billDate = new Date(invoiceData.billStartDate);
-    const prevMonth = billDate.getMonth() === 0 ? 11 : billDate.getMonth() - 1;
+    const prevMonth =
+      billDate.getUTCMonth() === 0 ? 11 : billDate.getUTCMonth() - 1;
     const prevYear =
-      billDate.getMonth() === 0
-        ? billDate.getFullYear() - 1
-        : billDate.getFullYear();
+      billDate.getUTCMonth() === 0
+        ? billDate.getUTCFullYear() - 1
+        : billDate.getUTCFullYear();
     const date = new Date(prevYear, prevMonth, 1);
     return date.toLocaleDateString("en-US", { month: "short" });
   };
@@ -255,11 +261,12 @@ export default function CreditCardDetailsPage() {
   const getNextMonthLabel = () => {
     if (!invoiceData) return "...";
     const billDate = new Date(invoiceData.billStartDate);
-    const nextMonth = billDate.getMonth() === 11 ? 0 : billDate.getMonth() + 1;
+    const nextMonth =
+      billDate.getUTCMonth() === 11 ? 0 : billDate.getUTCMonth() + 1;
     const nextYear =
-      billDate.getMonth() === 11
-        ? billDate.getFullYear() + 1
-        : billDate.getFullYear();
+      billDate.getUTCMonth() === 11
+        ? billDate.getUTCFullYear() + 1
+        : billDate.getUTCFullYear();
     const date = new Date(nextYear, nextMonth, 1);
     return date.toLocaleDateString("en-US", { month: "short" });
   };
@@ -469,11 +476,13 @@ export default function CreditCardDetailsPage() {
     setIsTransactionModalOpen(true);
   };
 
+  // Only used for bill dates, which are UTC midnight, so format the UTC day
   const formatDate = (date: Date) => {
     return new Date(date).toLocaleDateString("en-US", {
       year: "numeric",
       month: "long",
       day: "numeric",
+      timeZone: "UTC",
     });
   };
 
@@ -570,12 +579,11 @@ export default function CreditCardDetailsPage() {
     setFilterName("");
   };
 
+  // Dates are stored as UTC midnight, so the key is the UTC day, "YYYY-MM-DD":
+  // the day the user picked in any time zone
   const groupedTransactions = filteredTransactions.reduce(
     (groups: Record<string, Transaction[]>, transaction) => {
-      const dateKey = new Date(transaction.date).toLocaleDateString("en-US", {
-        day: "numeric",
-        month: "long",
-      });
+      const dateKey = toUTCISODate(transaction.date);
       if (!groups[dateKey]) {
         groups[dateKey] = [];
       }
@@ -658,25 +666,15 @@ export default function CreditCardDetailsPage() {
               <div>
                 <div className="text-white/50 text-xs font-medium">Period</div>
                 <div className="text-sm font-semibold">
-                  {new Date(billStartDate).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })}{" "}
-                  –{" "}
-                  {new Date(billEndDate).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })}
+                  {formatShortDateUTC(billStartDate)} –{" "}
+                  {formatShortDateUTC(billEndDate)}
                 </div>
               </div>
               <div className="w-px h-6 bg-white/20" />
               <div>
                 <div className="text-white/50 text-xs font-medium">Due</div>
                 <div className="text-sm font-semibold">
-                  {new Date(paymentDueDate).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })}
+                  {formatShortDateUTC(paymentDueDate)}
                 </div>
               </div>
             </div>
@@ -1002,7 +1000,12 @@ export default function CreditCardDetailsPage() {
                   ([dateKey, dayTransactions]) => (
                     <div key={dateKey}>
                       <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 px-1">
-                        {dateKey}
+                        {/* Local midnight on that day, so the label shows the
+                            same day in any time zone */}
+                        {new Date(`${dateKey}T00:00:00`).toLocaleDateString(
+                          "en-US",
+                          { day: "numeric", month: "long" },
+                        )}
                       </div>
                       <div className="space-y-2">
                         {dayTransactions.map((transaction) => {

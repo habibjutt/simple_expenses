@@ -3,7 +3,7 @@ import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { bankAccounts, transactions } from "@simple-expenses/api";
-import { formatCurrency, formatShortDate } from "@simple-expenses/utils";
+import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -230,7 +230,7 @@ export default function BankAccountDetailScreen() {
             </View>
             <View style={s.txBody}>
               <Text style={s.txName} numberOfLines={1}>{tx.name}</Text>
-              <Text style={s.txMeta}>{formatShortDate(tx.date)} · {tx.category}</Text>
+              <Text style={s.txMeta}>{formatShortDateUTC(tx.date)} · {tx.category}</Text>
             </View>
             <Text style={[
               s.txAmt,

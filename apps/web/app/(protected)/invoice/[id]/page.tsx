@@ -171,6 +171,8 @@ export default function InvoiceDetailPage() {
   }
 
   const { invoice, transactions } = data;
+  // Bill dates and transaction dates are stored as UTC midnight, so they are
+  // formatted in UTC below to show the same day in any time zone
   const billStart = new Date(invoice.billStartDate);
   const billEnd = new Date(invoice.billEndDate);
   const dueDate = new Date(invoice.paymentDueDate);
@@ -222,12 +224,14 @@ export default function InvoiceDetailPage() {
                   {billStart.toLocaleDateString("en-AE", {
                     month: "short",
                     day: "numeric",
+                    timeZone: "UTC",
                   })}{" "}
                   –{" "}
                   {billEnd.toLocaleDateString("en-AE", {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: "UTC",
                   })}
                 </p>
               </div>
@@ -276,6 +280,7 @@ export default function InvoiceDetailPage() {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: "UTC",
                   })}
                 </p>
               </div>
@@ -286,6 +291,7 @@ export default function InvoiceDetailPage() {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: "UTC",
                   })}
                 </p>
               </div>
@@ -298,6 +304,7 @@ export default function InvoiceDetailPage() {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: "UTC",
                   })}
                 </p>
               </div>
@@ -423,6 +430,7 @@ export default function InvoiceDetailPage() {
                           {new Date(txn.date).toLocaleDateString("en-AE", {
                             month: "short",
                             day: "numeric",
+                            timeZone: "UTC",
                           })}
                         </span>
                         {txn.category && (
