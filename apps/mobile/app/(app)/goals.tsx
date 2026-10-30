@@ -14,12 +14,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { goals } from "@simple-expenses/api";
-import { formatCurrency } from "@simple-expenses/utils";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { formatCurrency, formatDate, toLocalISODate, toUTCISODate } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { CardSkeleton } from "../../components/ScreenLoader";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { useCurrency } from "../../hooks/useCurrency";
 import type { SavingsGoal } from "@simple-expenses/types";
 
 const PRESET_COLORS = [
@@ -32,6 +34,12 @@ const PRESET_COLORS = [
   "#ec4899",
   "#1A9E5C",
 ];
+
+/** A stored deadline is the UTC midnight of the chosen day, so read that day, not the local one. */
+function formatDeadline(deadline: string): string {
+  const [y, m, d] = toUTCISODate(deadline).split("-").map(Number);
+  return formatDate(new Date(y, m - 1, d));
+}
 
 // ---------------------------------------------------------------------------
 // Create-goal modal
@@ -50,13 +58,16 @@ function CreateGoalModal({
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [color, setColor] = useState(PRESET_COLORS[0]);
-  const [deadline, setDeadline] = useState("");
+  // The deadline as a local calendar day; null for none
+  const [deadline, setDeadline] = useState<Date | null>(null);
+  const [pickingDate, setPickingDate] = useState(false);
 
   function reset() {
     setName("");
     setTarget("");
     setColor(PRESET_COLORS[0]);
-    setDeadline("");
+    setDeadline(null);
+    setPickingDate(false);
   }
 
   function handleSubmit() {
@@ -69,7 +80,7 @@ function CreateGoalModal({
       targetAmount: amount,
       color,
     };
-    if (deadline.trim()) payload.deadline = deadline.trim();
+    if (deadline) payload.deadline = toLocalISODate(deadline);
     onSubmit(payload);
   }
 
@@ -130,13 +141,40 @@ function CreateGoalModal({
 
           {/* Deadline */}
           <Text style={s.label}>Deadline (optional)</Text>
-          <TextInput
-            style={s.input}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={colors.textMuted}
-            value={deadline}
-            onChangeText={setDeadline}
-          />
+          <View style={s.deadlineRow}>
+            <TouchableOpacity
+              style={[s.input, s.deadlineField]}
+              onPress={() => setPickingDate((v) => !v)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+              <Text style={[s.deadlineText, !deadline && { color: colors.textMuted }]}>
+                {deadline ? formatDate(deadline) : "No deadline"}
+              </Text>
+            </TouchableOpacity>
+            {deadline && (
+              <TouchableOpacity
+                onPress={() => { setDeadline(null); setPickingDate(false); }}
+                hitSlop={10}
+                accessibilityLabel="Clear deadline"
+              >
+                <Ionicons name="close-circle" size={22} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+          {pickingDate && Platform.OS !== "web" && (
+            <DateTimePicker
+              value={deadline ?? new Date()}
+              mode="date"
+              display={Platform.OS === "ios" ? "inline" : "calendar"}
+              minimumDate={new Date()}
+              onChange={(_, selected) => {
+                if (Platform.OS === "android") setPickingDate(false);
+                if (selected) setDeadline(selected);
+              }}
+              style={{ alignSelf: "center" }}
+            />
+          )}
 
           {/* Submit */}
           <TouchableOpacity
@@ -169,6 +207,7 @@ function ContributeModal({
   isPending: boolean;
 }) {
   const [amount, setAmount] = useState("");
+  const currency = useCurrency();
 
   function handleSubmit() {
     if (!goal) return;
@@ -193,7 +232,7 @@ function ContributeModal({
 
           {goal && (
             <Text style={s.contributeHint}>
-              {formatCurrency(goal.currentAmount)} of {formatCurrency(goal.targetAmount)} saved
+              {formatCurrency(goal.currentAmount, currency)} of {formatCurrency(goal.targetAmount, currency)} saved
             </Text>
           )}
 
@@ -235,8 +274,10 @@ function GoalCard({
   onContribute: () => void;
   onDelete: () => void;
 }) {
+  const currency = useCurrency();
   const pct = Math.min(100, (goal.currentAmount / goal.targetAmount) * 100);
-  const completed = goal.isCompleted || pct >= 100;
+  // The stored flag, the same one the web app reads
+  const completed = goal.isCompleted;
 
   return (
     <View style={[s.card, completed && s.cardCompleted]}>
@@ -248,7 +289,7 @@ function GoalCard({
           {goal.deadline && (
             <Text style={s.goalDeadline}>
               <Ionicons name="calendar-outline" size={11} color={colors.textMuted} />{" "}
-              {goal.deadline}
+              {formatDeadline(goal.deadline)}
             </Text>
           )}
         </View>
@@ -277,8 +318,8 @@ function GoalCard({
 
       {/* Amounts */}
       <View style={s.amountRow}>
-        <Text style={s.amountCurrent}>{formatCurrency(goal.currentAmount)}</Text>
-        <Text style={s.amountTarget}>/ {formatCurrency(goal.targetAmount)}</Text>
+        <Text style={s.amountCurrent}>{formatCurrency(goal.currentAmount, currency)}</Text>
+        <Text style={s.amountTarget}>/ {formatCurrency(goal.targetAmount, currency)}</Text>
       </View>
 
       {/* Actions */}
@@ -348,8 +389,8 @@ export default function GoalsScreen() {
     ]);
   }
 
-  const completed = data.filter((g) => g.isCompleted || g.currentAmount >= g.targetAmount);
-  const inProgress = data.filter((g) => !g.isCompleted && g.currentAmount < g.targetAmount);
+  const completed = data.filter((g) => g.isCompleted);
+  const inProgress = data.filter((g) => !g.isCompleted);
   const sorted = [...inProgress, ...completed];
 
   return (
@@ -560,6 +601,9 @@ const s = StyleSheet.create({
   },
   colorRow: { flexDirection: "row", gap: 10, flexWrap: "wrap", marginTop: 4 },
   colorDot: { width: 28, height: 28, borderRadius: 14 },
+  deadlineRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  deadlineField: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  deadlineText: { fontSize: 15, fontFamily: fonts.regular, color: colors.text },
   colorDotActive: { borderWidth: 3, borderColor: colors.text },
   contributeHint: { fontSize: 13, fontFamily: fonts.regular, color: colors.textSub, marginBottom: 4 },
 

@@ -1,5 +1,6 @@
 import { getApiUser, api } from "@/lib/api-auth";
-import { db } from "@/lib/db";
+import { toApiResponse } from "@/lib/services/errors";
+import { deleteSpendingLimit } from "@/lib/services/spending-limits";
 
 // DELETE /api/v1/spending-limits/:id
 export async function DELETE(
@@ -10,12 +11,10 @@ export async function DELETE(
   if (!user) return api.unauthorized();
 
   const { id } = await params;
-
-  const limit = await db.spending_limit.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!limit) return api.notFound("Spending limit not found");
-
-  await db.spending_limit.delete({ where: { id } });
-  return api.noContent();
+  try {
+    await deleteSpendingLimit(user.id, id);
+    return api.noContent();
+  } catch (error) {
+    return toApiResponse(error);
+  }
 }

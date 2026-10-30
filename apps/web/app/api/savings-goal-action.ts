@@ -2,12 +2,8 @@
 
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
-import {
-  CreateSavingsGoalSchema,
-  UpdateSavingsGoalSchema,
-  ContributionSchema,
-} from "@/lib/validations/savings-goal";
+import * as goalService from "@/lib/services/goals";
+import { toActionError } from "@/lib/services/errors";
 import type { ActionResult } from "@/lib/validations";
 
 async function requireUser() {
@@ -29,10 +25,7 @@ export type SavingsGoal = {
 
 export async function getSavingsGoals(): Promise<SavingsGoal[]> {
   const userId = await requireUser();
-  const goals = await db.savings_goal.findMany({
-    where: { userId },
-    orderBy: { createdAt: "asc" },
-  });
+  const goals = await goalService.listGoals(userId);
   return goals.map((g) => ({
     ...g,
     targetAmount: Number(g.targetAmount),
@@ -47,19 +40,11 @@ export async function createSavingsGoal(data: {
   deadline?: Date | null;
 }): Promise<ActionResult> {
   const userId = await requireUser();
-  const parse = CreateSavingsGoalSchema.safeParse(data);
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
+  try {
+    await goalService.createGoal(userId, data);
+  } catch (error) {
+    return toActionError(error);
   }
-  await db.savings_goal.create({
-    data: {
-      userId,
-      name: parse.data.name,
-      targetAmount: parse.data.targetAmount,
-      color: parse.data.color,
-      deadline: parse.data.deadline ?? null,
-    },
-  });
 }
 
 export async function updateSavingsGoal(
@@ -70,24 +55,21 @@ export async function updateSavingsGoal(
     currentAmount?: number;
     color?: string;
     deadline?: Date | null;
+    // Ignored: whether a goal is complete follows from its two amounts
     isCompleted?: boolean;
   },
 ): Promise<ActionResult> {
   const userId = await requireUser();
-  const parse = UpdateSavingsGoalSchema.safeParse(data);
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
+  try {
+    await goalService.updateGoal(userId, id, data);
+  } catch (error) {
+    return toActionError(error);
   }
-  const goal = await db.savings_goal.findUnique({ where: { id } });
-  if (!goal || goal.userId !== userId) throw new Error("Not found");
-  await db.savings_goal.update({ where: { id }, data: parse.data });
 }
 
 export async function deleteSavingsGoal(id: string) {
   const userId = await requireUser();
-  const goal = await db.savings_goal.findUnique({ where: { id } });
-  if (!goal || goal.userId !== userId) throw new Error("Not found");
-  await db.savings_goal.delete({ where: { id } });
+  await goalService.deleteGoal(userId, id);
 }
 
 export async function addContribution(
@@ -95,16 +77,9 @@ export async function addContribution(
   amount: number,
 ): Promise<ActionResult> {
   const userId = await requireUser();
-  const parse = ContributionSchema.safeParse({ id, amount });
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
+  try {
+    await goalService.contributeToGoal(userId, id, { amount });
+  } catch (error) {
+    return toActionError(error);
   }
-  const goal = await db.savings_goal.findUnique({ where: { id } });
-  if (!goal || goal.userId !== userId) throw new Error("Not found");
-  const newAmount = Number(goal.currentAmount) + parse.data.amount;
-  const isCompleted = newAmount >= Number(goal.targetAmount);
-  await db.savings_goal.update({
-    where: { id },
-    data: { currentAmount: newAmount, isCompleted },
-  });
 }

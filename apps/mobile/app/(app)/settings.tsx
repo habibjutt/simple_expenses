@@ -16,6 +16,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { tokenManager } from "../../lib/auth-token";
 import { endSession, signOut } from "../../lib/api";
 import { colors, fonts, shadow } from "../../lib/theme";
@@ -289,6 +290,19 @@ function DeleteAccountModal({
 }
 
 // ---------------------------------------------------------------------------
+// Category usage (how many transactions use a category before it is deleted)
+// ---------------------------------------------------------------------------
+
+/** Null if the count can't be read; the confirmation then appears without it. */
+async function fetchCategoryUsage(id: string): Promise<{ transactionCount: number } | null> {
+  try {
+    return await categoriesApi.usage(id);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Currency Picker Modal
 // ---------------------------------------------------------------------------
 
@@ -423,6 +437,7 @@ function ReminderDaysPickerModal({
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
 
+  const qc = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [userCategories, setUserCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -460,7 +475,19 @@ export default function SettingsScreen() {
   }
 
   async function handleDeleteCategory(cat: Category) {
-    Alert.alert("Delete Category", `Delete "${cat.name}"?`, [
+    // Transfers between accounts are filed under it
+    if (cat.name === "Transfer") {
+      Alert.alert("Can't delete", 'The "Transfer" category is used by transfers between your accounts.');
+      return;
+    }
+    const usage = await fetchCategoryUsage(cat.id);
+    const used =
+      usage === null
+        ? ""
+        : usage.transactionCount === 0
+          ? "\n\nNo transactions use it."
+          : `\n\n${usage.transactionCount} transaction${usage.transactionCount === 1 ? "" : "s"} use it. They keep its name, but it will no longer be in your category list.`;
+    Alert.alert("Delete Category", `Delete "${cat.name}"?${used}`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -469,6 +496,7 @@ export default function SettingsScreen() {
           try {
             await categoriesApi.delete(cat.id);
             setUserCategories((prev) => prev.filter((c) => c.id !== cat.id));
+            qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("categor") });
           } catch (e: unknown) {
             Alert.alert("Error", e instanceof Error ? e.message : "Failed to delete category");
           }
@@ -491,7 +519,7 @@ export default function SettingsScreen() {
     return "pricetag-outline";
   }
 
-  const currencyLabel = SUPPORTED_CURRENCIES.find((c) => c.code === user?.preferredCurrency)?.name ?? user?.preferredCurrency ?? "AED";
+  const currencyLabel = SUPPORTED_CURRENCIES.find((c) => c.code === user?.preferredCurrency)?.name ?? user?.preferredCurrency ?? "";
 
   return (
     <View style={s.root}>
@@ -546,9 +574,9 @@ export default function SettingsScreen() {
             iconBg={colors.successDim}
             iconColor={colors.success}
             label="Preferred Currency"
-            sublabel={`${user?.preferredCurrency ?? "AED"} — ${currencyLabel}`}
+            sublabel={`${user?.preferredCurrency ?? ""} — ${currencyLabel}`}
             onPress={() => setCurrencyModal(true)}
-            rightEl={<Text style={s.versionBadge}>{user?.preferredCurrency ?? "AED"}</Text>}
+            rightEl={<Text style={s.versionBadge}>{user?.preferredCurrency ?? ""}</Text>}
           />
         </SectionCard>
 
@@ -678,9 +706,13 @@ export default function SettingsScreen() {
       <DeleteAccountModal visible={deleteModal} email={user?.email ?? ""} onClose={() => setDeleteModal(false)} />
       <CurrencyPickerModal
         visible={currencyModal}
-        current={user?.preferredCurrency ?? "AED"}
+        current={user?.preferredCurrency ?? ""}
         onClose={() => setCurrencyModal(false)}
-        onSelect={(c) => setUser((prev) => prev ? { ...prev, preferredCurrency: c } : prev)}
+        onSelect={(c) => {
+          setUser((prev) => prev ? { ...prev, preferredCurrency: c } : prev);
+          // Every screen that formats money reads the currency from ["me"]
+          qc.invalidateQueries({ queryKey: ["me"] });
+        }}
       />
       <ReminderDaysPickerModal
         visible={reminderModal}

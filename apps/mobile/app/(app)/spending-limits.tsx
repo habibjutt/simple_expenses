@@ -21,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { useCurrency } from "../../hooks/useCurrency";
 import { BudgetSkeleton } from "../../components/ScreenLoader";
 
 const monthNames = [
@@ -35,6 +36,10 @@ export default function SpendingLimitsScreen() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("");
   const [amount, setAmount] = useState("");
+  // Editing an existing limit: its category is fixed, because a limit is
+  // identified by (category, month, year) and another category would add a second one
+  const [editing, setEditing] = useState(false);
+  const currency = useCurrency();
 
   const qc = useQueryClient();
 
@@ -84,6 +89,7 @@ export default function SpendingLimitsScreen() {
 
   function closeModal() {
     setShowCreate(false);
+    setEditing(false);
     setSelectedCategory("");
     setAmount("");
   }
@@ -133,6 +139,7 @@ export default function SpendingLimitsScreen() {
   function handleEditLimit(item: ReportBudgetItem) {
     setSelectedCategory(item.category);
     setAmount(String(item.limit));
+    setEditing(true);
     setShowCreate(true);
   }
 
@@ -183,7 +190,7 @@ export default function SpendingLimitsScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={s.catName}>{item.category}</Text>
                   <Text style={s.catSub}>
-                    {formatCurrency(item.actual)} / {formatCurrency(item.limit)}
+                    {formatCurrency(item.actual, currency)} / {formatCurrency(item.limit, currency)}
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => handleEditLimit(item)} style={s.editBtn} hitSlop={8}>
@@ -202,8 +209,8 @@ export default function SpendingLimitsScreen() {
                 <Text style={[s.pctText, { color: barColor }]}>{pct}%</Text>
                 <Text style={s.remainText}>
                   {item.remaining >= 0
-                    ? `${formatCurrency(item.remaining)} remaining`
-                    : `${formatCurrency(Math.abs(item.remaining))} over budget`}
+                    ? `${formatCurrency(item.remaining, currency)} remaining`
+                    : `${formatCurrency(Math.abs(item.remaining), currency)} over budget`}
                 </Text>
               </View>
             </View>
@@ -231,19 +238,20 @@ export default function SpendingLimitsScreen() {
             <Text style={s.modalSubtitle}>{monthNames[month - 1]} {year}</Text>
 
             {/* Category picker */}
-            <Text style={s.fieldLabel}>CATEGORY</Text>
+            <Text style={s.fieldLabel}>{editing ? "CATEGORY (CAN'T BE CHANGED)" : "CATEGORY"}</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={s.pillRow}
               style={s.pillScroll}
             >
-              {expenseCategories.map((cat) => {
+              {(editing ? expenseCategories.filter((cat) => cat.name === selectedCategory) : expenseCategories).map((cat) => {
                 const isSelected = selectedCategory === cat.name;
                 return (
                   <TouchableOpacity
                     key={cat.id}
                     onPress={() => setSelectedCategory(cat.name)}
+                    disabled={editing}
                     style={[s.pill, isSelected && s.pillActive]}
                   >
                     <Text style={[s.pillText, isSelected && s.pillTextActive]}>{cat.name}</Text>
@@ -253,9 +261,9 @@ export default function SpendingLimitsScreen() {
             </ScrollView>
 
             {/* Amount input */}
-            <Text style={s.fieldLabel}>AMOUNT (AED)</Text>
+            <Text style={s.fieldLabel}>AMOUNT ({currency})</Text>
             <View style={s.inputRow}>
-              <Text style={s.inputPrefix}>AED</Text>
+              <Text style={s.inputPrefix}>{currency}</Text>
               <TextInput
                 style={s.input}
                 value={amount}

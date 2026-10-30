@@ -5,10 +5,8 @@ import { auth } from "@/lib/auth";
 import { db as prisma } from "@/lib/db";
 import type { Category } from "@/lib/category-data";
 import * as categoryService from "@/lib/services/categories";
-import {
-  CategorySchema,
-  UpdateCategorySchema,
-} from "@/lib/validations/category";
+import * as crud from "@/lib/services/category-crud";
+import { toActionError } from "@/lib/services/errors";
 import type { ActionResult } from "@/lib/validations";
 
 export type { Category } from "@/lib/category-data";
@@ -49,16 +47,11 @@ export async function createCategory(data: {
   type: string;
 }): Promise<ActionResult> {
   const session = await getSession();
-  const parse = CategorySchema.safeParse(data);
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
+  try {
+    await crud.createCategory(session.user.id, data);
+  } catch (error) {
+    return toActionError(error);
   }
-  await prisma.category.create({
-    data: {
-      ...parse.data,
-      userId: session.user.id,
-    },
-  });
 }
 
 export async function updateCategory(
@@ -66,24 +59,32 @@ export async function updateCategory(
   data: { name?: string; color?: string; icon?: string; type?: string },
 ): Promise<ActionResult> {
   const session = await getSession();
-  const parse = UpdateCategorySchema.safeParse(data);
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
+  try {
+    await crud.updateCategory(session.user.id, id, data);
+  } catch (error) {
+    return toActionError(error);
   }
-  const existing = await prisma.category.findFirst({
-    where: { id, userId: session.user.id },
-  });
-  if (!existing) throw new Error("Category not found");
-  await prisma.category.update({ where: { id }, data: parse.data });
 }
 
-export async function deleteCategory(id: string): Promise<void> {
+/** How many transactions and spending limits use a category, to warn before deleting it. */
+export async function getCategoryUsage(
+  id: string,
+): Promise<{ transactions: number; spendingLimits: number }> {
   const session = await getSession();
-  const existing = await prisma.category.findFirst({
-    where: { id, userId: session.user.id },
-  });
-  if (!existing) throw new Error("Category not found");
-  await prisma.category.delete({ where: { id } });
+  const { transactions, spendingLimits } = await crud.getCategoryUsage(
+    session.user.id,
+    id,
+  );
+  return { transactions, spendingLimits };
+}
+
+export async function deleteCategory(id: string): Promise<ActionResult> {
+  const session = await getSession();
+  try {
+    await crud.deleteCategory(session.user.id, id);
+  } catch (error) {
+    return toActionError(error);
+  }
 }
 
 // New users already get the defaults at sign-up (databaseHooks in lib/auth.ts).

@@ -127,21 +127,26 @@ test("POST /categories/seed restores the defaults only for a user with no catego
   request,
 }) => {
   const user = await seedApiUser(request);
-  const [first, ...rest] = await listCategories(request, user);
+  // "Transfer" can't be deleted, so it stays, and doesn't count as having one
+  const all = await listCategories(request, user);
+  const transfer = all.find(({ name }) => name === "Transfer")!;
+  const [first, ...rest] = all.filter(({ name }) => name !== "Transfer");
 
   // A single category left is enough for it to do nothing...
   await deleteCategories(request, user, rest);
   expect(await (await seedCategories(request, user)).json()).toEqual({
     seeded: 0,
   });
-  expect(await listCategories(request, user)).toEqual([first]);
+  expect((await listCategories(request, user)).sort(byName)).toEqual(
+    [first, transfer].sort(byName),
+  );
 
-  // ...but with none left it creates the defaults, once.
+  // ...but with none left (but Transfer) it creates the rest of the defaults, once.
   await deleteCategories(request, user, [first]);
-  expect(await listCategories(request, user)).toEqual([]);
+  expect(await listCategories(request, user)).toEqual([transfer]);
   const res = await seedCategories(request, user);
   expect(res.status()).toBe(200);
-  expect(await res.json()).toEqual({ seeded: DEFAULT_CATEGORIES.length });
+  expect(await res.json()).toEqual({ seeded: DEFAULT_CATEGORIES.length - 1 });
   expectDefaults(await listCategories(request, user));
 
   expect(await (await seedCategories(request, user)).json()).toEqual({
