@@ -623,6 +623,35 @@ Phases 0 and 1 (Tasks 0.1–0.3 and 1.1–1.7) are done and committed on `feat/m
 | — | ESLint crashes on every file because of the root `brace-expansion` override. This predates the branch and also breaks CI lint. | Decision D9 |
 | — | `docker-compose.yml` and `docker-compose.dev.yml` publish port 3000 on all interfaces. | Infra (the README documents the risk) |
 
+## Phase 2 status (2026-10-30)
+
+Tasks 2.1, 2.2, 2.3, 2.4, 2.6, 2.7 and 2.8 are done and committed, along with fixes for the 14 bugs QA found (P2-1 to P2-14). QA re-tested everything:
+- The `api` project gives 116 passed and 6 skipped. The skipped tests are the Mailpit-gated email tests.
+- The `transaction-date` and `billing` projects pass.
+- Web `tsc` is clean, and the mobile typecheck has **0 errors**, so Task 6.1 can make it blocking in CI.
+- The iOS bundle builds.
+
+Tasks 2.5 (needs D1 and D7) and 2.9 (needs D2 and D3) are still open.
+
+**Changes beyond the tasks as written.** Later tasks should rely on these:
+- **Transactions service:** update, delete and transfer moved into `lib/services/transactions.ts`, which runs under `withUserPlanLock` and uses increment/decrement. This is part of Task 3.3, done early. Any other code that changes a balance should join that lock.
+- **Decided rules:**
+  - Installment amounts can't be edited (D5).
+  - Card cashback is allowed on create and edit, but the available balance may not go above the card limit.
+  - "Transfer" can't be used as an ordinary category.
+  - A card or account's currency is locked once it has transactions.
+- **Background emails:** verification and reset emails are sent as Better Auth background tasks through Next `after()`. In-process test scripts that import `lib/auth` must set `globalThis.AsyncLocalStorage` first.
+
+**Open items found during Phase 2**
+
+| ID | Item | Goes to |
+|---|---|---|
+| P2-15 | Deleting an expense on a card that has cashback can leave the available balance above the limit. That is effectively a credit balance, which banks allow. | Recommendation: accept it |
+| P2-16 | The per-email limit (3 per hour on resend-verification and forgot-password) lets anyone block a victim's verification or reset emails for an hour. | Decision D10 |
+| P2-17 | A sign-up still takes about 45 ms longer for a new email than for an existing one, because of the database work (user insert and category seeding). | Informational |
+| — | Invoice payment, unpay and delete, and the recurring cron, still change balances outside the user lock. | Tasks 2.5 and 3.3 |
+| — | `app/api/v1/openapi/route.ts` still describes `/categories/seed` as returning 201 and only working when there are no categories. | Task 6.6 |
+
 ## Decisions needed
 
 | # | Decision | Needed by | Recommendation |
@@ -636,6 +665,7 @@ Phases 0 and 1 (Tasks 0.1–0.3 and 1.1–1.7) are done and committed on `feat/m
 | D7 | Should paying a bill add a transaction to the bank account's history? Today neither platform does. | Task 2.5 | Yes. Otherwise the drop in the bank balance is unexplained. |
 | D8 | Should web sessions see a ban immediately (QA-13)? | Before the next release | Keep the 5-minute cookie cache. Bans are rare and done by an admin. |
 | D9 | How to fix ESLint (the `brace-expansion` override) | Now, since CI lint is affected | Find which advisory the `>=5.0.5` pin addresses, then either scope the override so `minimatch@3` gets a patched 1.x, or upgrade ESLint's dependencies. |
+| D10 | The per-email limit window for resend-verification and forgot-password (P2-16) | Before the first store release | Shorten it to 15 minutes, so a blocked owner can try again soon while a flood stays capped. |
 
 ## Final verification
 
