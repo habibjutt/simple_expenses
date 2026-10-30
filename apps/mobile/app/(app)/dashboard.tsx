@@ -1,15 +1,16 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { creditCards, bankAccounts, invoices } from "@simple-expenses/api";
-import { formatCurrency } from "@simple-expenses/utils";
+import { dashboard } from "@simple-expenses/api";
+import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { DashboardBodySkeleton, Bone } from "../../components/ScreenLoader";
 import { router, useFocusEffect } from "expo-router";
 import { colors, fonts, shadow } from "../../lib/theme";
 import { useSubscription } from "../../hooks/useSubscription";
+import { useCurrency } from "../../hooks/useCurrency";
 
 const CARD_COLORS = colors.cards;
 
@@ -20,49 +21,40 @@ function getGreeting() {
   return "Good evening";
 }
 
-function getNextDueDate(paymentDay: number): string {
-  const today = new Date();
-  let d = new Date(today.getFullYear(), today.getMonth(), paymentDay);
-  if (d.getTime() <= today.getTime()) d = new Date(today.getFullYear(), today.getMonth() + 1, paymentDay);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const { data: subscription } = useSubscription();
+  const profileCurrency = useCurrency();
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
-      qc.invalidateQueries({ queryKey: ["all-invoices-dash"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
     }, [qc])
   );
 
-  const { data: cards = [], isLoading: cardsLoading, isSuccess: cardsLoaded } = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
-  const { data: accounts = [], isLoading: accountsLoading, isSuccess: accountsLoaded } = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
-  const { data: allInvoices = [] } = useQuery({
-    queryKey: ["all-invoices-dash"],
-    queryFn: async () => {
-      if (!cards.length) return [];
-      const res = await Promise.all(cards.map((c) => invoices.list(c.id)));
-      return res.flat();
-    },
-    enabled: cards.length > 0,
+  // Everything on this screen is calculated by the server, as on web.
+  const { data, isLoading, isError, isSuccess, refetch } = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: () => dashboard.get(),
   });
 
-  const totalCredit = cards.reduce((s, c) => s + c.availableBalance, 0);
-  const totalBank = accounts.reduce((s, a) => s + a.currentBalance, 0);
-  const unpaidInvoices = allInvoices.filter((i) => !i.isPaid);
-  const currency = cards[0]?.currency ?? accounts[0]?.currency ?? "AED";
-  const isDashLoading = cardsLoading && accountsLoading;
+  const cards = useMemo(
+    () => [...(data?.creditCards ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [data]
+  );
+  const accounts = useMemo(
+    () => [...(data?.bankAccounts ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [data]
+  );
+  const unpaidInvoices = data?.invoices ?? [];
+  const totals = data?.totals;
+  const currency = data?.preferredCurrency ?? profileCurrency;
+  const isDashLoading = isLoading;
 
-  const cardDueMap: Record<string, number> = {};
-  unpaidInvoices.forEach((inv) => {
-    const due = inv.totalAmount - inv.paidAmount;
-    if (due > 0) cardDueMap[inv.creditCardId] = (cardDueMap[inv.creditCardId] ?? 0) + due;
-  });
+  // Per card: the bill due this month, else the next bill's due date
+  const billByCard = new Map(unpaidInvoices.map((inv) => [inv.cardId, inv]));
+  const nextBillByCard = new Map((data?.nextBills ?? []).map((b) => [b.cardId, b]));
 
   return (
     <View style={s.root}>
@@ -95,11 +87,15 @@ export default function DashboardScreen() {
           {isDashLoading ? (
             <Bone width={160} height={36} borderRadius={10} style={{ alignSelf: "center" }} />
           ) : (
-            <Text style={s.netWorth}>{formatCurrency(totalBank, currency)}</Text>
+            <Text style={s.netWorth}>{formatCurrency(totals?.netWorth ?? 0, currency)}</Text>
           )}
           <View style={s.netLabelRow}>
             <View style={s.netLabelDot} />
-            <Text style={s.netLabel}>Net Worth</Text>
+            <Text style={s.netLabel}>
+              {totals && totals.excludedCurrencies.length > 0
+                ? `Net Worth (${currency} only)`
+                : "Net Worth"}
+            </Text>
           </View>
 
           {/* Stat cards — two standalone frosted tiles */}
@@ -109,14 +105,14 @@ export default function DashboardScreen() {
                 <Ionicons name="card-outline" size={16} color="#fff" />
               </View>
               <Text style={s.statLabel}>Credit Available</Text>
-              <Text style={s.statAmt}>{formatCurrency(totalCredit, currency)}</Text>
+              <Text style={s.statAmt}>{formatCurrency(totals?.creditAvailable ?? 0, currency)}</Text>
             </View>
             <View style={s.statCard}>
               <View style={s.statIconWrap}>
                 <Ionicons name="wallet-outline" size={16} color="#fff" />
               </View>
               <Text style={s.statLabel}>Bank Balance</Text>
-              <Text style={s.statAmt}>{formatCurrency(totalBank, currency)}</Text>
+              <Text style={s.statAmt}>{formatCurrency(totals?.bankBalance ?? 0, currency)}</Text>
             </View>
           </View>
         </LinearGradient>
@@ -124,6 +120,15 @@ export default function DashboardScreen() {
         {/* Body */}
         {isDashLoading ? (
           <DashboardBodySkeleton />
+        ) : isError && !data ? (
+          <View style={s.section}>
+            <View style={[s.emptyAdd, shadow.card]}>
+              <Text style={s.emptyAddText}>Couldn't load your dashboard</Text>
+              <TouchableOpacity style={s.emptyAddBtn} onPress={() => refetch()} activeOpacity={0.85}>
+                <Text style={s.emptyAddBtnText}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         ) : (
         <View style={s.body}>
           {/* Unpaid alert */}
@@ -227,7 +232,7 @@ export default function DashboardScreen() {
           </View>
 
           {/* Nothing to track yet — start with an account or a card. Not shown while loading or after a failed request, when the list is empty only because it isn't there. */}
-          {accountsLoaded && accounts.length === 0 && (
+          {isSuccess && accounts.length === 0 && (
             <EmptyAdd
               icon="wallet-outline"
               title="Bank Accounts"
@@ -236,7 +241,7 @@ export default function DashboardScreen() {
               onPress={() => router.push("/(app)/bank-accounts/form" as never)}
             />
           )}
-          {cardsLoaded && cards.length === 0 && (
+          {isSuccess && cards.length === 0 && (
             <EmptyAdd
               icon="card-outline"
               title="My Cards"
@@ -299,7 +304,8 @@ export default function DashboardScreen() {
                 {cards.map((card, i) => {
                   const [c1, c2] = CARD_COLORS[i % CARD_COLORS.length];
                   const availPct = Math.max(0, Math.min(100, (card.availableBalance / card.cardLimit) * 100));
-                  const due = cardDueMap[card.id];
+                  const bill = billByCard.get(card.id);
+                  const dueDate = bill?.paymentDueDate ?? nextBillByCard.get(card.id)?.nextPaymentDueDate;
                   return (
                     <TouchableOpacity
                       key={card.id}
@@ -335,11 +341,11 @@ export default function DashboardScreen() {
                       <View style={s.cardItemFooter}>
                         <View style={s.cardItemFooterLeft}>
                           <Ionicons name="calendar-outline" size={13} color={colors.textSub} />
-                          <Text style={s.cardItemBillText}>Due {getNextDueDate(card.paymentDate)}</Text>
+                          <Text style={s.cardItemBillText}>{dueDate ? `Due ${formatShortDateUTC(dueDate)}` : "No bill due"}</Text>
                         </View>
-                        {due ? (
+                        {bill ? (
                           <View style={s.duePill}>
-                            <Text style={s.dueAmt}>{formatCurrency(due, card.currency)} due</Text>
+                            <Text style={s.dueAmt}>{formatCurrency(bill.totalAmount, card.currency)} due</Text>
                           </View>
                         ) : null}
                       </View>

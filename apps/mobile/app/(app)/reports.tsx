@@ -19,6 +19,7 @@ import type {
   ReportBudget,
 } from "@simple-expenses/types";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { useCurrency } from "../../hooks/useCurrency";
 
 const monthNames = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -151,6 +152,7 @@ export default function ReportsScreen() {
 /* ── Summary Tab ──────────────────────────────────────────── */
 
 function SummaryTab({ data }: { data?: ReportSummary }) {
+  const currency = useCurrency();
   if (!data || data.summary.length === 0) {
     return (
       <EmptyState icon="bar-chart-outline" message="No data for this period" />
@@ -171,7 +173,7 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
             Expenses
           </Text>
           <Text style={[s.totalAmount, { color: colors.danger }]}>
-            {formatCurrency(data.totalExpense)}
+            {formatCurrency(data.totalExpense, currency)}
           </Text>
         </View>
         <View style={[s.totalCard, { backgroundColor: colors.successDim }]}>
@@ -179,7 +181,7 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
             Income
           </Text>
           <Text style={[s.totalAmount, { color: colors.success }]}>
-            {formatCurrency(data.totalIncome)}
+            {formatCurrency(data.totalIncome, currency)}
           </Text>
         </View>
       </View>
@@ -209,7 +211,7 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
                 ]}
               />
             </View>
-            <Text style={s.catAmount}>{formatCurrency(item.expense)}</Text>
+            <Text style={s.catAmount}>{formatCurrency(item.expense, currency)}</Text>
           </View>
         ))}
       </View>
@@ -220,6 +222,7 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
 /* ── Trend Tab ────────────────────────────────────────────── */
 
 function TrendTab({ data }: { data?: ReportTrend }) {
+  const currency = useCurrency();
   if (!data || data.trend.length === 0) {
     return (
       <EmptyState
@@ -269,10 +272,10 @@ function TrendTab({ data }: { data?: ReportTrend }) {
           </View>
           <View style={s.trendAmounts}>
             <Text style={[s.trendAmt, { color: colors.danger }]}>
-              {formatCurrency(item.expense)}
+              {formatCurrency(item.expense, currency)}
             </Text>
             <Text style={[s.trendAmt, { color: colors.success }]}>
-              {formatCurrency(item.income)}
+              {formatCurrency(item.income, currency)}
             </Text>
           </View>
         </View>
@@ -284,6 +287,7 @@ function TrendTab({ data }: { data?: ReportTrend }) {
 /* ── Budget Tab ───────────────────────────────────────────── */
 
 function BudgetTab({ data }: { data?: ReportBudget }) {
+  const currency = useCurrency();
   if (!data || data.budget.length === 0) {
     return (
       <EmptyState
@@ -331,7 +335,7 @@ function BudgetTab({ data }: { data?: ReportBudget }) {
             </View>
             <View style={s.budgetFooter}>
               <Text style={s.budgetSub}>
-                {formatCurrency(item.actual)} / {formatCurrency(item.limit)}
+                {formatCurrency(item.actual, currency)} / {formatCurrency(item.limit, currency)}
               </Text>
               <Text
                 style={[
@@ -343,7 +347,7 @@ function BudgetTab({ data }: { data?: ReportBudget }) {
                 ]}
               >
                 {item.remaining >= 0 ? "Remaining: " : "Over by: "}
-                {formatCurrency(Math.abs(item.remaining))}
+                {formatCurrency(Math.abs(item.remaining), currency)}
               </Text>
             </View>
           </View>

@@ -9,9 +9,17 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts } from "../../lib/theme";
+import { useCurrency } from "../../hooks/useCurrency";
+
+/** "Jan 2025" for a bill start date, which is a UTC-midnight calendar day. */
+function billMonth(date: string | Date): string {
+  const d = new Date(date);
+  return formatMonthYear(new Date(d.getUTCFullYear(), d.getUTCMonth(), 1));
+}
 
 export default function InvoicesScreen() {
   const qc = useQueryClient();
+  const preferredCurrency = useCurrency();
   const { data: cards = [], isLoading: cardsLoading } = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
   const { data: accounts = [] } = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
 
@@ -56,7 +64,19 @@ export default function InvoicesScreen() {
   }
 
   const unpaid = allInvoices.filter((i) => !i.isPaid);
-  const totalDue = unpaid.reduce((s, i) => s + (i.totalAmount - i.paidAmount), 0);
+  const currencyOf = (i: (typeof allInvoices)[number]) =>
+    i.creditCard?.currency ?? cards.find((c) => c.id === i.creditCardId)?.currency ?? preferredCurrency;
+  // Amounts in different currencies are not added: one total per currency,
+  // the preferred currency first.
+  const totalsByCurrency = new Map<string, number>();
+  for (const i of unpaid) {
+    const cur = currencyOf(i);
+    totalsByCurrency.set(cur, (totalsByCurrency.get(cur) ?? 0) + (i.totalAmount - i.paidAmount));
+  }
+  const totalDueText = [...totalsByCurrency.entries()]
+    .sort(([a], [b]) => (a === preferredCurrency ? -1 : b === preferredCurrency ? 1 : a.localeCompare(b)))
+    .map(([cur, amount]) => formatCurrency(amount, cur))
+    .join(" · ");
   const insets = useSafeAreaInsets();
 
   return (
@@ -79,7 +99,7 @@ export default function InvoicesScreen() {
           </Text>
           {unpaid.length > 0 && (
             <View style={s.totalDueBadge}>
-              <Text style={s.totalDueText}>Total due: {formatCurrency(totalDue, cards[0]?.currency ?? "AED")}</Text>
+              <Text style={s.totalDueText}>Total due: {totalDueText}</Text>
             </View>
           )}
         </View>
@@ -108,7 +128,7 @@ export default function InvoicesScreen() {
         }
         renderItem={({ item: inv }) => {
           const remaining = inv.totalAmount - inv.paidAmount;
-          const currency = inv.creditCard?.currency ?? cards.find((c) => c.id === inv.creditCardId)?.currency ?? "AED";
+          const currency = currencyOf(inv);
           const cardName = inv.creditCard?.name ?? cards.find((c) => c.id === inv.creditCardId)?.name ?? "Card";
           return (
             <View style={[s.card, inv.isPaid && s.cardPaid]}>
@@ -116,7 +136,7 @@ export default function InvoicesScreen() {
                 <View style={[s.statusDot, { backgroundColor: inv.isPaid ? colors.success : remaining > 0 ? colors.warning : colors.textMuted }]} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.cardTitle}>{cardName}</Text>
-                  <Text style={s.cardPeriod}>{formatMonthYear(inv.billStartDate)}</Text>
+                  <Text style={s.cardPeriod}>{billMonth(inv.billStartDate)}</Text>
                 </View>
                 <View style={[s.statusPill, { backgroundColor: inv.isPaid ? colors.successDim : colors.warningDim }]}>
                   <Text style={[s.statusText, { color: inv.isPaid ? colors.success : colors.warning }]}>

@@ -2,10 +2,17 @@ import { getApiUser, api } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { toCsvRow } from "@/lib/csv";
 import { checkCanExport } from "@/lib/plan-guards";
+import { toUTCISODate } from "@simple-expenses/utils";
+import { toApiResponse } from "@/lib/services/errors";
+import {
+  assertMonthYear,
+  monthWindow,
+  parseIntegerParam,
+} from "@/lib/services/reports";
 
-function buildFilename(month: string | null, year: string | null): string {
-  if (month && year) {
-    const m = month.padStart(2, "0");
+function buildFilename(month: number | null, year: number | null): string {
+  if (month !== null && year !== null) {
+    const m = String(month).padStart(2, "0");
     return `transactions-${year}-${m}.csv`;
   }
   return "transactions-export.csv";
@@ -27,18 +34,26 @@ export async function GET(request: Request) {
     searchParams.get("bankAccountId") ??
     searchParams.get("accountId") ??
     undefined;
-  const month = searchParams.get("month");
-  const year = searchParams.get("year");
-
-  const dateFilter =
-    month && year
-      ? {
-          date: {
-            gte: new Date(Number(year), Number(month) - 1, 1),
-            lt: new Date(Number(year), Number(month), 1),
-          },
-        }
-      : {};
+  // Stored dates are UTC-midnight days, so the month is a UTC month.
+  // month and year go together: both give that month, neither gives everything.
+  let month: number | null = null;
+  let year: number | null = null;
+  let dateFilter = {};
+  try {
+    const m = parseIntegerParam(searchParams.get("month"), "month");
+    const y = parseIntegerParam(searchParams.get("year"), "year");
+    if ((m === undefined) !== (y === undefined))
+      return api.badRequest("month and year must be given together");
+    if (m !== undefined && y !== undefined) {
+      assertMonthYear(m, y);
+      month = m;
+      year = y;
+      const { start, end } = monthWindow(y, m);
+      dateFilter = { date: { gte: start, lt: end } };
+    }
+  } catch (error) {
+    return toApiResponse(error);
+  }
 
   const dbUser = await db.user.findUnique({
     where: { id: user.id },
@@ -101,8 +116,7 @@ export async function GET(request: Request) {
       t.creditCard?.currency ?? t.bankAccount?.currency ?? fallbackCurrency;
     const description =
       t.notes && t.notes.trim() !== "" ? `${t.name} — ${t.notes}` : t.name;
-    const d = new Date(t.date);
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const dateStr = toUTCISODate(t.date);
     const typeLabel =
       t.type === "income"
         ? "income"
