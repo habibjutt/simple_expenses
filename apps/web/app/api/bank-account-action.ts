@@ -6,7 +6,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { BankAccountSchema } from "@/lib/validations/bank-account";
 import type { ActionResult } from "@/lib/validations";
-import { checkCanAddBankAccount } from "@/lib/plan-guards";
+import { checkCanAddBankAccount, withUserPlanLock } from "@/lib/plan-guards";
 
 export async function createBankAccount(
   formData: FormData,
@@ -39,15 +39,29 @@ export async function createBankAccount(
   }
   const { name, initialBalance, currency } = parse.data;
 
-  await db.bank_account.create({
-    data: {
-      name,
-      initialBalance,
-      currentBalance: initialBalance,
-      currency,
-      userId: session.user.id,
-    },
+  // Parallel requests all pass the check above before any of them inserts, so
+  // check again, and insert, under the user's plan lock
+  const refused = await withUserPlanLock(session.user.id, async (lock) => {
+    const lockedGuard = await checkCanAddBankAccount(session.user.id, lock);
+    if (!lockedGuard.allowed) {
+      return {
+        error: lockedGuard.reason ?? "Plan limit reached.",
+        planLimitReached: true,
+        requiredPlan: lockedGuard.requiredPlan,
+      };
+    }
+
+    await lock.tx.bank_account.create({
+      data: {
+        name,
+        initialBalance,
+        currentBalance: initialBalance,
+        currency,
+        userId: session.user.id,
+      },
+    });
   });
+  if (refused) return refused;
 
   revalidatePath("/");
 }

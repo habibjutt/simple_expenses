@@ -7,7 +7,7 @@ import { headers } from "next/headers";
 import { CreditCardSchema } from "@/lib/validations/credit-card";
 import { PayInvoiceSchema } from "@/lib/validations/invoice";
 import type { ActionResult } from "@/lib/validations";
-import { checkCanAddCreditCard } from "@/lib/plan-guards";
+import { checkCanAddCreditCard, withUserPlanLock } from "@/lib/plan-guards";
 
 export async function createCreditCard(
   formData: FormData,
@@ -43,17 +43,31 @@ export async function createCreditCard(
   const { name, billGenerationDate, paymentDate, cardLimit, currency } =
     parse.data;
 
-  await db.credit_card.create({
-    data: {
-      name,
-      billGenerationDate,
-      paymentDate,
-      cardLimit,
-      availableBalance: cardLimit, // Initialize available balance to card limit
-      currency,
-      userId: session.user.id,
-    },
+  // Parallel requests all pass the check above before any of them inserts, so
+  // check again, and insert, under the user's plan lock
+  const refused = await withUserPlanLock(session.user.id, async (lock) => {
+    const lockedGuard = await checkCanAddCreditCard(session.user.id, lock);
+    if (!lockedGuard.allowed) {
+      return {
+        error: lockedGuard.reason ?? "Plan limit reached.",
+        planLimitReached: true,
+        requiredPlan: lockedGuard.requiredPlan,
+      };
+    }
+
+    await lock.tx.credit_card.create({
+      data: {
+        name,
+        billGenerationDate,
+        paymentDate,
+        cardLimit,
+        availableBalance: cardLimit, // Initialize available balance to card limit
+        currency,
+        userId: session.user.id,
+      },
+    });
   });
+  if (refused) return refused;
 
   revalidatePath("/");
 }

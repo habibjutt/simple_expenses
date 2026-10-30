@@ -2,6 +2,7 @@ import { getApiUser, api, parseTransactionDate } from "@/lib/api-auth";
 import { validateUserCategory } from "@/lib/category-validation";
 import { sanitizeString, sanitizeOptional } from "@/lib/sanitize";
 import { db } from "@/lib/db";
+import { checkCanAddTransaction, withUserPlanLock } from "@/lib/plan-guards";
 
 // GET /api/v1/transactions?creditCardId=&bankAccountId=
 export async function GET(request: Request) {
@@ -75,6 +76,10 @@ export async function POST(request: Request) {
   const user = await getApiUser(request);
   if (!user) return api.unauthorized();
 
+  // Plan limit check before validation, as in the createTransaction action
+  const guard = await checkCanAddTransaction(user.id);
+  if (!guard.allowed) return api.planLimit(guard);
+
   let body: unknown;
   try {
     body = await request.json();
@@ -126,47 +131,55 @@ export async function POST(request: Request) {
   );
   if (!catCheck.valid) return api.badRequest(catCheck.error!);
 
-  if (creditCardId) {
-    const creditCard = await db.credit_card.findFirst({
-      where: { id: String(creditCardId), userId: user.id },
-    });
-    if (!creditCard) return api.notFound("Credit card not found");
+  // Parallel requests all pass the check above before any of them inserts, and
+  // would all read the same balance, so everything from here on runs under the
+  // user's plan lock: check again, read the account, write.
+  return withUserPlanLock(user.id, async (lock) => {
+    const { tx } = lock;
 
-    const newAvailableBalance = creditCard.availableBalance - amt;
-    if (amt > 0 && newAvailableBalance < 0)
-      return api.badRequest(
-        `Insufficient credit. Available: ${creditCard.availableBalance}, Requested: ${amt}`,
-      );
+    const lockedGuard = await checkCanAddTransaction(user.id, lock);
+    if (!lockedGuard.allowed) return api.planLimit(lockedGuard);
 
-    if (numInstallments > 1) {
-      const installmentAmount = amt / numInstallments;
-      const transactionDate = parsedDate;
-      const currentDay = transactionDate.getDate();
-      const firstBillingMonth = new Date(transactionDate);
-      if (currentDay >= creditCard.billGenerationDate) {
-        firstBillingMonth.setMonth(firstBillingMonth.getMonth() + 1);
-      }
-      firstBillingMonth.setDate(creditCard.billGenerationDate);
-
-      const parentTransaction = await db.transaction.create({
-        data: {
-          name: `${sanitizeString(String(name))} (${numInstallments} installments)`,
-          amount: amt,
-          date: transactionDate,
-          category: sanitizeString(String(category)),
-          type: txType,
-          notes: sanitizeOptional(notes),
-          installments: numInstallments,
-          creditCardId: String(creditCardId),
-          installmentNumber: 0,
-        },
+    if (creditCardId) {
+      const creditCard = await tx.credit_card.findFirst({
+        where: { id: String(creditCardId), userId: user.id },
       });
+      if (!creditCard) return api.notFound("Credit card not found");
 
-      await db.$transaction(async (prisma) => {
+      const newAvailableBalance = creditCard.availableBalance - amt;
+      if (amt > 0 && newAvailableBalance < 0)
+        return api.badRequest(
+          `Insufficient credit. Available: ${creditCard.availableBalance}, Requested: ${amt}`,
+        );
+
+      if (numInstallments > 1) {
+        const installmentAmount = amt / numInstallments;
+        const transactionDate = parsedDate;
+        const currentDay = transactionDate.getDate();
+        const firstBillingMonth = new Date(transactionDate);
+        if (currentDay >= creditCard.billGenerationDate) {
+          firstBillingMonth.setMonth(firstBillingMonth.getMonth() + 1);
+        }
+        firstBillingMonth.setDate(creditCard.billGenerationDate);
+
+        const parentTransaction = await tx.transaction.create({
+          data: {
+            name: `${sanitizeString(String(name))} (${numInstallments} installments)`,
+            amount: amt,
+            date: transactionDate,
+            category: sanitizeString(String(category)),
+            type: txType,
+            notes: sanitizeOptional(notes),
+            installments: numInstallments,
+            creditCardId: String(creditCardId),
+            installmentNumber: 0,
+          },
+        });
+
         for (let i = 1; i <= numInstallments; i++) {
           const installmentDate = new Date(firstBillingMonth);
           installmentDate.setMonth(installmentDate.getMonth() + (i - 1));
-          await prisma.transaction.create({
+          await tx.transaction.create({
             data: {
               name: `${sanitizeString(String(name))} (${i}/${numInstallments})`,
               amount: installmentAmount,
@@ -181,18 +194,16 @@ export async function POST(request: Request) {
             },
           });
         }
-        await prisma.credit_card.update({
+        await tx.credit_card.update({
           where: { id: String(creditCardId) },
           data: { availableBalance: newAvailableBalance },
         });
-      });
-      return api.created({
-        id: parentTransaction.id,
-        message: "Installment plan created",
-      });
-    } else {
-      const [newTx] = await db.$transaction([
-        db.transaction.create({
+        return api.created({
+          id: parentTransaction.id,
+          message: "Installment plan created",
+        });
+      } else {
+        const newTx = await tx.transaction.create({
           data: {
             name: sanitizeString(String(name)),
             amount: amt,
@@ -203,28 +214,26 @@ export async function POST(request: Request) {
             installments: numInstallments,
             creditCardId: String(creditCardId),
           },
-        }),
-        db.credit_card.update({
+        });
+        await tx.credit_card.update({
           where: { id: String(creditCardId) },
           data: { availableBalance: newAvailableBalance },
-        }),
-      ]);
-      return api.created(newTx);
-    }
-  } else {
-    const bankAccount = await db.bank_account.findFirst({
-      where: { id: String(bankAccountId), userId: user.id },
-    });
-    if (!bankAccount) return api.notFound("Bank account not found");
+        });
+        return api.created(newTx);
+      }
+    } else {
+      const bankAccount = await tx.bank_account.findFirst({
+        where: { id: String(bankAccountId), userId: user.id },
+      });
+      if (!bankAccount) return api.notFound("Bank account not found");
 
-    const newBalance = bankAccount.currentBalance - amt;
-    if (amt > 0 && newBalance < 0)
-      return api.badRequest(
-        `Insufficient funds. Available: ${bankAccount.currentBalance}, Requested: ${amt}`,
-      );
+      const newBalance = bankAccount.currentBalance - amt;
+      if (amt > 0 && newBalance < 0)
+        return api.badRequest(
+          `Insufficient funds. Available: ${bankAccount.currentBalance}, Requested: ${amt}`,
+        );
 
-    const [newTx] = await db.$transaction([
-      db.transaction.create({
+      const newTx = await tx.transaction.create({
         data: {
           name: sanitizeString(String(name)),
           amount: amt,
@@ -235,12 +244,12 @@ export async function POST(request: Request) {
           installments: numInstallments,
           bankAccountId: String(bankAccountId),
         },
-      }),
-      db.bank_account.update({
+      });
+      await tx.bank_account.update({
         where: { id: String(bankAccountId) },
         data: { currentBalance: newBalance },
-      }),
-    ]);
-    return api.created(newTx);
-  }
+      });
+      return api.created(newTx);
+    }
+  });
 }

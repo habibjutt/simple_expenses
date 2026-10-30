@@ -12,12 +12,7 @@ export async function GET(request: Request) {
 
   // Plan limit check
   const guard = await checkCanExport(user.id, "csv");
-  if (!guard.allowed) {
-    return Response.json(
-      { error: guard.reason, requiredPlan: guard.requiredPlan },
-      { status: 403 },
-    );
-  }
+  if (!guard.allowed) return api.planLimit(guard);
 
   const { searchParams } = new URL(request.url);
   const tab = (searchParams.get("tab") ?? "") as Tab;
