@@ -1,9 +1,9 @@
-import { useController, useForm } from "react-hook-form";
+import { useController, useForm, type Control, type FieldValues, type Path } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { auth } from "@simple-expenses/api";
+import { ApiError, auth } from "@simple-expenses/api";
 import { loginSchema, type LoginInput } from "@simple-expenses/types";
 import { tokenManager } from "../../lib/auth-token";
 import { loginRevenueCat } from "../../lib/revenuecat";
@@ -13,7 +13,7 @@ import { useState } from "react";
 import { colors, fonts } from "../../lib/theme";
 import { Ionicons } from "@expo/vector-icons";
 
-function ControlledInput({ control, name, ...props }: Parameters<typeof AuthInput>[0] & { control: ReturnType<typeof useForm>["control"]; name: string }) {
+function ControlledInput<T extends FieldValues>({ control, name, ...props }: Parameters<typeof AuthInput>[0] & { control: Control<T>; name: Path<T> }) {
   const { field, fieldState } = useController({ control, name });
   return <AuthInput {...props} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />;
 }
@@ -37,7 +37,13 @@ export default function LoginScreen() {
       }
       router.replace("/(app)/dashboard");
     } catch (e: unknown) {
-      setServerError(e instanceof Error ? e.message : "Invalid email or password.");
+      // Signed up but never verified: the verify screen can send the email again
+      if (e instanceof ApiError && e.code === "EMAIL_NOT_VERIFIED") {
+        router.push({ pathname: "/(auth)/verify-email", params: { email: data.email, from: "login" } });
+        return;
+      }
+      // A wrong password stays here with the server's message
+      setServerError(e instanceof Error ? e.message : "Could not sign in.");
     }
   }
 

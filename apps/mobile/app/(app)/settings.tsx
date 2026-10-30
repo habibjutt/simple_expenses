@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -16,9 +17,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { tokenManager } from "../../lib/auth-token";
-import { logoutRevenueCat } from "../../lib/revenuecat";
+import { endSession, signOut } from "../../lib/api";
 import { colors, fonts, shadow } from "../../lib/theme";
-import { auth, categories as categoriesApi } from "@simple-expenses/api";
+import { ApiError, auth, categories as categoriesApi } from "@simple-expenses/api";
+import type { DeleteAccountInfo } from "@simple-expenses/api";
 import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
 import type { User, Category } from "@simple-expenses/types";
 
@@ -142,10 +144,16 @@ function ChangePasswordModal({ visible, onClose }: { visible: boolean; onClose: 
     if (newPw !== confirm) return Alert.alert("Error", "Passwords don't match");
     setSaving(true);
     try {
-      await auth.changePassword({ currentPassword: current, newPassword: newPw });
-      Alert.alert("Success", "Password changed successfully");
+      const res = await auth.changePassword({ currentPassword: current, newPassword: newPw });
       reset();
       onClose();
+      // Every session was signed out, this one included; the response carries the new one
+      if (res.token) {
+        await tokenManager.setToken(res.token);
+        Alert.alert("Success", "Password changed successfully");
+      } else {
+        await endSession();
+      }
     } catch (e: unknown) {
       Alert.alert("Error", e instanceof Error ? e.message : "Failed to change password");
     } finally {
@@ -167,6 +175,111 @@ function ChangePasswordModal({ visible, onClose }: { visible: boolean; onClose: 
             </TouchableOpacity>
             <TouchableOpacity style={s.btnPrimary} onPress={handleSave} disabled={saving}>
               {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.btnPrimaryText}>Change</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Delete Account Modal
+// ---------------------------------------------------------------------------
+
+const STORE_SUBSCRIPTION_URLS = {
+  apple: { name: "App Store", url: "https://apps.apple.com/account/subscriptions" },
+  google: { name: "Google Play", url: "https://play.google.com/store/account/subscriptions" },
+};
+
+function DeleteAccountModal({
+  visible, email, onClose,
+}: {
+  visible: boolean;
+  email: string;
+  onClose: () => void;
+}) {
+  const [info, setInfo] = useState<DeleteAccountInfo | null>(null);
+  const [password, setPassword] = useState("");
+  const [typedEmail, setTypedEmail] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    setInfo(null); setError(null);
+    auth.deleteAccountInfo()
+      .then(setInfo)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load your account."));
+  }, [visible]);
+
+  function close() {
+    if (deleting) return;
+    setPassword(""); setTypedEmail(""); setError(null);
+    onClose();
+  }
+
+  const store = info?.storeSubscription ? STORE_SUBSCRIPTION_URLS[info.storeSubscription] : null;
+  const canDelete = !!info && !deleting && (info.hasPassword ? password.length > 0 : typedEmail.trim().length > 0);
+
+  async function handleDelete() {
+    if (!info) return;
+    setDeleting(true); setError(null);
+    try {
+      await auth.deleteAccount(info.hasPassword ? { password } : { email: typedEmail.trim() });
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not delete your account.");
+      // The session is gone if the server says so; endSession already ran then
+      if (!(e instanceof ApiError && e.status === 401)) setDeleting(false);
+      return;
+    }
+    // The account and its sessions are gone: clear this device and go to login
+    setPassword(""); setTypedEmail("");
+    onClose();
+    await endSession();
+    setDeleting(false);
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+      <View style={s.modalOverlay}>
+        <View style={[s.modalCard, shadow.md]}>
+          <Text style={[s.modalTitle, { color: colors.danger, marginBottom: 8 }]}>Delete Account</Text>
+          <Text style={s.rowSub}>
+            This permanently deletes your cards, accounts, transactions, bills, goals and every other piece of data. It cannot be undone.
+          </Text>
+
+          {store && info?.storeSubscription && (
+            <View style={s.warnBox}>
+              <Text style={s.warnText}>
+                Your subscription is with the {store.name}. Deleting your account does not cancel it, so cancel it there first or you will keep being charged.
+              </Text>
+              <TouchableOpacity onPress={() => Linking.openURL(store.url)}>
+                <Text style={s.warnLink}>Manage subscriptions in the {store.name}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {!info && !error && <ActivityIndicator style={{ marginTop: 20 }} color={colors.primary} />}
+
+          {info?.hasPassword && (
+            <TextInput style={[s.input, { marginTop: 16 }]} value={password} onChangeText={setPassword} placeholder="Enter your password to confirm" secureTextEntry autoCapitalize="none" editable={!deleting} />
+          )}
+          {info && !info.hasPassword && (
+            <>
+              <Text style={[s.rowSub, { marginTop: 16, marginBottom: 8 }]}>Type your email ({email}) to confirm.</Text>
+              <TextInput style={s.input} value={typedEmail} onChangeText={setTypedEmail} placeholder="Your email" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} editable={!deleting} />
+            </>
+          )}
+
+          {error && <Text style={s.deleteError}>{error}</Text>}
+
+          <View style={s.modalButtons}>
+            <TouchableOpacity style={s.btnCancel} onPress={close} disabled={deleting}>
+              <Text style={s.btnCancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.btnPrimary, { backgroundColor: colors.danger }, !canDelete && { opacity: 0.5 }]} onPress={handleDelete} disabled={!canDelete}>
+              {deleting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.btnPrimaryText}>Delete</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -319,6 +432,7 @@ export default function SettingsScreen() {
   const [pwModal, setPwModal] = useState(false);
   const [currencyModal, setCurrencyModal] = useState(false);
   const [reminderModal, setReminderModal] = useState(false);
+  const [deleteModal, setDeleteModal] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -340,11 +454,7 @@ export default function SettingsScreen() {
       {
         text: "Sign Out",
         style: "destructive",
-        onPress: async () => {
-          await logoutRevenueCat();
-          await tokenManager.deleteToken();
-          router.replace("/(auth)/login");
-        },
+        onPress: () => signOut(),
       },
     ]);
   }
@@ -544,6 +654,16 @@ export default function SettingsScreen() {
             onPress={handleLogout}
             danger
           />
+          <Divider />
+          <SettingsRow
+            icon="trash-outline"
+            iconBg={colors.dangerDim}
+            iconColor={colors.danger}
+            label="Delete Account"
+            sublabel="Permanently delete your account and all data"
+            onPress={() => setDeleteModal(true)}
+            danger
+          />
         </SectionCard>
       </ScrollView>
 
@@ -555,6 +675,7 @@ export default function SettingsScreen() {
         onSave={(n) => setUser((prev) => prev ? { ...prev, name: n } : prev)}
       />
       <ChangePasswordModal visible={pwModal} onClose={() => setPwModal(false)} />
+      <DeleteAccountModal visible={deleteModal} email={user?.email ?? ""} onClose={() => setDeleteModal(false)} />
       <CurrencyPickerModal
         visible={currencyModal}
         current={user?.preferredCurrency ?? "AED"}
@@ -621,6 +742,11 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+
+  warnBox: { backgroundColor: colors.warningDim, borderRadius: 14, padding: 12, marginTop: 14, gap: 8 },
+  warnText: { fontSize: 12, fontFamily: fonts.medium, color: colors.text, lineHeight: 17 },
+  warnLink: { fontSize: 12, fontFamily: fonts.bold, color: colors.primary },
+  deleteError: { fontSize: 12, fontFamily: fonts.medium, color: colors.danger, marginTop: 12 },
 
   btnCancel: { flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: "center", backgroundColor: colors.bg },
   btnCancelText: { fontSize: 15, fontFamily: fonts.semibold, color: colors.textSub },

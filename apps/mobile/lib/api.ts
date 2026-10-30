@@ -1,16 +1,46 @@
-import { configureApiClient } from "@simple-expenses/api";
+import { configureApiClient, auth } from "@simple-expenses/api";
 import { tokenManager } from "./auth-token";
+import { logoutRevenueCat } from "./revenuecat";
+import { queryClient } from "./query-client";
 import { router } from "expo-router";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+
+let ending: Promise<void> | null = null;
+
+/**
+ * Forgets the signed-in user on this device: their RevenueCat identity, token
+ * and cached data, then back to the login screen. Called once the server has
+ * ended the session (sign-out, account deletion, a 401). Calls that overlap
+ * share one run, e.g. a sign-out whose own request got the 401.
+ */
+export function endSession(): Promise<void> {
+  ending ??= (async () => {
+    try {
+      await logoutRevenueCat();
+      await tokenManager.deleteToken();
+      queryClient.clear();
+      router.replace("/(auth)/login");
+    } finally {
+      ending = null;
+    }
+  })();
+  return ending;
+}
+
+/** Ends the session on the server, so the token stops working, then on this device. */
+export async function signOut(): Promise<void> {
+  // Offline or already expired: sign out locally anyway
+  await auth.logout().catch(() => {});
+  await endSession();
+}
 
 export function initApiClient() {
   configureApiClient({
     baseUrl: API_URL,
     getToken: () => tokenManager.getToken(),
-    onUnauthorized: async () => {
-      await tokenManager.deleteToken();
-      router.replace("/(auth)/login");
+    onUnauthorized: () => {
+      void endSession();
     },
   });
 }

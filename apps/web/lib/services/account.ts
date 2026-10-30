@@ -1,0 +1,141 @@
+/**
+ * lib/services/account.ts
+ *
+ * Deleting the signed-in user's account. The server action
+ * (app/api/user-action.ts) and the v1 route (app/api/v1/user) both call these,
+ * so the two can't drift apart. Failures are thrown as the ServiceErrors in
+ * ./errors.
+ */
+
+import { z } from "zod";
+import { auth } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { rateLimit } from "@/lib/rate-limit";
+import { getStripe } from "@/lib/stripe";
+import { NotFoundError, ServiceError, ValidationError } from "./errors";
+
+/** Wrong passwords allowed per user and window, so a stolen session can't guess one. */
+const PASSWORD_ATTEMPTS = { max: 5, windowSeconds: 15 * 60 };
+
+/** Too many password attempts. v1: 429 with Retry-After. */
+export class TooManyAttemptsError extends ServiceError {
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    const minutes = Math.ceil(retryAfterSeconds / 60);
+    super(
+      `Too many attempts. Try again in ${minutes === 1 ? "a minute" : `${minutes} minutes`}.`,
+    );
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+export interface DeleteAccountInfo {
+  /** The account has a password, so deleting it takes the password; otherwise the email. */
+  hasPassword: boolean;
+  /**
+   * The store the user's subscription is with, if it is the App Store or Google
+   * Play and still active or in its trial (the same test getSubscriptionInfo
+   * uses). Deleting the account can't cancel that; the user does it in the
+   * store. Null once it has expired or been cancelled, as there is nothing
+   * left to be charged for.
+   */
+  storeSubscription: "apple" | "google" | null;
+}
+
+const DeleteAccountSchema = z.object({
+  password: z.string().optional(),
+  email: z.string().optional(),
+});
+
+/** The hash of the user's email-and-password login; null for GitHub or Google only. */
+async function getPasswordHash(userId: string): Promise<string | null> {
+  const { internalAdapter } = await auth.$context;
+  const account = await internalAdapter.findCredentialAccount(userId);
+  return account?.password ?? null;
+}
+
+/** What deleting the user's account will ask for, and what it can't undo. */
+export async function getDeleteAccountInfo(
+  userId: string,
+): Promise<DeleteAccountInfo> {
+  const [hash, user] = await Promise.all([
+    getPasswordHash(userId),
+    db.user.findUnique({
+      where: { id: userId },
+      select: { subscriptionProvider: true, subscriptionStatus: true },
+    }),
+  ]);
+  if (!user) throw new NotFoundError("Account not found");
+
+  const { subscriptionProvider: provider, subscriptionStatus: status } = user;
+  const isLive = status === "active" || status === "trialing";
+  return {
+    hasPassword: hash !== null,
+    storeSubscription:
+      isLive && (provider === "apple" || provider === "google")
+        ? provider
+        : null,
+  };
+}
+
+/**
+ * Deletes the user's account and everything in it. Whoever holds the session
+ * must also give the account's password, or its email if it has no password
+ * (GitHub or Google sign-in only), so a session left open on a lost device
+ * can't wipe the data.
+ *
+ * Cancels a Stripe subscription. An App Store or Google Play one can't be
+ * cancelled from here; getDeleteAccountInfo tells the caller to warn the user.
+ */
+export async function deleteAccount(
+  userId: string,
+  input: unknown,
+): Promise<void> {
+  const parsed = DeleteAccountSchema.safeParse(input);
+  if (!parsed.success) throw new ValidationError("Invalid request body");
+  const { password, email } = parsed.data;
+
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { email: true, stripeSubscriptionId: true },
+  });
+  if (!user) throw new NotFoundError("Account not found");
+
+  const hash = await getPasswordHash(userId);
+  if (hash) {
+    if (!password) {
+      throw new ValidationError("Enter your password to delete your account.");
+    }
+    const attempt = rateLimit(`delete-account:${userId}`, PASSWORD_ATTEMPTS);
+    if (!attempt.allowed)
+      throw new TooManyAttemptsError(attempt.retryAfterSeconds);
+
+    const { password: passwords } = await auth.$context;
+    if (!(await passwords.verify({ hash, password }))) {
+      throw new ValidationError("Password is incorrect");
+    }
+  } else if (email?.trim().toLowerCase() !== user.email.toLowerCase()) {
+    throw new ValidationError(
+      email
+        ? "Email does not match your account."
+        : "Enter your email to delete your account.",
+    );
+  }
+
+  // A failed cancellation must not stop the user deleting their account
+  if (user.stripeSubscriptionId) {
+    try {
+      await getStripe().subscriptions.cancel(user.stripeSubscriptionId);
+    } catch (err) {
+      console.error(
+        "Failed to cancel Stripe subscription during account deletion:",
+        err,
+      );
+    }
+  }
+
+  // Prisma cascades remove all related data, sessions included. deleteMany so
+  // a second request racing the first finds nothing to delete instead of failing.
+  await db.user.deleteMany({ where: { id: userId } });
+}

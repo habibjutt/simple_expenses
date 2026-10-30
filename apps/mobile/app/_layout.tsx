@@ -1,6 +1,6 @@
 import "../global.css";
 import { Stack } from "expo-router";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ActivityIndicator, View } from "react-native";
@@ -16,6 +16,7 @@ import {
 } from "@expo-google-fonts/nunito";
 import { initApiClient } from "../lib/api";
 import { initRevenueCat } from "../lib/revenuecat";
+import { queryClient } from "../lib/query-client";
 import { colors } from "../lib/theme";
 import SplashScreenView from "../components/SplashScreen";
 
@@ -23,12 +24,6 @@ try { SplashScreen.preventAutoHideAsync(); } catch {}
 
 initApiClient();
 initRevenueCat();
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { staleTime: 1000 * 30, gcTime: 1000 * 60 * 5, retry: 1 },
-  },
-});
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({

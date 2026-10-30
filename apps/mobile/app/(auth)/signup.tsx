@@ -1,18 +1,16 @@
-import { useController, useForm } from "react-hook-form";
+import { useController, useForm, type Control, type FieldValues, type Path } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
 import { auth } from "@simple-expenses/api";
 import { signupSchema, type SignupInput } from "@simple-expenses/types";
-import { tokenManager } from "../../lib/auth-token";
-import { loginRevenueCat } from "../../lib/revenuecat";
 import AuthInput from "../../components/AuthInput";
 import AuthButton from "../../components/AuthButton";
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, fonts } from "../../lib/theme";
 
-function ControlledInput({ control, name, ...props }: Parameters<typeof AuthInput>[0] & { control: ReturnType<typeof useForm>["control"]; name: string }) {
+function ControlledInput<T extends FieldValues>({ control, name, ...props }: Parameters<typeof AuthInput>[0] & { control: Control<T>; name: Path<T> }) {
   const { field, fieldState } = useController({ control, name });
   return <AuthInput {...props} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />;
 }
@@ -27,14 +25,9 @@ export default function SignupScreen() {
   async function onSubmit(data: SignupInput) {
     setServerError(null);
     try {
-      const res = await auth.signup(data);
-      await tokenManager.setToken(res.token);
-      if (res.user?.id) {
-        loginRevenueCat(res.user.id).catch((err) =>
-          console.warn("RevenueCat login failed — purchases may not sync:", err)
-        );
-      }
-      router.replace("/(app)/dashboard");
+      // No session yet: the user verifies their email first, then signs in
+      await auth.signup(data);
+      router.replace({ pathname: "/(auth)/verify-email", params: { email: data.email } });
     } catch (e: unknown) {
       setServerError(e instanceof Error ? e.message : "Could not create account.");
     }

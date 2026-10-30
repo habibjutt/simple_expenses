@@ -100,20 +100,29 @@ async function request<T>(
     headers,
   });
 
-  if (response.status === 401) {
-    config.onUnauthorized?.();
-    throw new ApiError("Unauthorized", 401);
-  }
-
   if (!response.ok) {
     let message = `Request failed: ${response.status}`;
+    const details: ApiErrorDetails = {};
     try {
+      // v1 routes answer { error, code? }; Better Auth answers { message, code }
       const body = (await response.json()) as Record<string, unknown>;
-      message = (body?.error as string) ?? message;
+      const text = body?.error ?? body?.message;
+      if (typeof text === "string" && text) message = text;
+      if (typeof body?.code === "string") details.code = body.code;
+      if (body?.planLimitReached === true) {
+        details.planLimitReached = true;
+        if (typeof body.requiredPlan === "string") {
+          details.requiredPlan = body.requiredPlan;
+        }
+      }
     } catch {
       // ignore parse error
     }
-    throw new ApiError(message, response.status);
+
+    // A 401 on a request that carried a token means the session has ended. One
+    // without a token, such as a wrong password at login, is just an error to show.
+    if (response.status === 401 && token) config.onUnauthorized?.();
+    throw new ApiError(message, response.status, details);
   }
 
   // 204 No Content
@@ -140,13 +149,30 @@ async function request<T>(
   return data as T;
 }
 
+/** What a failed response carries besides its message. */
+export interface ApiErrorDetails {
+  /** A machine-readable reason, such as EMAIL_NOT_VERIFIED at login. */
+  code?: string;
+  /** The 403 a plan limit gives; requiredPlan is the plan that lifts it. */
+  planLimitReached?: boolean;
+  requiredPlan?: string;
+}
+
 export class ApiError extends Error {
+  readonly code?: string;
+  readonly planLimitReached: boolean;
+  readonly requiredPlan?: string;
+
   constructor(
     message: string,
     public readonly status: number,
+    details: ApiErrorDetails = {},
   ) {
     super(message);
     this.name = "ApiError";
+    this.code = details.code;
+    this.planLimitReached = details.planLimitReached ?? false;
+    this.requiredPlan = details.requiredPlan;
   }
 }
 
@@ -155,16 +181,36 @@ export class ApiError extends Error {
 // ---------------------------------------------------------------------------
 
 const loginResponseSchema = z.object({ user: userSchema, token: z.string() });
-const signupResponseSchema = z.object({ user: userSchema, token: z.string() });
+const signupResponseSchema = z.object({ requiresVerification: z.boolean() });
+const deleteAccountInfoSchema = z.object({
+  hasPassword: z.boolean(),
+  storeSubscription: z.enum(["apple", "google"]).nullable(),
+});
 
 export interface LoginResponse {
   user: User;
   token: string;
 }
 
+/** Signing up gives no session: the user verifies their email, then logs in. */
 export interface SignupResponse {
-  user: User;
-  token: string;
+  requiresVerification: boolean;
+}
+
+/** What deleting the account asks for. */
+export interface DeleteAccountInfo {
+  /** The account has a password, so deleting needs it; otherwise the email. */
+  hasPassword: boolean;
+  /**
+   * The store the user's subscription is with, if it's the App Store or Google
+   * Play. Deleting the account doesn't cancel it; they do that in the store.
+   */
+  storeSubscription: "apple" | "google" | null;
+}
+
+export interface DeleteAccountInput {
+  password?: string;
+  email?: string;
 }
 
 export const auth = {
@@ -187,6 +233,17 @@ export const auth = {
         method: "POST",
         body: JSON.stringify(input),
         schema: signupResponseSchema,
+      },
+      true,
+    );
+  },
+
+  async resendVerification(email: string): Promise<void> {
+    return request<void>(
+      "/api/v1/auth/resend-verification",
+      {
+        method: "POST",
+        body: JSON.stringify({ email }),
       },
       true,
     );
@@ -215,15 +272,25 @@ export const auth = {
     });
   },
 
+  /**
+   * Changing the password signs out every session, this one included. The
+   * token returned belongs to the new session; store it in place of the old one.
+   */
   async changePassword(data: {
     currentPassword: string;
     newPassword: string;
-  }): Promise<{ success: boolean }> {
-    return request<{ success: boolean }>("/api/v1/auth/change-password", {
-      method: "POST",
-      body: JSON.stringify(data),
-      schema: z.object({ success: z.boolean() }),
-    });
+  }): Promise<{ success: boolean; token: string | null }> {
+    return request<{ success: boolean; token: string | null }>(
+      "/api/v1/auth/change-password",
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+        schema: z.object({
+          success: z.boolean(),
+          token: z.string().nullable(),
+        }),
+      },
+    );
   },
 
   async updateCurrency(
@@ -248,6 +315,26 @@ export const auth = {
 
   async logout(): Promise<void> {
     return request<void>("/api/v1/auth/logout", { method: "POST" });
+  },
+
+  async deleteAccountInfo(): Promise<DeleteAccountInfo> {
+    return request<DeleteAccountInfo>("/api/v1/user", {
+      schema: deleteAccountInfoSchema,
+    });
+  },
+
+  /**
+   * Permanently deletes the account and all its data, which ends every
+   * session. Needs the password if the account has one, else its email.
+   */
+  async deleteAccount(
+    input: DeleteAccountInput,
+  ): Promise<{ success: boolean }> {
+    return request<{ success: boolean }>("/api/v1/user", {
+      method: "DELETE",
+      body: JSON.stringify(input),
+      schema: z.object({ success: z.boolean() }),
+    });
   },
 };
 

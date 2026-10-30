@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { bearer } from "better-auth/plugins/bearer";
 import { admin } from "better-auth/plugins/admin";
+import { after } from "next/server";
 import { db } from "./db";
 import { sendPasswordResetEmail, sendVerificationEmail } from "./email";
 import { env } from "./env";
@@ -25,6 +26,38 @@ const TRUSTED_PROXIES = (env.TRUSTED_PROXIES ?? "")
   .split(",")
   .map((entry) => entry.trim())
   .filter(Boolean);
+
+/**
+ * Hands the verification and reset emails to Next's `after`, so the response
+ * doesn't wait for the mail provider. Better Auth otherwise awaits them, and
+ * they are only sent for an email that is registered (and unverified), so how
+ * long sign-up, forgot-password and resend took gave away which emails exist.
+ * Better Auth catches and logs a failure of the promise it passes here, and the
+ * callbacks below log theirs too.
+ *
+ * `after` only works inside a request; elsewhere (a script) the promise is
+ * simply left to finish on its own.
+ */
+function runInBackground(promise: Promise<unknown>) {
+  try {
+    after(promise);
+  } catch {
+    promise.catch(() => {});
+  }
+}
+
+/** Runs an email send for a callback below; a failure is logged, never thrown. */
+async function sendInBackground(
+  kind: string,
+  to: string,
+  send: () => Promise<unknown>,
+) {
+  try {
+    await send();
+  } catch (error) {
+    console.error(`[auth] could not send the ${kind} email to ${to}`, error);
+  }
+}
 
 export const auth = betterAuth({
   database: prismaAdapter(db, {
@@ -69,6 +102,7 @@ export const auth = betterAuth({
       ipAddressHeaders: IP_ADDRESS_HEADERS,
       trustedProxies: TRUSTED_PROXIES,
     },
+    backgroundTasks: { handler: runInBackground },
   },
 
   // ── Rate limiting (stored in DB — survives serverless restarts) ──
@@ -105,7 +139,9 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 3600,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
-      await sendPasswordResetEmail({ to: user.email, url });
+      await sendInBackground("password reset", user.email, () =>
+        sendPasswordResetEmail({ to: user.email, url }),
+      );
     },
   },
 
@@ -114,8 +150,9 @@ export const auth = betterAuth({
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => {
-      console.log(`[auth] sendVerificationEmail hook called for ${user.email}`);
-      await sendVerificationEmail({ to: user.email, url });
+      await sendInBackground("verification", user.email, () =>
+        sendVerificationEmail({ to: user.email, url }),
+      );
     },
   },
 

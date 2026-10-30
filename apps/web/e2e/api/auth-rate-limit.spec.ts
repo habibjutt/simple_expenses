@@ -120,14 +120,11 @@ test("v1 login returns 429 with Retry-After once the limit is used up", async ({
   expect(Number(res.headers()["retry-after"])).toBeGreaterThan(0);
 });
 
-test("v1 signup counts against the sign-up and sign-in limits", async ({
-  request,
-}) => {
+test("v1 signup counts against the sign-up limit", async ({ request }) => {
   // Signing up with the email of an existing, unverified user creates nothing:
   // with requireEmailVerification, Better Auth answers as if it had, without
-  // sending mail (unless auth.ts sets onExistingUserSignUp). The sign-in that
-  // follows is refused until the email is verified, as it is after a real
-  // signup, and both limits count the call.
+  // sending mail (unless auth.ts sets onExistingUserSignUp). v1 signup no
+  // longer signs in afterwards, so only the sign-up limit counts the call.
   const admin = await seedApiUser(request, { role: "admin" });
   const user = await seedApiUser(request);
   await markUnverified(request, admin, user);
@@ -143,17 +140,13 @@ test("v1 signup counts against the sign-up and sign-in limits", async ({
     },
   });
 
-  expect(res.status()).toBe(403);
-  expect(await res.json()).toEqual({
-    error: "Email not verified",
-    code: "EMAIL_NOT_VERIFIED",
-  });
+  expect(res.status()).toBe(201);
+  expect(await res.json()).toEqual({ requiresVerification: true });
 
-  for (const authPath of ["/sign-up/email", "/sign-in/email"]) {
-    const bucket = await getBucket(request, ip, authPath);
-    expect(bucket, `no ${authPath} bucket recorded for the IP`).not.toBeNull();
-    expect(bucket!.lastRequest).toBeGreaterThanOrEqual(startedAt);
-  }
+  const bucket = await getBucket(request, ip, "/sign-up/email");
+  expect(bucket, "no /sign-up/email bucket recorded for the IP").not.toBeNull();
+  expect(bucket!.lastRequest).toBeGreaterThanOrEqual(startedAt);
+  expect(await getBucket(request, ip, "/sign-in/email")).toBeNull();
 });
 
 test("v1 signup returns 429 with Retry-After once the limit is used up, and creates no account", async ({

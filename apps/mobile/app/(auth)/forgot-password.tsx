@@ -35,7 +35,7 @@ export default function ForgotPasswordScreen() {
               <View style={s.successBox}>
                 <View style={s.successIcon}><Ionicons name="checkmark-circle" size={40} color={colors.success} /></View>
                 <Text style={s.successTitle}>Check your email</Text>
-                <Text style={s.successSub}>We sent a reset link to {email}</Text>
+                <Text style={s.successSub}>If an account exists for {email.trim()}, we sent a link to reset its password. Open it to choose a new one.</Text>
                 <AuthButton label="Back to Sign In" onPress={() => router.replace("/(auth)/login")} />
               </View>
             ) : (
