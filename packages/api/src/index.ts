@@ -24,6 +24,7 @@ import type {
   ReportTrend,
   ReportBudget,
   BillNotifications,
+  Dashboard,
   Subscription,
 } from "@simple-expenses/types";
 
@@ -40,6 +41,7 @@ import {
   reportTrendSchema,
   reportBudgetSchema,
   billNotificationsSchema,
+  dashboardSchema,
   subscriptionSchema,
 } from "@simple-expenses/types";
 
@@ -433,6 +435,8 @@ export interface TransferInput {
   toBankAccountId: string;
   amount: number;
   date: string;
+  /** Names both legs ("Transfer to X: description"), as on web. */
+  description?: string;
   notes?: string;
 }
 
@@ -575,6 +579,18 @@ export const categories = {
   async delete(id: string): Promise<void> {
     return request<void>(`/api/v1/categories/${id}`, { method: "DELETE" });
   },
+
+  /** How many transactions and spending limits use the category. */
+  async usage(
+    id: string,
+  ): Promise<{ transactionCount: number; spendingLimitCount: number }> {
+    return request(`/api/v1/categories/${id}`, {
+      schema: z.object({
+        transactionCount: z.number(),
+        spendingLimitCount: z.number(),
+      }),
+    });
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -697,6 +713,19 @@ export const reports = {
 };
 
 // ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+export const dashboard = {
+  /** Cards, accounts, bills and totals, calculated by the server as on web. */
+  async get(): Promise<Dashboard> {
+    return request<Dashboard>("/api/v1/dashboard", {
+      schema: dashboardSchema,
+    });
+  },
+};
+
+// ---------------------------------------------------------------------------
 // Notifications
 // ---------------------------------------------------------------------------
 
@@ -704,6 +733,17 @@ export const notifications = {
   async bills(): Promise<BillNotifications> {
     return request<BillNotifications>("/api/v1/notifications/bills", {
       schema: billNotificationsSchema,
+    });
+  },
+
+  /** Hides one bill (its notificationKey) or every bill currently showing. */
+  async dismiss(
+    target: { id: string } | { all: true },
+  ): Promise<{ success: boolean }> {
+    return request("/api/v1/notifications/dismiss", {
+      method: "POST",
+      body: JSON.stringify(target),
+      schema: z.object({ success: z.boolean() }),
     });
   },
 };
