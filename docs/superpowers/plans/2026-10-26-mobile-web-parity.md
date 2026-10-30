@@ -596,6 +596,33 @@ Each task here adds a screen on top of API work done earlier. Verify each one in
 
 ---
 
+## Phase 1 status (2026-10-30)
+
+Phases 0 and 1 (Tasks 0.1–0.3 and 1.1–1.7) are done and committed on `feat/mobile-web-parity`, along with fixes for the 12 bugs QA found while testing them (QA-1 to QA-12). QA re-tested everything:
+- The `api`, `transaction-date` and `billing` Playwright projects pass.
+- Web `tsc` is clean.
+- The mobile typecheck is at its 11-error baseline.
+- The iOS bundle builds.
+
+**Changes beyond the tasks as written.** Later tasks should rely on these:
+- **Per-user lock:** plan limits are checked and applied under a per-user advisory lock (`withUserPlanLock` in `apps/web/lib/plan-guards.ts`), both in v1 and in the web create actions. Any new create that counts against a limit, such as Task 2.4's services, must use it.
+- **Monthly cap:** it counts transactions created this month (`createdAt`), not by their date, and an installment purchase counts once.
+- **Test routes:** the routes under `app/api/test-utils/` only work with `ENABLE_TEST_UTILS=1`. Playwright sets it for servers it starts; add it to `apps/web/.env.local` for a server you start yourself.
+- **Reverse proxies:** there is an optional `TRUSTED_PROXIES` env var, and the README documents the reverse-proxy setup.
+- **Dates:** stored transaction and bill dates are UTC-midnight calendar days. Display them with `toUTCISODate` / `formatShortDateUTC` from `@simple-expenses/utils`, not with local-time formatters.
+
+**Open items found during Phase 1**
+
+| ID | Item | Goes to |
+|---|---|---|
+| QA-13 | Web pages and server actions trust Better Auth's 5-minute session cookie cache, so a banned user keeps web access for up to 5 minutes. v1 is immediate. | Decision D8 |
+| QA-14 | The dashboard's "Due" labels and the notifications bell show UTC-midnight due dates a day early west of UTC. Also, `getCurrentMonthInvoices` builds some due dates in server-local time. | Task 2.5 |
+| — | Other stored dates shown or computed in local time: the mobile invoices month label (`invoices.tsx:119`); server month windows built with `new Date(y, m, 1)`, correct only on a UTC server; local `setMonth` on UTC dates in `invoice-action.ts`. | Phase 3 (add a dates task) |
+| — | If the server stalls for more than 10 s, queued creates fail with Prisma P2028 (a 500) instead of waiting. Consider returning 503 with `Retry-After`. | Task 3.3 |
+| — | `installments` has no upper bound, so a huge value holds the user's plan lock until the 10 s timeout (SEC-11). | Task 3.3 |
+| — | ESLint crashes on every file because of the root `brace-expansion` override. This predates the branch and also breaks CI lint. | Decision D9 |
+| — | `docker-compose.yml` and `docker-compose.dev.yml` publish port 3000 on all interfaces. | Infra (the README documents the risk) |
+
 ## Decisions needed
 
 | # | Decision | Needed by | Recommendation |
@@ -607,6 +634,8 @@ Each task here adds a screen on top of API work done earlier. Verify each one in
 | D5 | What editing an installment's amount should do | Task 3.7 | Block it, and let users delete and re-create the plan. |
 | D6 | Store each provider's subscription state separately | Task 4.1 | Do it after Task 4.1's guards. It needs a schema migration. |
 | D7 | Should paying a bill add a transaction to the bank account's history? Today neither platform does. | Task 2.5 | Yes. Otherwise the drop in the bank balance is unexplained. |
+| D8 | Should web sessions see a ban immediately (QA-13)? | Before the next release | Keep the 5-minute cookie cache. Bans are rare and done by an admin. |
+| D9 | How to fix ESLint (the `brace-expansion` override) | Now, since CI lint is affected | Find which advisory the `>=5.0.5` pin addresses, then either scope the override so `minimatch@3` gets a patched 1.x, or upgrade ESLint's dependencies. |
 
 ## Final verification
 
