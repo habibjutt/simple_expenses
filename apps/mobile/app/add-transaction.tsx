@@ -173,7 +173,9 @@ export default function AddTransactionScreen() {
     queryKey: ["categories", txType],
     queryFn: () => categoriesApi.list(txType),
     enabled: txType !== "transfer",
-    select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)),
+    // "Transfer" is only for the Transfer tab; the server refuses it here
+    select: (d) =>
+      d.filter((c) => c.name !== "Transfer").sort((a, b) => a.name.localeCompare(b.name)),
   });
 
   const txMutation = useMutation({
@@ -442,7 +444,7 @@ export default function AddTransactionScreen() {
                       }}
                       style={{
                         fontSize: 18, padding: 12, borderRadius: 12,
-                        border: `1px solid ${colors.border}`, marginVertical: 16,
+                        border: `1px solid ${colors.border}`, marginTop: 16, marginBottom: 16,
                         fontFamily: "Nunito", width: "90%",
                       }}
                     />

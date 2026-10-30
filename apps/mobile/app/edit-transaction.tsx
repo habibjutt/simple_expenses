@@ -65,7 +65,9 @@ export default function EditTransactionScreen() {
   const { data: categoriesList = [] } = useQuery<Category[]>({
     queryKey: ["categories", txType],
     queryFn: () => categoriesApi.list(txType),
-    select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)),
+    // "Transfer" is only for transfers, which can't be edited here
+    select: (d) =>
+      d.filter((c) => c.name !== "Transfer").sort((a, b) => a.name.localeCompare(b.name)),
   });
 
   // Pre-select the matching category once the list loads
@@ -110,7 +112,8 @@ export default function EditTransactionScreen() {
       date: toLocalISODate(date),
       category: selectedCategory.name,
       type: txType,
-      notes: notes.trim() || undefined,
+      // An empty string clears the notes; leaving the field out would keep them
+      notes: notes.trim(),
     });
   }
 
@@ -214,7 +217,6 @@ export default function EditTransactionScreen() {
               <DateTimePicker
                 value={date}
                 mode="date"
-                maximumDate={new Date()}
                 onChange={(_, d) => {
                   setShowDatePicker(Platform.OS === "ios");
                   if (d) setDate(d);
@@ -259,7 +261,7 @@ export default function EditTransactionScreen() {
           {/* Save */}
           <View style={{ paddingHorizontal: 20, marginTop: 8 }}>
             <AuthButton
-              title="Save Changes"
+              label="Save Changes"
               onPress={onSave}
               loading={updateMutation.isPending}
             />

@@ -7,11 +7,18 @@ import { headers } from "next/headers";
 import {
   CreateTransactionSchema,
   CreateTransferSchema,
-  UpdateTransactionSchema,
 } from "@/lib/validations/transaction";
 import type { ActionResult } from "@/lib/validations";
 import { checkCanAddTransaction, withUserPlanLock } from "@/lib/plan-guards";
 import { validateUserCategory } from "@/lib/category-validation";
+import { toActionError } from "@/lib/services/errors";
+import {
+  assertNotTransferCategory,
+  createTransfer as createTransferService,
+  deleteTransaction as deleteTransactionService,
+  parseAmount,
+  updateTransaction as updateTransactionService,
+} from "@/lib/services/transactions";
 
 // Compute the next recurrence date from a base date + frequency
 function computeNextRecurDate(from: Date, frequency: string): Date {
@@ -83,6 +90,14 @@ export async function createTransaction(
     recurringFrequency,
     recurringEndDate,
   } = parse.data;
+
+  // Not finite, or absurdly large; and the category only transfers use
+  try {
+    parseAmount(amount);
+    assertNotTransferCategory(category);
+  } catch (error) {
+    return toActionError(error);
+  }
 
   const txType = amount < 0 ? "income" : "expense";
   const catCheck = await validateUserCategory(
@@ -333,84 +348,20 @@ export async function createTransfer(
   }
   const { name, amount, date, fromAccountId, toAccountId } = parse.data;
 
-  if (!fromAccountId || !toAccountId) {
-    throw new Error("Both source and destination accounts must be selected");
+  try {
+    await createTransferService(session.user.id, {
+      fromAccountId,
+      toAccountId,
+      amount,
+      date,
+      legNames: (from, to) => ({
+        from: `Transfer to ${to}: ${name || "Transfer"}`,
+        to: `Transfer from ${from}: ${name || "Transfer"}`,
+      }),
+    });
+  } catch (error) {
+    return toActionError(error);
   }
-
-  if (fromAccountId === toAccountId) {
-    throw new Error("Source and destination accounts must be different");
-  }
-
-  // Verify both accounts belong to the user
-  const fromAccount = await db.bank_account.findFirst({
-    where: {
-      id: fromAccountId,
-      userId: session.user.id,
-    },
-  });
-
-  const toAccount = await db.bank_account.findFirst({
-    where: {
-      id: toAccountId,
-      userId: session.user.id,
-    },
-  });
-
-  if (!fromAccount) {
-    throw new Error("Source account not found or unauthorized");
-  }
-
-  if (!toAccount) {
-    throw new Error("Destination account not found or unauthorized");
-  }
-
-  // Check if source account has enough balance
-  const newFromBalance = fromAccount.currentBalance - amount;
-  if (newFromBalance < 0) {
-    throw new Error(
-      `Insufficient funds in source account. Available: ${fromAccount.currentBalance}, Requested: ${amount}`,
-    );
-  }
-
-  // Perform the transfer
-  await db.$transaction([
-    // Debit from source account
-    db.transaction.create({
-      data: {
-        name: `Transfer to ${toAccount.name}: ${name || "Transfer"}`,
-        amount,
-        date: new Date(date),
-        category: "Transfer",
-        type: "transfer",
-        installments: 1,
-        bankAccountId: fromAccountId,
-      },
-    }),
-    db.bank_account.update({
-      where: { id: fromAccountId },
-      data: {
-        currentBalance: newFromBalance,
-      },
-    }),
-    // Credit to destination account
-    db.transaction.create({
-      data: {
-        name: `Transfer from ${fromAccount.name}: ${name || "Transfer"}`,
-        amount: -amount, // Negative amount to increase balance
-        date: new Date(date),
-        category: "Transfer",
-        type: "transfer",
-        installments: 1,
-        bankAccountId: toAccountId,
-      },
-    }),
-    db.bank_account.update({
-      where: { id: toAccountId },
-      data: {
-        currentBalance: toAccount.currentBalance + amount,
-      },
-    }),
-  ]);
 
   revalidatePath("/");
 }
@@ -490,7 +441,7 @@ export async function getTransactions(
   return transactions;
 }
 
-export async function deleteTransaction(transactionId: string) {
+export async function deleteTransaction(transactionId: string): Promise<void> {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
@@ -499,92 +450,11 @@ export async function deleteTransaction(transactionId: string) {
     throw new Error("Unauthorized");
   }
 
-  // Get the transaction to verify ownership and get the amount to refund
-  const transaction = await db.transaction.findFirst({
-    where: {
-      id: transactionId,
-      OR: [
-        {
-          creditCard: {
-            userId: session.user.id,
-          },
-        },
-        {
-          bankAccount: {
-            userId: session.user.id,
-          },
-        },
-      ],
-    },
-    include: {
-      creditCard: true,
-      bankAccount: true,
-      parentTransaction: true,
-    },
-  });
-
-  if (!transaction) {
-    throw new Error("Transaction not found or unauthorized");
-  }
-
-  // If this is an installment transaction, get the parent to delete all related installments
-  const parentId = transaction.parentTransactionId || transaction.id;
-
-  // Get the parent transaction with ownership re-verified via the credit card / bank account relation
-  const parentTransaction = await db.transaction.findFirst({
-    where: {
-      id: parentId,
-      OR: [
-        { creditCard: { userId: session.user.id } },
-        { bankAccount: { userId: session.user.id } },
-      ],
-    },
-    include: {
-      creditCard: true,
-      bankAccount: true,
-    },
-  });
-
-  if (!parentTransaction) {
-    throw new Error("Parent transaction not found or unauthorized");
-  }
-
-  // Refund the full original amount when deleting installment plan
-  if (parentTransaction.creditCardId && parentTransaction.creditCard) {
-    // For credit card: add the full amount back to available balance
-    await db.$transaction([
-      db.credit_card.update({
-        where: { id: parentTransaction.creditCardId },
-        data: {
-          availableBalance:
-            parentTransaction.creditCard.availableBalance +
-            parentTransaction.amount,
-        },
-      }),
-      // Delete all child installments and the parent
-      db.transaction.deleteMany({
-        where: {
-          OR: [{ id: parentId }, { parentTransactionId: parentId }],
-        },
-      }),
-    ]);
-  } else if (parentTransaction.bankAccountId && parentTransaction.bankAccount) {
-    // For bank account: reverse the original effect by adding the amount back.
-    // createTransaction uses: newBalance = currentBalance - amount
-    // So deleteTransaction must use: newBalance = currentBalance + amount
-    await db.$transaction([
-      db.bank_account.update({
-        where: { id: parentTransaction.bankAccountId },
-        data: {
-          currentBalance:
-            parentTransaction.bankAccount.currentBalance +
-            parentTransaction.amount,
-        },
-      }),
-      db.transaction.delete({
-        where: { id: transactionId },
-      }),
-    ]);
+  try {
+    await deleteTransactionService(session.user.id, transactionId);
+  } catch (error) {
+    // The callers show a thrown error as a toast
+    throw new Error(toActionError(error).error);
   }
 
   revalidatePath("/");
@@ -602,130 +472,16 @@ export async function updateTransaction(
     throw new Error("Unauthorized");
   }
 
-  const parse = UpdateTransactionSchema.safeParse({
-    name: formData.get("name"),
-    amount: formData.get("amount"),
-    date: formData.get("date"),
-    category: formData.get("category"),
-    notes: (formData.get("notes") as string) || null,
-    installments: formData.get("installments") || "1",
-  });
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
-  }
-  const {
-    name,
-    amount: newAmount,
-    date,
-    category,
-    notes,
-    installments: newInstallments,
-  } = parse.data;
-
-  const catCheck = await validateUserCategory(session.user.id, category);
-  if (!catCheck.valid) {
-    return { error: catCheck.error! };
-  }
-
-  // Get the existing transaction
-  const existingTransaction = await db.transaction.findFirst({
-    where: {
-      id: transactionId,
-      OR: [
-        {
-          creditCard: {
-            userId: session.user.id,
-          },
-        },
-        {
-          bankAccount: {
-            userId: session.user.id,
-          },
-        },
-      ],
-    },
-    include: {
-      creditCard: true,
-      bankAccount: true,
-    },
-  });
-
-  if (!existingTransaction) {
-    throw new Error("Transaction not found or unauthorized");
-  }
-
-  const amountDifference = newAmount - existingTransaction.amount;
-
-  // Update transaction and adjust balances
-  if (existingTransaction.creditCardId && existingTransaction.creditCard) {
-    // For credit cards, negative amounts (income) are not allowed
-    if (newAmount < 0) {
-      throw new Error("Credit cards cannot receive income");
-    }
-
-    const newAvailableBalance =
-      existingTransaction.creditCard.availableBalance - amountDifference;
-
-    if (newAvailableBalance < 0) {
-      throw new Error(
-        `Insufficient credit limit. Available: ${existingTransaction.creditCard.availableBalance}, Additional needed: ${amountDifference}`,
-      );
-    }
-
-    await db.$transaction([
-      db.transaction.update({
-        where: { id: transactionId },
-        data: {
-          name,
-          amount: newAmount,
-          date: new Date(date),
-          category,
-          notes,
-          installments: newInstallments,
-          type: newAmount < 0 ? "income" : "expense",
-        },
-      }),
-      db.credit_card.update({
-        where: { id: existingTransaction.creditCardId },
-        data: {
-          availableBalance: newAvailableBalance,
-        },
-      }),
-    ]);
-  } else if (
-    existingTransaction.bankAccountId &&
-    existingTransaction.bankAccount
-  ) {
-    const newBalance =
-      existingTransaction.bankAccount.currentBalance - amountDifference;
-
-    // Only check for sufficient funds if the new amount increases the expense
-    if (amountDifference > 0 && newBalance < 0) {
-      throw new Error(
-        `Insufficient funds. Available: ${existingTransaction.bankAccount.currentBalance}, Additional needed: ${amountDifference}`,
-      );
-    }
-
-    await db.$transaction([
-      db.transaction.update({
-        where: { id: transactionId },
-        data: {
-          name,
-          amount: newAmount,
-          date: new Date(date),
-          category,
-          notes,
-          installments: newInstallments,
-          type: newAmount < 0 ? "income" : "expense",
-        },
-      }),
-      db.bank_account.update({
-        where: { id: existingTransaction.bankAccountId },
-        data: {
-          currentBalance: newBalance,
-        },
-      }),
-    ]);
+  try {
+    await updateTransactionService(session.user.id, transactionId, {
+      name: formData.get("name"),
+      amount: formData.get("amount"),
+      date: formData.get("date"),
+      category: formData.get("category"),
+      notes: (formData.get("notes") as string) || null,
+    });
+  } catch (error) {
+    return toActionError(error);
   }
 
   revalidatePath("/");

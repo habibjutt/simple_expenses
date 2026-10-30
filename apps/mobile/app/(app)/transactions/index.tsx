@@ -2,7 +2,8 @@ import { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { transactions } from "@simple-expenses/api";
+import { auth, transactions } from "@simple-expenses/api";
+import type { Transaction } from "@simple-expenses/types";
 import { ListSkeleton } from "../../../components/ScreenLoader";
 import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,6 +20,15 @@ const TYPE_CFG = {
   expense:  { color: colors.danger,  icon: "arrow-up"          as const, bg: colors.dangerDim },
   transfer: { color: colors.primary, icon: "swap-horizontal"   as const, bg: colors.primaryDim },
 };
+
+function currencyOf(tx: Transaction) {
+  return tx.creditCard?.currency ?? tx.bankAccount?.currency;
+}
+
+// Either leg of a transfer, which the server refuses to edit
+function isTransfer(tx: Transaction) {
+  return tx.type === "transfer" || tx.category === "Transfer";
+}
 
 export default function TransactionsScreen() {
   const qc = useQueryClient();
@@ -48,9 +58,22 @@ export default function TransactionsScreen() {
     queryFn: () => transactions.list({ month, year }),
   });
 
+  // The currency for the totals when no row can give one
+  const { data: me } = useQuery({
+    queryKey: ["me"],
+    queryFn: () => auth.me(),
+    staleTime: 60_000,
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => transactions.delete(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["transactions"] });
+      // Deleting restores a card or account balance
+      qc.invalidateQueries({ queryKey: ["credit-cards"] });
+      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+    },
+    onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
   const visible = useMemo(() =>
@@ -70,6 +93,10 @@ export default function TransactionsScreen() {
     return { income, expense, net: income - expense };
   }, [visible]);
 
+  // The totals add up the rows' amounts, so show them in the rows' currency
+  // (the first row's, if the accounts differ)
+  const totalsCurrency = (visible[0] && currencyOf(visible[0])) ?? me?.preferredCurrency;
+
   function handleEdit(tx: (typeof visible)[0]) {
     router.push({
       pathname: "/edit-transaction",
@@ -79,16 +106,23 @@ export default function TransactionsScreen() {
         amount:   String(Math.abs(tx.amount)),
         date:     tx.date,
         category: tx.category ?? "",
-        type:     tx.type,
+        // The sign is what moves the balance, so it decides the type the form
+        // starts with; saving would otherwise flip the sign of a row whose
+        // stored type disagrees with it
+        type:     tx.amount < 0 ? "income" : "expense",
         notes:    tx.notes ?? "",
       },
     });
   }
 
-  function confirmDelete(id: string, name: string) {
-    Alert.alert("Delete", `Delete "${name}"?`, [
+  function confirmDelete(tx: (typeof visible)[0]) {
+    // Deleting any installment deletes the whole plan
+    const message = tx.parentTransactionId
+      ? `Delete "${tx.name}"? All ${tx.installments} installments of this purchase will be deleted.`
+      : `Delete "${tx.name}"?`;
+    Alert.alert("Delete", message, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteMutation.mutate(id) },
+      { text: "Delete", style: "destructive", onPress: () => deleteMutation.mutate(tx.id) },
     ]);
   }
 
@@ -117,15 +151,15 @@ export default function TransactionsScreen() {
       <View style={s.summaryRow}>
         <View style={[s.pill, { backgroundColor: colors.successDim }]}>
           <Text style={[s.pillLabel, { color: colors.success }]}>Income</Text>
-          <Text style={[s.pillValue, { color: colors.success }]}>{formatCurrency(totals.income, "AED")}</Text>
+          <Text style={[s.pillValue, { color: colors.success }]}>{formatCurrency(totals.income, totalsCurrency)}</Text>
         </View>
         <View style={[s.pill, { backgroundColor: colors.dangerDim }]}>
           <Text style={[s.pillLabel, { color: colors.danger }]}>Expense</Text>
-          <Text style={[s.pillValue, { color: colors.danger }]}>{formatCurrency(totals.expense, "AED")}</Text>
+          <Text style={[s.pillValue, { color: colors.danger }]}>{formatCurrency(totals.expense, totalsCurrency)}</Text>
         </View>
         <View style={[s.pill, { backgroundColor: totals.net >= 0 ? colors.successDim : colors.dangerDim }]}>
           <Text style={[s.pillLabel, { color: totals.net >= 0 ? colors.success : colors.danger }]}>Net</Text>
-          <Text style={[s.pillValue, { color: totals.net >= 0 ? colors.success : colors.danger }]}>{formatCurrency(Math.abs(totals.net), "AED")}</Text>
+          <Text style={[s.pillValue, { color: totals.net >= 0 ? colors.success : colors.danger }]}>{formatCurrency(Math.abs(totals.net), totalsCurrency)}</Text>
         </View>
       </View>
 
@@ -184,6 +218,7 @@ export default function TransactionsScreen() {
         }
         renderItem={({ item: tx }) => {
           const cfg = TYPE_CFG[tx.type as keyof typeof TYPE_CFG] ?? TYPE_CFG.expense;
+          const accountName = tx.creditCard?.name ?? tx.bankAccount?.name;
           return (
             <View style={[s.row, shadow.card]}>
               <View style={[s.icon, { backgroundColor: cfg.bg }]}>
@@ -194,22 +229,25 @@ export default function TransactionsScreen() {
                 <Text style={s.meta}>
                   {formatShortDateUTC(tx.date)}
                   {tx.category ? ` · ${tx.category}` : ""}
-                  {tx.creditCardName ? ` · ${tx.creditCardName}` : ""}
-                  {tx.bankAccountName ? ` · ${tx.bankAccountName}` : ""}
+                  {accountName ? ` · ${accountName}` : ""}
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={[s.amt, { color: tx.type === "income" ? colors.success : tx.type === "transfer" ? colors.primary : colors.text }]}>
-                  {tx.type === "income" ? "+" : tx.type === "expense" ? "−" : ""}{formatCurrency(Math.abs(tx.amount), "AED")}
+                  {tx.type === "income" ? "+" : tx.type === "expense" ? "−" : ""}{formatCurrency(Math.abs(tx.amount), currencyOf(tx))}
                 </Text>
                 {tx.installments > 1 && (
                   <Text style={s.installment}>{tx.installmentNumber}/{tx.installments}</Text>
                 )}
               </View>
-              <TouchableOpacity onPress={() => handleEdit(tx)} style={s.action} hitSlop={8}>
-                <Ionicons name="create-outline" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => confirmDelete(tx.id, tx.name)} style={s.action} hitSlop={8}>
+              {isTransfer(tx) ? (
+                <View style={s.actionSpacer} />
+              ) : (
+                <TouchableOpacity onPress={() => handleEdit(tx)} style={s.action} hitSlop={8}>
+                  <Ionicons name="create-outline" size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity onPress={() => confirmDelete(tx)} style={s.action} hitSlop={8}>
                 <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
@@ -281,6 +319,8 @@ const s = StyleSheet.create({
   installment: { fontSize: 10, fontFamily: fonts.regular, color: colors.textSub, marginTop: 2 },
   del: { padding: 4 },
   action: { padding: 4 },
+  // Takes the place of Edit on a transfer, so the delete buttons stay in line
+  actionSpacer: { width: 22 },
 
   /* Empty */
   empty: { alignItems: "center", paddingVertical: 48, gap: 8, paddingHorizontal: 20 },

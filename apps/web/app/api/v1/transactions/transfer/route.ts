@@ -1,6 +1,7 @@
-import { getApiUser, api, parseTransactionDate } from "@/lib/api-auth";
-import { sanitizeString, sanitizeOptional } from "@/lib/sanitize";
-import { db } from "@/lib/db";
+import { getApiUser, api } from "@/lib/api-auth";
+import { sanitizeString } from "@/lib/sanitize";
+import { toApiResponse, ValidationError } from "@/lib/services/errors";
+import { asRecord, createTransfer } from "@/lib/services/transactions";
 
 // POST /api/v1/transactions/transfer
 // Transfer from a bank account to pay a credit card or to another bank account
@@ -15,72 +16,34 @@ export async function POST(request: Request) {
     return api.badRequest("Invalid JSON body");
   }
 
-  const { fromBankAccountId, toBankAccountId, amount, date, notes } =
-    body as Record<string, unknown>;
+  try {
+    const { fromBankAccountId, toBankAccountId, amount, date, notes } =
+      asRecord(body);
 
-  if (!fromBankAccountId || !toBankAccountId || amount == null || !date)
-    return api.badRequest(
-      "fromBankAccountId, toBankAccountId, amount, and date are required",
-    );
+    if (!fromBankAccountId || !toBankAccountId || amount == null || !date)
+      throw new ValidationError(
+        "fromBankAccountId, toBankAccountId, amount, and date are required",
+      );
+    if (notes != null && (typeof notes !== "string" || notes.length > 255))
+      throw new ValidationError("notes must be text of at most 255 characters");
 
-  const amt = Number(amount);
-  if (isNaN(amt) || amt <= 0)
-    return api.badRequest("amount must be greater than 0");
+    // The notes, when there are any, name both legs
+    const label = notes ? sanitizeString(notes) : "";
 
-  const fromAccount = await db.bank_account.findFirst({
-    where: { id: String(fromBankAccountId), userId: user.id },
-  });
-  if (!fromAccount) return api.notFound("Source bank account not found");
+    const { amount: moved } = await createTransfer(user.id, {
+      fromAccountId: fromBankAccountId,
+      toAccountId: toBankAccountId,
+      amount,
+      date,
+      notes: label || null,
+      legNames: (from, to) => ({
+        from: label || `Transfer to ${to}`,
+        to: label || `Transfer from ${from}`,
+      }),
+    });
 
-  const toAccount = await db.bank_account.findFirst({
-    where: { id: String(toBankAccountId), userId: user.id },
-  });
-  if (!toAccount) return api.notFound("Destination bank account not found");
-
-  if (fromAccount.currentBalance < amt)
-    return api.badRequest(
-      `Insufficient funds. Available: ${fromAccount.currentBalance}, Requested: ${amt}`,
-    );
-
-  const txDate = parseTransactionDate(date);
-  if (typeof txDate === "string") return api.badRequest(txDate);
-
-  await db.$transaction([
-    db.transaction.create({
-      data: {
-        name: notes
-          ? sanitizeString(String(notes))
-          : `Transfer to ${toAccount.name}`,
-        amount: amt,
-        date: txDate,
-        category: "Transfer",
-        type: "transfer",
-        bankAccountId: String(fromBankAccountId),
-        notes: sanitizeOptional(notes),
-      },
-    }),
-    db.transaction.create({
-      data: {
-        name: notes
-          ? sanitizeString(String(notes))
-          : `Transfer from ${fromAccount.name}`,
-        amount: -amt,
-        date: txDate,
-        category: "Transfer",
-        type: "transfer",
-        bankAccountId: String(toBankAccountId),
-        notes: sanitizeOptional(notes),
-      },
-    }),
-    db.bank_account.update({
-      where: { id: String(fromBankAccountId) },
-      data: { currentBalance: { decrement: amt } },
-    }),
-    db.bank_account.update({
-      where: { id: String(toBankAccountId) },
-      data: { currentBalance: { increment: amt } },
-    }),
-  ]);
-
-  return api.ok({ success: true, amount: amt });
+    return api.ok({ success: true, amount: moved });
+  } catch (error) {
+    return toApiResponse(error);
+  }
 }

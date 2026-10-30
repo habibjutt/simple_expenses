@@ -1,8 +1,20 @@
-import { getApiUser, api, parseTransactionDate } from "@/lib/api-auth";
+import { getApiUser, api } from "@/lib/api-auth";
 import { validateUserCategory } from "@/lib/category-validation";
 import { sanitizeString, sanitizeOptional } from "@/lib/sanitize";
+import { toApiResponse } from "@/lib/services/errors";
+import {
+  asRecord,
+  assertAccountCanChange,
+  assertCardCanChange,
+  assertNotTransferCategory,
+  parseAmount,
+  parseDay,
+} from "@/lib/services/transactions";
 import { db } from "@/lib/db";
 import { checkCanAddTransaction, withUserPlanLock } from "@/lib/plan-guards";
+
+/** Most installments a purchase can be split into. */
+const MAX_INSTALLMENTS = 60;
 
 // GET /api/v1/transactions?creditCardId=&bankAccountId=
 export async function GET(request: Request) {
@@ -62,8 +74,8 @@ export async function GET(request: Request) {
             ...dateFilter,
           },
     include: {
-      creditCard: { select: { name: true } },
-      bankAccount: { select: { name: true } },
+      creditCard: { select: { name: true, currency: true } },
+      bankAccount: { select: { name: true, currency: true } },
     },
     orderBy: { date: "desc" },
   });
@@ -87,17 +99,15 @@ export async function POST(request: Request) {
     return api.badRequest("Invalid JSON body");
   }
 
-  const {
-    name,
-    amount,
-    date,
-    category,
-    notes,
-    creditCardId,
-    bankAccountId,
-    installments,
-    type,
-  } = body as Record<string, unknown>;
+  let fields: Record<string, unknown>;
+  try {
+    fields = asRecord(body);
+  } catch (error) {
+    return toApiResponse(error);
+  }
+  const { name, amount, date, category, notes, creditCardId, bankAccountId } =
+    fields;
+  const { installments, type } = fields;
 
   if (!name || amount == null || !date || !category)
     return api.badRequest("name, amount, date, and category are required");
@@ -106,29 +116,49 @@ export async function POST(request: Request) {
   if (creditCardId && bankAccountId)
     return api.badRequest("Cannot use both creditCardId and bankAccountId");
 
-  const amt = Number(amount);
-  if (isNaN(amt) || amt === 0) return api.badRequest("amount cannot be zero");
+  let amt: number;
+  let parsedDate: Date;
+  try {
+    amt = parseAmount(amount);
+    parsedDate = parseDay(date);
+  } catch (error) {
+    return toApiResponse(error);
+  }
 
-  const validTypes = ["expense", "income", "transfer"];
-  const txType =
-    type && validTypes.includes(String(type))
-      ? String(type)
-      : amt < 0
-        ? "income"
-        : "expense";
+  if (typeof name !== "string" || name.length > 255)
+    return api.badRequest("name must be text of at most 255 characters");
+  if (typeof category !== "string")
+    return api.badRequest("category must be text");
+  if (notes != null && (typeof notes !== "string" || notes.length > 500))
+    return api.badRequest("notes must be text of at most 500 characters");
+  const cleanName = sanitizeString(name);
+  const cleanCategory = sanitizeString(category);
+  if (!cleanName) return api.badRequest("name is required");
+  try {
+    assertNotTransferCategory(cleanCategory);
+  } catch (error) {
+    return toApiResponse(error);
+  }
+  if (type === "transfer")
+    return api.badRequest(
+      "Use /api/v1/transactions/transfer to move money between accounts",
+    );
 
-  const numInstallments = installments ? Number(installments) : 1;
-  if (numInstallments < 1 || isNaN(numInstallments))
-    return api.badRequest("installments must be >= 1");
+  // The sign of the amount decides the type (expense positive, income
+  // negative), whatever the client sends
+  const txType = amt < 0 ? "income" : "expense";
 
-  const parsedDate = parseTransactionDate(date);
-  if (typeof parsedDate === "string") return api.badRequest(parsedDate);
+  const numInstallments = installments == null ? 1 : Number(installments);
+  if (
+    !Number.isInteger(numInstallments) ||
+    numInstallments < 1 ||
+    numInstallments > MAX_INSTALLMENTS
+  )
+    return api.badRequest(
+      `installments must be a whole number from 1 to ${MAX_INSTALLMENTS}`,
+    );
 
-  const catCheck = await validateUserCategory(
-    user.id,
-    sanitizeString(String(category)),
-    txType,
-  );
+  const catCheck = await validateUserCategory(user.id, cleanCategory, txType);
   if (!catCheck.valid) return api.badRequest(catCheck.error!);
 
   // Parallel requests all pass the check above before any of them inserts, and
@@ -146,11 +176,13 @@ export async function POST(request: Request) {
       });
       if (!creditCard) return api.notFound("Credit card not found");
 
-      const newAvailableBalance = creditCard.availableBalance - amt;
-      if (amt > 0 && newAvailableBalance < 0)
-        return api.badRequest(
-          `Insufficient credit. Available: ${creditCard.availableBalance}, Requested: ${amt}`,
-        );
+      // An expense can't take the available balance below 0, cashback can't
+      // take it above the limit
+      try {
+        assertCardCanChange(creditCard, amt);
+      } catch (error) {
+        return toApiResponse(error);
+      }
 
       if (numInstallments > 1) {
         const installmentAmount = amt / numInstallments;
@@ -164,10 +196,10 @@ export async function POST(request: Request) {
 
         const parentTransaction = await tx.transaction.create({
           data: {
-            name: `${sanitizeString(String(name))} (${numInstallments} installments)`,
+            name: `${cleanName} (${numInstallments} installments)`,
             amount: amt,
             date: transactionDate,
-            category: sanitizeString(String(category)),
+            category: cleanCategory,
             type: txType,
             notes: sanitizeOptional(notes),
             installments: numInstallments,
@@ -181,10 +213,10 @@ export async function POST(request: Request) {
           installmentDate.setMonth(installmentDate.getMonth() + (i - 1));
           await tx.transaction.create({
             data: {
-              name: `${sanitizeString(String(name))} (${i}/${numInstallments})`,
+              name: `${cleanName} (${i}/${numInstallments})`,
               amount: installmentAmount,
               date: installmentDate,
-              category: sanitizeString(String(category)),
+              category: cleanCategory,
               type: txType,
               notes: sanitizeOptional(notes),
               installments: numInstallments,
@@ -196,7 +228,7 @@ export async function POST(request: Request) {
         }
         await tx.credit_card.update({
           where: { id: String(creditCardId) },
-          data: { availableBalance: newAvailableBalance },
+          data: { availableBalance: { decrement: amt } },
         });
         return api.created({
           id: parentTransaction.id,
@@ -205,10 +237,10 @@ export async function POST(request: Request) {
       } else {
         const newTx = await tx.transaction.create({
           data: {
-            name: sanitizeString(String(name)),
+            name: cleanName,
             amount: amt,
             date: parsedDate,
-            category: sanitizeString(String(category)),
+            category: cleanCategory,
             type: txType,
             notes: sanitizeOptional(notes),
             installments: numInstallments,
@@ -217,7 +249,7 @@ export async function POST(request: Request) {
         });
         await tx.credit_card.update({
           where: { id: String(creditCardId) },
-          data: { availableBalance: newAvailableBalance },
+          data: { availableBalance: { decrement: amt } },
         });
         return api.created(newTx);
       }
@@ -227,18 +259,18 @@ export async function POST(request: Request) {
       });
       if (!bankAccount) return api.notFound("Bank account not found");
 
-      const newBalance = bankAccount.currentBalance - amt;
-      if (amt > 0 && newBalance < 0)
-        return api.badRequest(
-          `Insufficient funds. Available: ${bankAccount.currentBalance}, Requested: ${amt}`,
-        );
+      try {
+        assertAccountCanChange(bankAccount, amt);
+      } catch (error) {
+        return toApiResponse(error);
+      }
 
       const newTx = await tx.transaction.create({
         data: {
-          name: sanitizeString(String(name)),
+          name: cleanName,
           amount: amt,
           date: parsedDate,
-          category: sanitizeString(String(category)),
+          category: cleanCategory,
           type: txType,
           notes: sanitizeOptional(notes),
           installments: numInstallments,
@@ -247,7 +279,7 @@ export async function POST(request: Request) {
       });
       await tx.bank_account.update({
         where: { id: String(bankAccountId) },
-        data: { currentBalance: newBalance },
+        data: { currentBalance: { decrement: amt } },
       });
       return api.created(newTx);
     }

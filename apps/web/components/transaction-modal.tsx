@@ -64,8 +64,18 @@ export default function TransactionModal({
 }: {
   open: boolean;
   setOpen: (v: boolean) => void;
-  creditCards: Array<{ id: string; name: string; availableBalance: number; currency: string }>;
-  bankAccounts: Array<{ id: string; name: string; currentBalance: number; currency: string }>;
+  creditCards: Array<{
+    id: string;
+    name: string;
+    availableBalance: number;
+    currency: string;
+  }>;
+  bankAccounts: Array<{
+    id: string;
+    name: string;
+    currentBalance: number;
+    currency: string;
+  }>;
   onSuccess?: () => void;
   editTransaction?: EditTransaction | null;
   defaultBankAccountId?: string;
@@ -109,7 +119,12 @@ export default function TransactionModal({
     const type = transactionType === "transfer" ? "both" : transactionType;
     getCategoriesByType(type)
       .then((cats) => {
-        if (!cancelled) setCategoryOptions(cats.map((c) => c.name));
+        // "Transfer" is only for transfers between accounts, which have their
+        // own tab; a transaction can't use it
+        if (!cancelled)
+          setCategoryOptions(
+            cats.map((c) => c.name).filter((name) => name !== "Transfer"),
+          );
       })
       .catch(() => {
         if (!cancelled) setCategoryOptions([]);
@@ -125,24 +140,27 @@ export default function TransactionModal({
   }, [transactionType]);
 
   // Debounced suggestion fetch — runs when the name field changes
-  const fetchSuggestions = useCallback((value: string) => {
-    if (suggestDebounceRef.current) clearTimeout(suggestDebounceRef.current);
-    if (value.trim().length < 2 || editTransaction) {
-      setSuggestions([]);
-      setShowSuggestions(false);
-      return;
-    }
-    suggestDebounceRef.current = setTimeout(async () => {
-      try {
-        const results = await getTransactionSuggestions(value);
-        setSuggestions(results);
-        setShowSuggestions(results.length > 0);
-      } catch {
+  const fetchSuggestions = useCallback(
+    (value: string) => {
+      if (suggestDebounceRef.current) clearTimeout(suggestDebounceRef.current);
+      if (value.trim().length < 2 || editTransaction) {
         setSuggestions([]);
         setShowSuggestions(false);
+        return;
       }
-    }, 300);
-  }, [editTransaction]);
+      suggestDebounceRef.current = setTimeout(async () => {
+        try {
+          const results = await getTransactionSuggestions(value);
+          setSuggestions(results);
+          setShowSuggestions(results.length > 0);
+        } catch {
+          setSuggestions([]);
+          setShowSuggestions(false);
+        }
+      }, 300);
+    },
+    [editTransaction],
+  );
 
   // Apply a suggestion: fill name, category, payment type, and account/card
   const applySuggestion = useCallback((s: TransactionSuggestion) => {
@@ -613,8 +631,7 @@ export default function TransactionModal({
                       value={paymentType}
                       onValueChange={(v) => {
                         const val = (v || "bankAccount") as
-                          | "creditCard"
-                          | "bankAccount";
+                          "creditCard" | "bankAccount";
                         setPaymentType(val);
                         setCreditCardId("");
                         setBankAccountId("");

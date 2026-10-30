@@ -121,8 +121,10 @@ export interface Transaction {
   recurringFrequency: string | null;
   createdAt: string;
   updatedAt: string;
-  creditCard?: { name: string } | null;
-  bankAccount?: { name: string } | null;
+  // The list endpoint sends the account's name and currency; create and update
+  // return the bare row.
+  creditCard?: { name: string; currency: string } | null;
+  bankAccount?: { name: string; currency: string } | null;
 }
 
 export const createTransactionSchema = z.object({
@@ -138,7 +140,12 @@ export const createTransactionSchema = z.object({
 });
 
 export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
-export type UpdateTransactionInput = Partial<Omit<CreateTransactionInput, "creditCardId" | "bankAccountId">>;
+export type UpdateTransactionInput = Partial<
+  Omit<CreateTransactionInput, "creditCardId" | "bankAccountId" | "type">
+> & {
+  /** Must agree with the amount's sign (expense positive, income negative). Transfers can't be edited. */
+  type?: Exclude<TransactionType, "transfer">;
+};
 
 // ---------------------------------------------------------------------------
 // Invoice
@@ -413,8 +420,8 @@ export const transactionSchema = z.object({
   recurringFrequency: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
-  creditCard: z.object({ name: z.string() }).nullable().optional(),
-  bankAccount: z.object({ name: z.string() }).nullable().optional(),
+  creditCard: z.object({ name: z.string(), currency: z.string() }).nullable().optional(),
+  bankAccount: z.object({ name: z.string(), currency: z.string() }).nullable().optional(),
 });
 
 export const invoiceSchema = z.object({
