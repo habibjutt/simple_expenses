@@ -1,6 +1,10 @@
 import { getApiUser, api } from "@/lib/api-auth";
-import { sanitizeString } from "@/lib/sanitize";
 import { db } from "@/lib/db";
+import {
+  deleteBankAccount,
+  updateBankAccount,
+} from "@/lib/services/bank-accounts";
+import { toApiResponse } from "@/lib/services/errors";
 
 // GET /api/v1/bank-accounts/:id
 export async function GET(
@@ -40,36 +44,14 @@ export async function PUT(
 
   const { id } = await params;
 
-  const account = await db.bank_account.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!account) return api.notFound("Bank account not found");
+  // An unreadable body is reported by the service, once it knows the account exists
+  const body = await request.json().catch(() => undefined);
 
-  let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return api.badRequest("Invalid JSON body");
+    return api.ok(await updateBankAccount(user.id, id, body));
+  } catch (error) {
+    return toApiResponse(error);
   }
-
-  const { name, initialBalance } = body as Record<string, unknown>;
-
-  const updates: Record<string, unknown> = {};
-  if (name !== undefined) updates.name = sanitizeString(String(name));
-  if (initialBalance !== undefined) {
-    const bal = Number(initialBalance);
-    if (isNaN(bal) || bal < 0)
-      return api.badRequest("initialBalance must be >= 0");
-    const delta = bal - account.initialBalance;
-    updates.initialBalance = bal;
-    updates.currentBalance = account.currentBalance + delta;
-  }
-
-  const updated = await db.bank_account.update({
-    where: { id },
-    data: updates,
-  });
-  return api.ok(updated);
 }
 
 // DELETE /api/v1/bank-accounts/:id
@@ -82,11 +64,10 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const account = await db.bank_account.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!account) return api.notFound("Bank account not found");
-
-  await db.bank_account.delete({ where: { id } });
-  return api.noContent();
+  try {
+    await deleteBankAccount(user.id, id);
+    return api.noContent();
+  } catch (error) {
+    return toApiResponse(error);
+  }
 }

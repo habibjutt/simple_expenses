@@ -24,8 +24,13 @@ export default function BankAccountsScreen() {
     <View style={s.root}>
       <SafeAreaView style={{ backgroundColor: colors.surface }} edges={["top"]}>
         <View style={s.header}>
-          <Text style={s.title}>Bank Accounts</Text>
-          <Text style={s.sub}>{data.length} account{data.length !== 1 ? "s" : ""}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={s.title}>Bank Accounts</Text>
+            <Text style={s.sub}>{data.length} account{data.length !== 1 ? "s" : ""}</Text>
+          </View>
+          <TouchableOpacity onPress={() => router.push("/(app)/bank-accounts/form" as never)} style={s.addBtn} activeOpacity={0.8} accessibilityLabel="Add account">
+            <Ionicons name="add" size={24} color="#fff" />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
 
@@ -42,6 +47,10 @@ export default function BankAccountsScreen() {
           <View style={s.empty}>
             <Ionicons name="wallet-outline" size={40} color={colors.textMuted} />
             <Text style={s.emptyText}>No bank accounts yet</Text>
+            <TouchableOpacity onPress={() => router.push("/(app)/bank-accounts/form" as never)} style={s.emptyBtn} activeOpacity={0.85}>
+              <Ionicons name="add" size={18} color="#fff" />
+              <Text style={s.emptyBtnText}>Add Account</Text>
+            </TouchableOpacity>
           </View>
         }
         renderItem={({ item: account }) => {
@@ -95,9 +104,10 @@ export default function BankAccountsScreen() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  header: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 20, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 24, paddingTop: 16, paddingBottom: 20, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   title: { fontSize: 26, fontFamily: fonts.extrabold, color: colors.text, letterSpacing: -0.5 },
   sub: { fontSize: 13, fontFamily: fonts.regular, color: colors.textSub, marginTop: 2 },
+  addBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   list: { padding: 20, paddingBottom: 40 },
   card: { backgroundColor: colors.surface, borderRadius: 20, marginBottom: 12, borderWidth: 1, borderColor: colors.border, overflow: "hidden" },
   cardInner: { flexDirection: "row", alignItems: "center", padding: 16, gap: 12 },
@@ -111,4 +121,6 @@ const s = StyleSheet.create({
   footerLabel: { fontSize: 11, fontFamily: fonts.regular, color: colors.textMuted },
   empty: { alignItems: "center", paddingTop: 80, gap: 12 },
   emptyText: { fontFamily: fonts.regular, color: colors.textSub, fontSize: 14 },
+  emptyBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 22 },
+  emptyBtnText: { fontSize: 15, fontFamily: fonts.bold, color: "#fff" },
 });

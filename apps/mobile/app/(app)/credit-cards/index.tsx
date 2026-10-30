@@ -18,8 +18,13 @@ export default function CreditCardsScreen() {
     <View style={s.root}>
       <SafeAreaView style={{ backgroundColor: colors.surface }} edges={["top"]}>
         <View style={s.header}>
-          <Text style={s.title}>Credit Cards</Text>
-          <Text style={s.sub}>{data.length} card{data.length !== 1 ? "s" : ""}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={s.title}>Credit Cards</Text>
+            <Text style={s.sub}>{data.length} card{data.length !== 1 ? "s" : ""}</Text>
+          </View>
+          <TouchableOpacity onPress={() => router.push("/(app)/credit-cards/form" as never)} style={s.addBtn} activeOpacity={0.8} accessibilityLabel="Add card">
+            <Ionicons name="add" size={24} color="#fff" />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
 
@@ -37,6 +42,10 @@ export default function CreditCardsScreen() {
             <Ionicons name="card-outline" size={48} color={colors.textMuted} />
             <Text style={s.emptyTitle}>No credit cards yet</Text>
             <Text style={s.emptyText}>Add a card to start tracking expenses</Text>
+            <TouchableOpacity onPress={() => router.push("/(app)/credit-cards/form" as never)} style={s.emptyBtn} activeOpacity={0.85}>
+              <Ionicons name="add" size={18} color="#fff" />
+              <Text style={s.emptyBtnText}>Add Card</Text>
+            </TouchableOpacity>
           </View>
         }
         renderItem={({ item: card, index }) => {
@@ -101,9 +110,10 @@ function getOrdinal(n: number) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  header: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 20, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 24, paddingTop: 16, paddingBottom: 20, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   title: { fontSize: 28, fontFamily: fonts.extrabold, color: colors.text, letterSpacing: -0.5 },
   sub: { fontSize: 14, fontFamily: fonts.medium, color: colors.textSub, marginTop: 4 },
+  addBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   list: { padding: 20, paddingBottom: 40, gap: 20 },
 
   card: { borderRadius: 28, padding: 28 },
@@ -128,4 +138,6 @@ const s = StyleSheet.create({
   empty: { alignItems: "center", paddingTop: 80, gap: 8 },
   emptyTitle: { fontFamily: fonts.bold, color: colors.text, fontSize: 18 },
   emptyText: { fontFamily: fonts.regular, color: colors.textSub, fontSize: 14 },
+  emptyBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12, backgroundColor: colors.primary, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 22 },
+  emptyBtnText: { fontSize: 15, fontFamily: fonts.bold, color: "#fff" },
 });

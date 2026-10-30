@@ -4,10 +4,10 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { CreditCardSchema } from "@/lib/validations/credit-card";
 import { PayInvoiceSchema } from "@/lib/validations/invoice";
 import type { ActionResult } from "@/lib/validations";
-import { checkCanAddCreditCard, withUserPlanLock } from "@/lib/plan-guards";
+import * as creditCardService from "@/lib/services/credit-cards";
+import { toActionError } from "@/lib/services/errors";
 
 export async function createCreditCard(
   formData: FormData,
@@ -20,54 +20,17 @@ export async function createCreditCard(
     throw new Error("Unauthorized");
   }
 
-  // Plan limit check
-  const guard = await checkCanAddCreditCard(session.user.id);
-  if (!guard.allowed) {
-    return {
-      error: guard.reason ?? "Plan limit reached.",
-      planLimitReached: true,
-      requiredPlan: guard.requiredPlan,
-    };
-  }
-
-  const parse = CreditCardSchema.safeParse({
-    name: formData.get("name"),
-    billGenerationDate: formData.get("billGenerationDate"),
-    paymentDate: formData.get("paymentDate"),
-    cardLimit: formData.get("cardLimit"),
-    currency: formData.get("currency"),
-  });
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
-  }
-  const { name, billGenerationDate, paymentDate, cardLimit, currency } =
-    parse.data;
-
-  // Parallel requests all pass the check above before any of them inserts, so
-  // check again, and insert, under the user's plan lock
-  const refused = await withUserPlanLock(session.user.id, async (lock) => {
-    const lockedGuard = await checkCanAddCreditCard(session.user.id, lock);
-    if (!lockedGuard.allowed) {
-      return {
-        error: lockedGuard.reason ?? "Plan limit reached.",
-        planLimitReached: true,
-        requiredPlan: lockedGuard.requiredPlan,
-      };
-    }
-
-    await lock.tx.credit_card.create({
-      data: {
-        name,
-        billGenerationDate,
-        paymentDate,
-        cardLimit,
-        availableBalance: cardLimit, // Initialize available balance to card limit
-        currency,
-        userId: session.user.id,
-      },
+  try {
+    await creditCardService.createCreditCard(session.user.id, {
+      name: formData.get("name"),
+      billGenerationDate: formData.get("billGenerationDate"),
+      paymentDate: formData.get("paymentDate"),
+      cardLimit: formData.get("cardLimit"),
+      currency: formData.get("currency"),
     });
-  });
-  if (refused) return refused;
+  } catch (error) {
+    return toActionError(error);
+  }
 
   revalidatePath("/");
 }
@@ -84,42 +47,17 @@ export async function updateCreditCard(
     throw new Error("Unauthorized");
   }
 
-  const card = await db.credit_card.findFirst({
-    where: { id: cardId, userId: session.user.id },
-  });
-
-  if (!card) {
-    throw new Error("Credit card not found or unauthorized");
+  try {
+    await creditCardService.updateCreditCard(session.user.id, cardId, {
+      name: formData.get("name"),
+      billGenerationDate: formData.get("billGenerationDate"),
+      paymentDate: formData.get("paymentDate"),
+      cardLimit: formData.get("cardLimit"),
+      currency: formData.get("currency"),
+    });
+  } catch (error) {
+    return toActionError(error);
   }
-
-  const parse = CreditCardSchema.safeParse({
-    name: formData.get("name"),
-    billGenerationDate: formData.get("billGenerationDate"),
-    paymentDate: formData.get("paymentDate"),
-    cardLimit: formData.get("cardLimit"),
-    currency: formData.get("currency"),
-  });
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
-  }
-  const { name, billGenerationDate, paymentDate, cardLimit, currency } =
-    parse.data;
-
-  // Calculate the difference in card limit to adjust available balance
-  const limitDifference = cardLimit - card.cardLimit;
-  const newAvailableBalance = card.availableBalance + limitDifference;
-
-  await db.credit_card.update({
-    where: { id: cardId },
-    data: {
-      name,
-      billGenerationDate,
-      paymentDate,
-      cardLimit,
-      availableBalance: newAvailableBalance,
-      currency,
-    },
-  });
 
   revalidatePath("/");
 }
@@ -154,17 +92,7 @@ export async function deleteCreditCard(cardId: string) {
     throw new Error("Unauthorized");
   }
 
-  const card = await db.credit_card.findFirst({
-    where: { id: cardId, userId: session.user.id },
-  });
-
-  if (!card) {
-    throw new Error("Credit card not found or unauthorized");
-  }
-
-  await db.credit_card.delete({
-    where: { id: cardId },
-  });
+  await creditCardService.deleteCreditCard(session.user.id, cardId);
 
   revalidatePath("/");
 }

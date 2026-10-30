@@ -1,6 +1,10 @@
 import { getApiUser, api } from "@/lib/api-auth";
-import { sanitizeString } from "@/lib/sanitize";
 import { db } from "@/lib/db";
+import {
+  deleteCreditCard,
+  updateCreditCard,
+} from "@/lib/services/credit-cards";
+import { toApiResponse } from "@/lib/services/errors";
 
 // GET /api/v1/credit-cards/:id
 export async function GET(
@@ -40,48 +44,14 @@ export async function PUT(
 
   const { id } = await params;
 
-  const card = await db.credit_card.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!card) return api.notFound("Credit card not found");
+  // An unreadable body is reported by the service, once it knows the card exists
+  const body = await request.json().catch(() => undefined);
 
-  let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return api.badRequest("Invalid JSON body");
+    return api.ok(await updateCreditCard(user.id, id, body));
+  } catch (error) {
+    return toApiResponse(error);
   }
-
-  const { name, billGenerationDate, paymentDate, cardLimit } = body as Record<
-    string,
-    unknown
-  >;
-
-  const updates: Record<string, unknown> = {};
-  if (name !== undefined) updates.name = sanitizeString(String(name));
-  if (billGenerationDate !== undefined) {
-    const bgd = Number(billGenerationDate);
-    if (isNaN(bgd) || bgd < 1 || bgd > 31)
-      return api.badRequest("billGenerationDate must be between 1 and 31");
-    updates.billGenerationDate = bgd;
-  }
-  if (paymentDate !== undefined) {
-    const pd = Number(paymentDate);
-    if (isNaN(pd) || pd < 1 || pd > 31)
-      return api.badRequest("paymentDate must be between 1 and 31");
-    updates.paymentDate = pd;
-  }
-  if (cardLimit !== undefined) {
-    const cl = Number(cardLimit);
-    if (isNaN(cl) || cl <= 0)
-      return api.badRequest("cardLimit must be greater than 0");
-    const balanceDelta = cl - card.cardLimit;
-    updates.cardLimit = cl;
-    updates.availableBalance = card.availableBalance + balanceDelta;
-  }
-
-  const updated = await db.credit_card.update({ where: { id }, data: updates });
-  return api.ok(updated);
 }
 
 // DELETE /api/v1/credit-cards/:id
@@ -94,11 +64,10 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const card = await db.credit_card.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!card) return api.notFound("Credit card not found");
-
-  await db.credit_card.delete({ where: { id } });
-  return api.noContent();
+  try {
+    await deleteCreditCard(user.id, id);
+    return api.noContent();
+  } catch (error) {
+    return toApiResponse(error);
+  }
 }

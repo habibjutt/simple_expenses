@@ -40,8 +40,8 @@ export default function DashboardScreen() {
     }, [qc])
   );
 
-  const { data: cards = [], isLoading: cardsLoading } = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
-  const { data: accounts = [], isLoading: accountsLoading } = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
+  const { data: cards = [], isLoading: cardsLoading, isSuccess: cardsLoaded } = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
+  const { data: accounts = [], isLoading: accountsLoading, isSuccess: accountsLoaded } = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
   const { data: allInvoices = [] } = useQuery({
     queryKey: ["all-invoices-dash"],
     queryFn: async () => {
@@ -226,6 +226,26 @@ export default function DashboardScreen() {
             </View>
           </View>
 
+          {/* Nothing to track yet — start with an account or a card. Not shown while loading or after a failed request, when the list is empty only because it isn't there. */}
+          {accountsLoaded && accounts.length === 0 && (
+            <EmptyAdd
+              icon="wallet-outline"
+              title="Bank Accounts"
+              text="Add an account to start recording expenses and income"
+              label="Add Account"
+              onPress={() => router.push("/(app)/bank-accounts/form" as never)}
+            />
+          )}
+          {cardsLoaded && cards.length === 0 && (
+            <EmptyAdd
+              icon="card-outline"
+              title="My Cards"
+              text="Add a credit card to track spending and bills"
+              label="Add Card"
+              onPress={() => router.push("/(app)/credit-cards/form" as never)}
+            />
+          )}
+
           {/* Bank Accounts — standalone cards */}
           {accounts.length > 0 && (
             <View style={s.section}>
@@ -341,6 +361,32 @@ export default function DashboardScreen() {
   );
 }
 
+function EmptyAdd({ icon, title, text, label, onPress }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  text: string;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <View style={s.section}>
+      <View style={s.sectionHeader}>
+        <View style={[s.sectionIconWrap, { backgroundColor: colors.primaryDim }]}>
+          <Ionicons name={icon} size={15} color={colors.primary} />
+        </View>
+        <Text style={s.sectionTitle}>{title}</Text>
+      </View>
+      <View style={[s.emptyAdd, shadow.card]}>
+        <Text style={s.emptyAddText}>{text}</Text>
+        <TouchableOpacity style={s.emptyAddBtn} onPress={onPress} activeOpacity={0.85}>
+          <Ionicons name="add" size={18} color="#fff" />
+          <Text style={s.emptyAddBtnText}>{label}</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   scroll: { flex: 1 },
@@ -395,6 +441,11 @@ const s = StyleSheet.create({
   bankCardCurrency: { fontSize: 13, fontFamily: fonts.medium, color: colors.textSub, marginTop: 2 },
   bankCardBal: { fontSize: 18, fontFamily: fonts.extrabold, color: colors.text },
   bankCardLabel: { fontSize: 12, fontFamily: fonts.medium, color: colors.textSub, marginTop: 2 },
+
+  emptyAdd: { alignItems: "center", gap: 14, backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.borderSubtle, paddingVertical: 24, paddingHorizontal: 20 },
+  emptyAddText: { fontSize: 14, fontFamily: fonts.medium, color: colors.textSub, textAlign: "center" },
+  emptyAddBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 22 },
+  emptyAddBtnText: { fontSize: 15, fontFamily: fonts.bold, color: "#fff" },
 
   manageBtn: { flexDirection: "row", alignItems: "center", marginTop: 12, paddingVertical: 15, paddingHorizontal: 22, borderRadius: 20, gap: 8 },
   manageBtnTeal: { backgroundColor: colors.success },

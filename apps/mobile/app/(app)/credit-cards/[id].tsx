@@ -28,6 +28,11 @@ function formatDateUTC(date: string) {
   return formatDate(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
+// Either leg of a transfer, which the server refuses to edit (same rule as the transactions list)
+function isTransfer(tx: { type: string; category?: string | null }) {
+  return tx.type === "transfer" || tx.category === "Transfer";
+}
+
 export default function CreditCardDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
@@ -82,15 +87,49 @@ export default function CreditCardDetailScreen() {
 
   const deleteMutation = useMutation({
     mutationFn: (txId: string) => txApi.delete(txId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["transactions"] });
+      qc.invalidateQueries({ queryKey: ["credit-cards"] });
+      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+    },
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
-  function confirmDelete(txId: string, txName: string) {
-    Alert.alert("Delete", `Delete "${txName}"?`, [
+  function confirmDelete(tx: { id: string; name: string; type: string; category?: string | null }) {
+    // A transfer is two transactions; the API deletes only the one that was
+    // asked for and refunds that account
+    const message = isTransfer(tx)
+      ? `Delete "${tx.name}"? This is one side of a transfer. Only this side is deleted and this account's balance is refunded; the other account keeps its side.`
+      : `Delete "${tx.name}"?`;
+    Alert.alert("Delete", message, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteMutation.mutate(txId) },
+      { text: "Delete", style: "destructive", onPress: () => deleteMutation.mutate(tx.id) },
     ]);
+  }
+
+  const deleteParentMutation = useMutation({
+    mutationFn: () => creditCards.delete(id),
+    onSuccess: () => {
+      router.canGoBack() ? router.back() : router.replace("/(app)/credit-cards");
+      // Its transactions and bills went with it
+      qc.removeQueries({ queryKey: ["credit-cards", id] });
+      qc.invalidateQueries({ queryKey: ["credit-cards"] });
+      qc.invalidateQueries({ queryKey: ["transactions"] });
+      qc.invalidateQueries({ queryKey: ["invoices"] });
+      qc.invalidateQueries({ queryKey: ["all-invoices-dash"] });
+    },
+    onError: (e: Error) => Alert.alert("Error", e.message),
+  });
+
+  function confirmDeleteParent() {
+    Alert.alert(
+      "Delete card",
+      `Delete "${card?.name}"? All of its transactions and bills are deleted too, and this can't be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete", style: "destructive", onPress: () => deleteParentMutation.mutate() },
+      ],
+    );
   }
 
   function handleEdit(tx: Transaction) {
@@ -265,6 +304,12 @@ export default function CreditCardDetailScreen() {
           <Ionicons name="arrow-back" size={18} color={colors.primary} />
         </TouchableOpacity>
         <Text style={st.headerTitle} numberOfLines={1}>{card.name}</Text>
+        <TouchableOpacity onPress={() => router.push({ pathname: "/(app)/credit-cards/form" as never, params: { id } })} style={st.headerBtn} activeOpacity={0.7} accessibilityLabel="Edit card">
+          <Ionicons name="create-outline" size={18} color={colors.primary} />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={confirmDeleteParent} style={[st.headerBtn, { backgroundColor: colors.dangerDim }]} activeOpacity={0.7} accessibilityLabel="Delete card">
+          <Ionicons name="trash-outline" size={18} color={colors.danger} />
+        </TouchableOpacity>
       </View>
 
       <FlatList
@@ -306,10 +351,12 @@ export default function CreditCardDetailScreen() {
               <Text style={[st.txAmount, { color: isPayment ? colors.success : colors.danger }]}>
                 {isPayment ? "+" : "−"}{formatCurrency(Math.abs(tx.amount), card.currency)}
               </Text>
-              <TouchableOpacity onPress={() => handleEdit(tx)} style={st.action} hitSlop={8}>
-                <Ionicons name="create-outline" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => confirmDelete(tx.id, tx.name)} style={st.action} hitSlop={8}>
+              {!isTransfer(tx) && (
+                <TouchableOpacity onPress={() => handleEdit(tx)} style={st.action} hitSlop={8}>
+                  <Ionicons name="create-outline" size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity onPress={() => confirmDelete(tx)} style={st.action} hitSlop={8}>
                 <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
@@ -347,6 +394,7 @@ const st = StyleSheet.create({
     backgroundColor: colors.primaryDim, alignItems: "center", justifyContent: "center", marginRight: 12,
   },
   headerTitle: { flex: 1, fontSize: 22, fontFamily: fonts.bold, color: colors.text },
+  headerBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryDim, alignItems: "center", justifyContent: "center", marginLeft: 8 },
 
   /* Hero */
   hero: { marginHorizontal: 20, marginBottom: 20, borderRadius: 28, padding: 28 },
