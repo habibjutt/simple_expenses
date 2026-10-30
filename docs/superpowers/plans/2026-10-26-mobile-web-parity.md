@@ -652,6 +652,44 @@ Tasks 2.5 (needs D1 and D7) and 2.9 (needs D2 and D3) are still open.
 | — | Invoice payment, unpay and delete, and the recurring cron, still change balances outside the user lock. | Tasks 2.5 and 3.3 |
 | — | `app/api/v1/openapi/route.ts` still describes `/categories/seed` as returning 201 and only working when there are no categories. | Task 6.6 |
 
+## Phase 3 status (2026-10-30)
+
+Tasks 3.1–3.7 are done and committed, along with fixes for the 13 bugs QA found (P3-1 to P3-14, except P3-10, which waits for D11). QA re-tested everything:
+- The `api` project gives 165 passed and 6 skipped (the Mailpit-gated tests).
+- The `transaction-date` and `billing` projects pass.
+- Web `tsc` is clean and the mobile typecheck has 0 errors.
+- The web flows were checked in a browser in Asia/Karachi and America/Los_Angeles.
+
+**Changes beyond the tasks as written**
+- **Services:** reports, the dashboard, goals, spending limits, category CRUD and notifications all live in `lib/services/` and are shared by web and v1.
+- **Headline totals:** net worth is the bank balance minus card debt. Headline totals count the preferred currency only, on both platforms; bills in other currencies are shown separately.
+- **Categories:** "Transfer" is a reserved category, and names are unique regardless of case. A spending limit needs an existing expense category.
+- **Recurring transactions:** they keep their original day of the month, and the cron creates each instance on its date.
+- **Query values:** month and year must be plain integers, and must be sent together where both apply.
+- **Lock timeouts:** v1 returns 503 with `Retry-After` when the per-user lock times out.
+
+**Open items found during Phase 3**
+
+| ID | Item | Goes to |
+|---|---|---|
+| P3-10 | A transfer between accounts in different currencies moves the same number on both sides, with no conversion. | Decision D11 |
+| — | The dashboard's monthly income and expense still add every currency together, with a note shown. It needs a currency-aware reporting query. | Phase 3 follow-up |
+| — | `credit-card-action.ts` and `invoice-action.ts` still build some invoice dates in server-local time (`getUpcomingInvoice`, local `setMonth`). | Task 2.5 |
+| — | The OpenAPI document is out of date for `/categories/seed`, `/categories/:id`, `/dashboard` and `/notifications/dismiss`, and for the 400, 409 and 503 responses. `docs/expense-income-calculations.md` doesn't mention installment parents. `ConflictError` lives in `category-crud.ts` instead of `errors.ts`. | Task 6.6 |
+
+## Release steps (run once per environment after deploying this branch)
+
+1. **Default categories for existing users:** from `apps/web`, run `npx tsx scripts/backfill-default-categories.ts`. It is safe to re-run.
+2. **Recurring income stored as "expense"** (before NUM-7 was fixed):
+   ```sql
+   UPDATE transaction SET type = 'income'
+   WHERE "parentRecurringId" IS NOT NULL AND amount < 0 AND type = 'expense';
+   ```
+3. **Release notes:**
+   - Web report and dashboard totals go down for users with installment purchases, which used to be counted twice.
+   - Transfers no longer count as income or expense on mobile or in CSV exports.
+   - Dates picked in UTC+ time zones are no longer saved a day early.
+
 ## Decisions needed
 
 | # | Decision | Needed by | Recommendation |
@@ -666,6 +704,7 @@ Tasks 2.5 (needs D1 and D7) and 2.9 (needs D2 and D3) are still open.
 | D8 | Should web sessions see a ban immediately (QA-13)? | Before the next release | Keep the 5-minute cookie cache. Bans are rare and done by an admin. |
 | D9 | How to fix ESLint (the `brace-expansion` override) | Now, since CI lint is affected | Find which advisory the `>=5.0.5` pin addresses, then either scope the override so `minimatch@3` gets a patched 1.x, or upgrade ESLint's dependencies. |
 | D10 | The per-email limit window for resend-verification and forgot-password (P2-16) | Before the first store release | Shorten it to 15 minutes, so a blocked owner can try again soon while a flood stays capped. |
+| D11 | Transfers between accounts in different currencies (P3-10) | Before the first store release | Refuse them ("Transfers between currencies aren't supported yet") until conversion exists. The alternative is letting the user enter the amount received. |
 
 ## Final verification
 
