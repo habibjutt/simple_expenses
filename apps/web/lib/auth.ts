@@ -5,6 +5,7 @@ import { admin } from "better-auth/plugins/admin";
 import { db } from "./db";
 import { sendPasswordResetEmail, sendVerificationEmail } from "./email";
 import { env } from "./env";
+import { seedDefaultCategories } from "./services/categories";
 
 /**
  * Where Better Auth reads the client IP from, for rate limiting and the
@@ -144,6 +145,29 @@ export const auth = betterAuth({
           },
         }
       : {}),
+  },
+
+  // ── Database hooks ───────────────────────────────────────────────
+  // Runs for every way a user is created: email sign-up, GitHub/Google, and the
+  // admin createUser. Mobile users never open the web dashboard, so this is
+  // where they get their categories. A failure is logged and swallowed, not
+  // thrown, so it can't fail the sign-up; the dashboard and categories pages
+  // seed again when they load.
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user) => {
+          try {
+            await seedDefaultCategories(user.id);
+          } catch (error) {
+            console.error(
+              `[auth] could not seed default categories for user ${user.id}`,
+              error,
+            );
+          }
+        },
+      },
+    },
   },
 
   plugins: [bearer(), admin()],
