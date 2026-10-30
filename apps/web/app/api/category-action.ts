@@ -3,7 +3,8 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db as prisma } from "@/lib/db";
-import { DEFAULT_CATEGORIES, type Category } from "@/lib/category-data";
+import type { Category } from "@/lib/category-data";
+import * as categoryService from "@/lib/services/categories";
 import {
   CategorySchema,
   UpdateCategorySchema,
@@ -85,14 +86,10 @@ export async function deleteCategory(id: string): Promise<void> {
   await prisma.category.delete({ where: { id } });
 }
 
+// New users already get the defaults at sign-up (databaseHooks in lib/auth.ts).
+// The dashboard and categories pages still call this as a fallback, for
+// accounts that predate the hook or whose seeding failed.
 export async function seedDefaultCategories(): Promise<void> {
   const session = await getSession();
-  const existing = await prisma.category.count({
-    where: { userId: session.user.id },
-  });
-  if (existing > 0) return;
-  await prisma.category.createMany({
-    data: DEFAULT_CATEGORIES.map((c) => ({ ...c, userId: session.user.id })),
-    skipDuplicates: true,
-  });
+  await categoryService.seedDefaultCategories(session.user.id);
 }

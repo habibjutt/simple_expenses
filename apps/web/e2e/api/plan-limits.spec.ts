@@ -42,10 +42,10 @@ function lastMonth(): string {
 }
 
 /**
- * Creates the one category v1 needs and returns the id of the bank account
- * that `transactionsThisMonth` seeded. Seeded users have no categories and v1
- * only accepts one the user owns, so afterwards only the plan limit can refuse
- * a transaction.
+ * Creates the one category the transactions use and returns the id of the bank
+ * account that `transactionsThisMonth` seeded. v1 only accepts a category the
+ * user owns, so afterwards only the plan limit can refuse a transaction. Food
+ * is not one of the default categories every user starts with, so it is new.
  */
 async function prepareSeededAccount(
   request: APIRequestContext,

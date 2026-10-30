@@ -37,7 +37,8 @@ async function seedUserWithAccount(page: Page) {
   expect(accountRes.status()).toBe(201);
   const { id: accountId } = (await accountRes.json()) as { id: string };
 
-  // Seeded users have no categories, and the modal only offers the user's own.
+  // The modal only offers the user's own categories; one of the test's own
+  // keeps it independent of the defaults every new user starts with.
   const categoryRes = await page.request.post("/api/v1/categories", {
     headers,
     data: {
