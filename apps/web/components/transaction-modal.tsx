@@ -10,7 +10,7 @@ import {
   type TransactionSuggestion,
 } from "@/app/api/transaction-action";
 import { getCategoriesByType } from "@/app/api/category-action";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency, toLocalISODate } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -75,7 +75,7 @@ export default function TransactionModal({
     useState<TransactionType>("expense");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(toLocalISODate(new Date()));
   const [category, setCategory] = useState("");
   const [paymentType, setPaymentType] = useState<"creditCard" | "bankAccount">(
     "bankAccount",
@@ -166,6 +166,7 @@ export default function TransactionModal({
     if (editTransaction && open) {
       setName(editTransaction.name);
       setAmount(Math.abs(editTransaction.amount).toString());
+      // Saved dates are UTC midnight, so the UTC day is the day the user picked
       setDate(new Date(editTransaction.date).toISOString().split("T")[0]);
       setCategory(editTransaction.category);
       setNotes(editTransaction.notes || "");
@@ -337,7 +338,7 @@ export default function TransactionModal({
     setTransactionType("expense");
     setName("");
     setAmount("");
-    setDate(new Date().toISOString().split("T")[0]);
+    setDate(toLocalISODate(new Date()));
     setCategory("");
     setNotes("");
     if (defaultCreditCardId) {
@@ -488,7 +489,7 @@ export default function TransactionModal({
                       selected={date ? new Date(date + "T00:00:00") : undefined}
                       onSelect={(d) => {
                         if (d) {
-                          setDate(d.toISOString().split("T")[0]);
+                          setDate(toLocalISODate(d));
                           setDatePickerOpen(false);
                         }
                       }}
@@ -863,7 +864,7 @@ export default function TransactionModal({
                                     }
                                     onSelect={(d) => {
                                       setRecurringEndDate(
-                                        d ? d.toISOString().split("T")[0] : "",
+                                        d ? toLocalISODate(d) : "",
                                       );
                                       setEndDatePickerOpen(false);
                                     }}

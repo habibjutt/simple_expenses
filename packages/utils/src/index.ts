@@ -73,6 +73,33 @@ export function toLocalISODate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+// Transaction dates are stored as UTC midnight of the calendar day the user
+// picked (see toLocalISODate), so their UTC fields hold that day in every time
+// zone. Show, group and filter them with the UTC helpers below. The local-time
+// formatters above are right for real timestamps (createdAt, paidAt) but show
+// a UTC-midnight date a day early west of Greenwich.
+
+/**
+ * Returns the UTC calendar day of a date as "YYYY-MM-DD". The strings sort by
+ * date, so this also works as a grouping key.
+ */
+export function toUTCISODate(date: string | Date): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/** Returns "Jan 15" for the UTC calendar day of a date */
+export function formatShortDateUTC(date: string | Date): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  // Local midnight on that day, so formatShortDate shows it in any time zone
+  return formatShortDate(
+    new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()),
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Number helpers
 // ---------------------------------------------------------------------------

@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { transactions as txApi, categories as categoriesApi } from "@simple-expenses/api";
 import type { Category, UpdateTransactionInput } from "@simple-expenses/types";
+import { toLocalISODate } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -47,9 +48,13 @@ export default function EditTransactionScreen() {
   );
   const [name, setName]     = useState(params.name ?? "");
   const [amount, setAmount] = useState(params.amount ?? "");
+  // params.date is the stored UTC-midnight timestamp. Rebuild that calendar day
+  // in local time so the picker shows it and toLocalISODate saves it unchanged.
   const [date, setDate]     = useState(() => {
     const d = new Date(params.date ?? "");
-    return isNaN(d.getTime()) ? new Date() : d;
+    return isNaN(d.getTime())
+      ? new Date()
+      : new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   });
   const [notes, setNotes]   = useState(params.notes ?? "");
 
@@ -102,7 +107,7 @@ export default function EditTransactionScreen() {
     updateMutation.mutate({
       name: name.trim() || (txType === "income" ? "Income" : "Expense"),
       amount: signedAmount,
-      date: date.toISOString().slice(0, 10),
+      date: toLocalISODate(date),
       category: selectedCategory.name,
       type: txType,
       notes: notes.trim() || undefined,

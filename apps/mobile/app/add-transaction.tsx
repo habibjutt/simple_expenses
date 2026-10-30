@@ -24,7 +24,7 @@ import {
   type TransactionSuggestion,
 } from "@simple-expenses/api";
 import type { BankAccount, CreditCard, Category, CreateTransactionInput } from "@simple-expenses/types";
-import { formatCurrency } from "@simple-expenses/utils";
+import { formatCurrency, toLocalISODate } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -264,7 +264,7 @@ export default function AddTransactionScreen() {
     }
   }
 
-  const dateStr = date.toISOString().slice(0, 10);
+  const dateStr = toLocalISODate(date);
 
   function validate(): string | null {
     const amt = parseFloat(amount);

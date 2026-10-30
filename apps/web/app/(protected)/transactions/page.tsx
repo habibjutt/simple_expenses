@@ -12,6 +12,7 @@ import { getUserProfile } from "@/app/api/user-action";
 import { type Category as CategoryType } from "@/lib/category-data";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { formatCurrency } from "@/lib/utils";
+import { toUTCISODate } from "@simple-expenses/utils";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import TransactionModal from "@/components/transaction-modal";
@@ -214,10 +215,12 @@ export default function TransactionsPage() {
   // Filter transactions by selected month and filters
   const filteredTransactions = transactions
     .filter((transaction) => {
+      // Dates are stored as UTC midnight, so the UTC fields hold the day the
+      // user picked in any time zone
       const txDate = new Date(transaction.date);
       return (
-        txDate.getMonth() === currentMonth &&
-        txDate.getFullYear() === currentYear
+        txDate.getUTCMonth() === currentMonth &&
+        txDate.getUTCFullYear() === currentYear
       );
     })
     .filter((transaction) => {
@@ -379,19 +382,18 @@ export default function TransactionsPage() {
     }
   };
 
-  // Group filtered transactions by date (Organizze-style)
+  // Group filtered transactions by date (Organizze-style). The key is the UTC
+  // day, "YYYY-MM-DD", so it sorts chronologically.
   const groupedByDate = filteredTransactions.reduce(
     (groups, t) => {
-      const dateKey = new Date(t.date).toDateString();
+      const dateKey = toUTCISODate(t.date);
       if (!groups[dateKey]) groups[dateKey] = [];
       groups[dateKey].push(t);
       return groups;
     },
     {} as Record<string, Transaction[]>,
   );
-  const groupedDates = Object.keys(groupedByDate).sort(
-    (a, b) => new Date(b).getTime() - new Date(a).getTime(),
-  );
+  const groupedDates = Object.keys(groupedByDate).sort().reverse();
 
   // Exclude transfers from header totals (consistent with dashboard)
   const nonTransferTransactions = filteredTransactions.filter(
@@ -623,7 +625,9 @@ export default function TransactionsPage() {
             <div>
               {groupedDates.map((dateKey) => {
                 const dayTransactions = groupedByDate[dateKey];
-                const date = new Date(dateKey);
+                // Local midnight on that day, so the label shows the same day
+                // in any time zone
+                const date = new Date(`${dateKey}T00:00:00`);
                 const dayTotal = dayTransactions.reduce(
                   (s, t) => s + t.amount,
                   0,

@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { transactions } from "@simple-expenses/api";
 import { ListSkeleton } from "../../../components/ScreenLoader";
-import { formatCurrency, formatShortDate } from "@simple-expenses/utils";
+import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { colors, fonts, shadow } from "../../../lib/theme";
@@ -192,7 +192,7 @@ export default function TransactionsScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={s.name} numberOfLines={1}>{tx.name}</Text>
                 <Text style={s.meta}>
-                  {formatShortDate(tx.date)}
+                  {formatShortDateUTC(tx.date)}
                   {tx.category ? ` · ${tx.category}` : ""}
                   {tx.creditCardName ? ` · ${tx.creditCardName}` : ""}
                   {tx.bankAccountName ? ` · ${tx.bankAccountName}` : ""}
