@@ -55,6 +55,11 @@ export const env = createEnv({
     // Cron (only required in production deployments)
     CRON_SECRET: z.string().min(1).optional(),
 
+    // Reverse proxies in front of the app, comma-separated IPs or CIDR ranges
+    // (e.g. "10.0.0.0/8,192.0.2.10"). See "Deploying behind a reverse proxy"
+    // in the README.
+    TRUSTED_PROXIES: z.string().optional(),
+
     // Node environment
     NODE_ENV: z
       .enum(["development", "test", "production"])
@@ -95,6 +100,7 @@ export const env = createEnv({
     SMTP_PASS: process.env.SMTP_PASS,
     EMAIL_FROM: process.env.EMAIL_FROM,
     CRON_SECRET: process.env.CRON_SECRET,
+    TRUSTED_PROXIES: process.env.TRUSTED_PROXIES,
     NODE_ENV: process.env.NODE_ENV,
     NEXT_PUBLIC_BETTER_AUTH_URL: process.env.NEXT_PUBLIC_BETTER_AUTH_URL,
   },

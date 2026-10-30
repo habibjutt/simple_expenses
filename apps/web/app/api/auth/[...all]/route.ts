@@ -10,7 +10,7 @@ const handlers = toNextJsHandler(auth);
 const RATE_LIMIT_WINDOWS: Record<string, number> = {
   "sign-in": 900, // 15 min
   "sign-up": 3600, // 1 hour
-  "forget-password": 3600,
+  "request-password-reset": 3600,
   "reset-password": 3600,
   "send-verification-email": 3600,
 };

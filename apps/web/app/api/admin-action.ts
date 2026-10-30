@@ -100,6 +100,9 @@ export async function banUser(userId: string, reason: string) {
     where: { id: userId },
     data: { banned: true, banReason: sanitizeString(reason) },
   });
+  // Better Auth only refuses new sign-ins for banned users, so also end the
+  // sessions they already have.
+  await db.session.deleteMany({ where: { userId } });
   await logAuditEvent({
     userId: session.user.id,
     action: "user.banned",

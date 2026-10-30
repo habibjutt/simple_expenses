@@ -6,6 +6,25 @@ import { db } from "./db";
 import { sendPasswordResetEmail, sendVerificationEmail } from "./email";
 import { env } from "./env";
 
+/**
+ * Where Better Auth reads the client IP from, for rate limiting and the
+ * session record. This is its default; callAuthHandler copies these headers.
+ */
+const IP_ADDRESS_HEADERS = ["x-forwarded-for"];
+
+/**
+ * Reverse proxies in front of the app (TRUSTED_PROXIES, comma-separated IPs or
+ * CIDR ranges). With none, Better Auth only trusts an X-Forwarded-For that
+ * holds a single address; any other request shares one rate-limit bucket in
+ * production. With some, it skips them at the right-hand end of the chain and
+ * takes the next address as the client. Invalid entries are ignored, with a
+ * warning in the log.
+ */
+const TRUSTED_PROXIES = (env.TRUSTED_PROXIES ?? "")
+  .split(",")
+  .map((entry) => entry.trim())
+  .filter(Boolean);
+
 export const auth = betterAuth({
   database: prismaAdapter(db, {
     provider: "postgresql",
@@ -14,11 +33,18 @@ export const auth = betterAuth({
   baseURL: env.BETTER_AUTH_URL,
 
   // ── Extra user columns exposed on session.user ─────────────────
+  // input: false stops sign-up and /update-user from setting them. Only
+  // server code writes these, through Prisma (user-action.ts, billing
+  // webhooks, PUT /api/v1/auth/currency).
   user: {
     additionalFields: {
-      preferredCurrency: { type: "string", defaultValue: "AED" },
-      onboardingCompleted: { type: "boolean", defaultValue: false },
-      subscriptionStatus: { type: "string", required: false },
+      preferredCurrency: { type: "string", defaultValue: "AED", input: false },
+      onboardingCompleted: {
+        type: "boolean",
+        defaultValue: false,
+        input: false,
+      },
+      subscriptionStatus: { type: "string", required: false, input: false },
     },
   },
 
@@ -35,12 +61,18 @@ export const auth = betterAuth({
   // ── CSRF / open-redirect protection ─────────────────────────────
   trustedOrigins: [env.BETTER_AUTH_URL],
 
-  // ── Cookie security ──────────────────────────────────────────────
+  // ── Cookie security, client IP ───────────────────────────────────
   advanced: {
     useSecureCookies: env.NODE_ENV === "production",
+    ipAddress: {
+      ipAddressHeaders: IP_ADDRESS_HEADERS,
+      trustedProxies: TRUSTED_PROXIES,
+    },
   },
 
   // ── Rate limiting (stored in DB — survives serverless restarts) ──
+  // Applies only to requests through auth.handler, not to auth.api calls;
+  // v1 routes reach these endpoints through callAuthHandler below.
   rateLimit: {
     enabled: true,
     window: 60,
@@ -57,7 +89,7 @@ export const auth = betterAuth({
         window: 3600,
         max: process.env.NODE_ENV === "production" ? 10 : 100,
       },
-      "/forget-password": { window: 3600, max: 5 },
+      "/request-password-reset": { window: 3600, max: 5 },
       "/reset-password": { window: 3600, max: 5 },
       "/send-verification-email": { window: 3600, max: 5 },
     },
@@ -116,3 +148,51 @@ export const auth = betterAuth({
 
   plugins: [bearer(), admin()],
 });
+
+/**
+ * Calls one of Better Auth's endpoints (e.g. "/sign-in/email") for a v1 route,
+ * through Better Auth's HTTP handler instead of auth.api, so that the rate
+ * limits above apply.
+ *
+ * The limiter keys on the client IP, so the IP_ADDRESS_HEADERS are copied from
+ * the v1 request, along with User-Agent for the session record. Cookie,
+ * Origin, Referer and Sec-Fetch-* are not copied: Better Auth's CSRF check
+ * only runs on requests that carry them, and mobile clients send none.
+ *
+ * A successful response is returned as is. A failure is converted to the v1
+ * error shape, { error, code }, keeping Better Auth's status, plus Retry-After
+ * on a 429, so the route can return it directly.
+ */
+export async function callAuthHandler(
+  request: Request,
+  path: `/${string}`,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const headers = new Headers({ "content-type": "application/json" });
+  for (const name of [...IP_ADDRESS_HEADERS, "user-agent"]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+
+  const response = await auth.handler(
+    new Request(new URL(`/api/auth${path}`, request.url), {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    }),
+  );
+  if (response.ok) return response;
+
+  const error = (await response.json().catch(() => null)) as {
+    message?: string;
+    code?: string;
+  } | null;
+  const retryAfter = response.headers.get("x-retry-after");
+  return Response.json(
+    { error: error?.message ?? "Authentication failed", code: error?.code },
+    {
+      status: response.status,
+      headers: retryAfter ? { "Retry-After": retryAfter } : undefined,
+    },
+  );
+}
