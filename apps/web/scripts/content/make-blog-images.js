@@ -111,6 +111,13 @@ const posts = {
     rows: [["1 cheque (5% off)", "95,000", 0.905], ["2 cheques", "97,500", 0.929, "#0ea5e9"], ["4 cheques (listed)", "100,000", 0.952, "#f59e0b"], ["12 cheques (5% extra)", "105,000", 1, "#ef4444"]],
     chip1: "Paying one cheque?", chip2: "Use savings, not a card",
   },
+  "budget-aed-10000-salary-dubai": {
+    eyebrow: "BUDGETING GUIDE", line1: "Budget on", line2: "AED 10,000 a month",
+    sub1: "Three full Dubai budgets that", sub2: "add up to the dirham",
+    cardLabel: "Shared flat + metro", cardValue: "AED 10,000", badge: "Saves 20%",
+    rows: [["Rent and bills", "2,800", 0.28], ["Food and transport", "1,500", 0.15, "#0ea5e9"], ["Money sent home", "1,500", 0.15, "#f59e0b"], ["Yearly costs fund", "600", 0.06, "#8b5cf6"], ["Savings", "2,000", 0.2, "#10b981"]],
+    chip1: "Saved in a year", chip2: "AED 24,000",
+  },
 };
 
 const outDir = path.join(__dirname, "../../public/images/blog");
