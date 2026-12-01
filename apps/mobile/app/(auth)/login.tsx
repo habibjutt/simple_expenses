@@ -1,6 +1,6 @@
 import { useController, useForm, type Control, type FieldValues, type Path } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Linking, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { ApiError, auth } from "@simple-expenses/api";
@@ -11,6 +11,7 @@ import AuthInput from "../../components/AuthInput";
 import AuthButton from "../../components/AuthButton";
 import { useState } from "react";
 import { colors, fonts } from "../../lib/theme";
+import { WEB_FORGOT_PASSWORD_URL } from "../../lib/api";
 import { Ionicons } from "@expo/vector-icons";
 
 function ControlledInput<T extends FieldValues>({ control, name, ...props }: Parameters<typeof AuthInput>[0] & { control: Control<T>; name: Path<T> }) {
@@ -92,6 +93,13 @@ export default function LoginScreen() {
               <View style={s.line} />
             </View>
 
+            <TouchableOpacity onPress={() => Linking.openURL(WEB_FORGOT_PASSWORD_URL)} style={s.socialHint}>
+              <Text style={s.socialHintText}>
+                Signed up with Google or GitHub? Set a password on the website first.{" "}
+                <Text style={s.forgotText}>Open the website</Text>
+              </Text>
+            </TouchableOpacity>
+
             <AuthButton label="Create an account" variant="ghost" onPress={() => router.push("/(auth)/signup")} />
           </View>
         </ScrollView>
@@ -113,6 +121,8 @@ const s = StyleSheet.create({
   subtitle: { fontSize: 14, fontFamily: fonts.medium, color: colors.textSub, marginTop: 4 },
   errBox: { flexDirection: "row", alignItems: "center", backgroundColor: colors.dangerDim, borderRadius: 14, padding: 14, marginTop: 16, gap: 8, borderWidth: 1, borderColor: "rgba(244,63,94,0.2)" },
   errText: { color: colors.danger, fontSize: 13, flex: 1, fontFamily: fonts.medium },
+  socialHint: { marginBottom: 14 },
+  socialHintText: { color: colors.textSub, fontSize: 12, fontFamily: fonts.regular, textAlign: "center", lineHeight: 18 },
   forgot: { alignSelf: "flex-end", marginTop: -4, marginBottom: 20 },
   forgotText: { color: colors.primary, fontSize: 13, fontFamily: fonts.semibold },
   divider: { flexDirection: "row", alignItems: "center", marginVertical: 20 },

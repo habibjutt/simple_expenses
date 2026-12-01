@@ -8,10 +8,10 @@ import { colors, fonts } from "../lib/theme";
 
 /** The queries a payment changes: balances, bills and the dashboard. */
 export function invalidateAfterBillChange(qc: ReturnType<typeof useQueryClient>) {
-  // The dashboard also carries the bill notifications
+  // "notifications" is the dashboard bell's bill list
   for (const key of [
     "credit-cards", "bank-accounts", "dashboard", "all-invoices", "invoices", "transactions",
-    "reports-summary", "reports-trend", "reports-budget",
+    "reports-summary", "reports-trend", "reports-budget", "notifications",
   ]) {
     qc.invalidateQueries({ queryKey: [key] });
   }

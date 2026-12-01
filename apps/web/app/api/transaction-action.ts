@@ -11,6 +11,7 @@ import {
   createTransaction as createTransactionService,
   createTransfer as createTransferService,
   deleteTransaction as deleteTransactionService,
+  setRecurringActive,
   transferLegNames,
   updateTransaction as updateTransactionService,
 } from "@/lib/services/transactions";
@@ -198,6 +199,14 @@ export async function updateTransaction(
       date: formData.get("date"),
       category: formData.get("category"),
       notes: (formData.get("notes") as string) || null,
+      // Only when the form sends them; a missing end date clears it
+      ...(formData.has("isRecurring")
+        ? {
+            isRecurring: formData.get("isRecurring") === "true",
+            recurringFrequency: formData.get("recurringFrequency"),
+            recurringEndDate: formData.get("recurringEndDate"),
+          }
+        : {}),
     });
   } catch (error) {
     return toActionError(error);
@@ -217,25 +226,11 @@ export async function toggleRecurringStatus(
     throw new Error("Unauthorized");
   }
 
-  const transaction = await db.transaction.findFirst({
-    where: {
-      id: transactionId,
-      isRecurring: true,
-      OR: [
-        { creditCard: { userId: session.user.id } },
-        { bankAccount: { userId: session.user.id } },
-      ],
-    },
-  });
-
-  if (!transaction) {
-    return { error: "Recurring transaction not found or unauthorized" };
+  try {
+    await setRecurringActive(session.user.id, transactionId);
+  } catch (error) {
+    return toActionError(error);
   }
-
-  await db.transaction.update({
-    where: { id: transactionId },
-    data: { isRecurringActive: !transaction.isRecurringActive },
-  });
 
   revalidatePath("/");
   return {};

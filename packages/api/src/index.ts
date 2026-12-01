@@ -305,6 +305,23 @@ export const auth = {
     });
   },
 
+  /** Marks the first-run setup done, optionally setting the preferred currency. */
+  async completeOnboarding(
+    currency?: string,
+  ): Promise<{ onboardingCompleted: boolean; preferredCurrency: string }> {
+    return request<{ onboardingCompleted: boolean; preferredCurrency: string }>(
+      "/api/v1/user/onboarding",
+      {
+        method: "POST",
+        body: JSON.stringify(currency ? { currency } : {}),
+        schema: z.object({
+          onboardingCompleted: z.boolean(),
+          preferredCurrency: z.string(),
+        }),
+      },
+    );
+  },
+
   async updateBillReminderDays(
     days: number,
   ): Promise<{ billReminderDays: number }> {
@@ -504,6 +521,15 @@ export const transactions = {
     );
   },
 
+  /** Pauses or resumes a recurring transaction (the original, not a repeat). */
+  async setRecurringActive(id: string, active: boolean): Promise<Transaction> {
+    return request<Transaction>(`/api/v1/transactions/${id}/recurring`, {
+      method: "PATCH",
+      body: JSON.stringify({ active }),
+      schema: transactionSchema,
+    });
+  },
+
   async delete(id: string): Promise<void> {
     return request<void>(`/api/v1/transactions/${id}`, { method: "DELETE" });
   },
@@ -529,6 +555,16 @@ export const invoices = {
     return request<Invoice[]>(`/api/v1/invoices${qs}`, {
       schema: z.array(invoiceSchema),
     });
+  },
+
+  async get(invoiceId: string): Promise<Invoice> {
+    return request<Invoice>(`/api/v1/invoices/${invoiceId}`, {
+      schema: invoiceSchema,
+    });
+  },
+
+  async delete(invoiceId: string): Promise<void> {
+    return request<void>(`/api/v1/invoices/${invoiceId}`, { method: "DELETE" });
   },
 
   async pay(input: {

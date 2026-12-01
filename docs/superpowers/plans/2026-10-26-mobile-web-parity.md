@@ -545,27 +545,27 @@ Depends on decision D2.
 
 Each task here adds a screen on top of API work done earlier. Verify each one in the simulator.
 
-- [ ] **Task 5.1: Categories (GAP-3).**
+- [x] **Task 5.1: Categories (GAP-3).**
   - A create/edit screen reached from settings, with fields for name, type (expense/income/both), icon and color.
   - Extend the mobile icon mapping so it covers the Lucide names in `lib/category-data.ts`.
   - Deleting shows the in-use warning from Task 3.7.
-- [ ] **Task 5.2: Edit a goal (GAP-4).** An Edit action on each goal card opens the create form prefilled, and saves with `goals.update`.
-- [ ] **Task 5.3: Invoice detail (GAP-5).**
+- [x] **Task 5.2: Edit a goal (GAP-4).** An Edit action on each goal card opens the create form prefilled, and saves with `goals.update`.
+- [x] **Task 5.3: Invoice detail (GAP-5).**
   - Turn `invoices.tsx` into an `invoices/` folder with `_layout.tsx`, `index.tsx` and `[id].tsx`.
   - The detail screen shows the invoice's transactions, the account it was paid from, and actions to pay a partial amount, unpay and delete.
-- [ ] **Task 5.4: Recurring transactions (GAP-6).**
+- [x] **Task 5.4: Recurring transactions (GAP-6).**
   1. Fix web first: `updateTransaction` saves the recurring fields, and the transactions page gets a pause/resume toggle that uses `toggleRecurringStatus`.
   2. Add recurring fields to the transactions service (Task 3.3), plus `PATCH /api/v1/transactions/[id]/recurring`.
   3. Mobile: frequency and end-date fields on add/edit, a recurring badge in the list, and a pause toggle.
-- [ ] **Task 5.5: Notifications bell (GAP-7).** A bell in the dashboard header with a badge count. The list comes from `notifications.bills`, and items can be dismissed.
-- [ ] **Task 5.6: CSV export (GAP-8).**
+- [x] **Task 5.5: Notifications bell (GAP-7).** A bell in the dashboard header with a badge count. The list comes from `notifications.bills`, and items can be dismissed.
+- [x] **Task 5.6: CSV export (GAP-8).**
   - Add `expo-file-system` and `expo-sharing` with `npx expo install`.
   - Download `/api/v1/transactions/export` with the bearer token and open the share sheet.
   - A 403 opens the paywall.
-- [ ] **Task 5.7: Onboarding (GAP-9).**
+- [x] **Task 5.7: Onboarding (GAP-9).**
   - On first run, show currency selection and the "add your first account or card" forms from Task 2.4.
   - Mark it done through a new `POST /api/v1/user/onboarding`, which calls `completeOnboarding` from a service.
-- [ ] **Task 5.8: GitHub/Google sign-in (MOB-12, GAP-10).**
+- [ ] **Task 5.8 (interim hint done; social sign-in waits for D4): GitHub/Google sign-in (MOB-12, GAP-10).**
   - Depends on decision D4. Evaluate Better Auth's Expo integration with the `fixpenses://` scheme from `app.json`.
   - Until then, the login screen shows "Signed up with Google or GitHub? Set a password on the website first."
 
@@ -748,6 +748,56 @@ Tasks 4.1–4.5 are done, together with fixes for the bugs QA found in them (P4-
 | — | Confirm that the RevenueCat dashboard's current offering holds only Pro products (D2). The code can't check it. | Owner, before the store release |
 | P4-15 | When a store purchase made during the default trial is refunded or ends early, the remaining default trial days come back. | Accepted |
 
+## Phase 5 status (2026-12-01)
+
+Tasks 5.1–5.7 are done, together with fixes for the bugs QA found (P5-1 to P5-6). Task 5.8 has only the interim login hint, because social sign-in waits for D4. QA re-tested everything:
+- The `api` project gives 247 passed. New specs: `transactions-recurring.spec.ts` (11 tests) and `onboarding.spec.ts` (5).
+- `billing` passes, web `tsc` and the mobile typecheck have 0 errors, and the iOS bundle builds.
+- **Not verified in the simulator yet:** every Phase 5 screen. QA could only read the mobile code against real API responses. See "Simulator checklist" below.
+
+**Changes beyond the tasks as written.** Later tasks should rely on these:
+- **Recurring transactions:**
+  - The recurring fields live only on the original. A generated repeat is an ordinary row (`parentRecurringId` set) that can be edited, but can't be made recurring or paused.
+  - Turning recurring off keeps the existing repeats.
+  - Turning it back on, or resuming, continues from the latest repeat and skips the dates that were missed (`firstDateFromToday`, keeping the day-of-month anchor), so nothing is back-filled or created twice.
+  - Resume is refused when no scheduled date is left before the end date.
+  - A frequency or end date without `isRecurring` is a 400.
+  - v1: `PATCH /api/v1/transactions/:id/recurring` `{ active }`, and PUT accepts the recurring fields.
+- **Onboarding:**
+  - `lib/services/onboarding.ts` serves `POST /api/v1/user/onboarding` `{ currency? }` and the web action.
+  - Mobile shows onboarding only to users whose flag is false and who have no accounts or cards. Existing users with data are marked complete silently.
+- **Bill detail:** `/(app)/invoices/[id]`, where `id` is the invoice id or "open" with `cardId` and `periodEnd` (`lib/bill-route.ts`). The bell opens a stored bill there, and an unstored one on its card.
+- **Native modules:** `expo-file-system` and `expo-sharing` (with the config plugin) were added for CSV export. A new development build is needed; an existing dev client won't have them.
+
+**Simulator checklist (owner, on a fresh dev build)**
+1. **Sign-up and onboarding:**
+   - A new user sees onboarding: currency, then add an account or card, then Done or Skip.
+   - An existing user with data never sees it, and there is no dashboard flash.
+2. **Categories** (Settings → Categories):
+   - Create, edit and delete a category.
+   - A duplicate name or "Transfer" shows an error.
+   - Delete shows the counts.
+   - The icon picker scrolls smoothly.
+3. **Goals:** edit prefills the form. Clearing the deadline works, and the deadline keeps the same day.
+4. **Bell:**
+   - The badge count is right.
+   - Dismiss and Dismiss all work.
+   - Tapping a bill opens its detail or its card.
+   - The badge drops after you pay a bill.
+5. **Bill detail:**
+   - Stored, open and part-paid bills all display correctly.
+   - Pay part of a bill, undo the payment, and delete the invoice.
+   - Back navigation returns to where you came from.
+6. **Recurring transactions:**
+   - Add one with a frequency and end date.
+   - The list shows the frequency, Paused and Auto badges.
+   - Pause and resume work.
+   - Editing an original and editing a repeat both behave.
+   - The end-date picker works on iOS and Android.
+7. **CSV export** (Reports): export the shown month and all transactions; the share sheet opens. A non-Premium user sees the Premium-on-web message.
+8. **Login:** the "Signed up with Google or GitHub?" link opens the website.
+9. **Narrow screens:** the row actions (pause, edit, delete) fit.
+
 ## Release steps (run once per environment after deploying this branch)
 
 1. **Default categories for existing users:** from `apps/web`, run `npx tsx scripts/backfill-default-categories.ts`. It is safe to re-run.
@@ -773,6 +823,7 @@ Tasks 4.1–4.5 are done, together with fixes for the bugs QA found in them (P4-
 6. **More release notes:**
    - Default-trial users now get one trial-ending email, 3 days before the end. Before, nobody got it, and Stripe trials got one every day for 3 days.
    - App Store and Google Play subscribers are shown as store-managed on the web.
+7. **Mobile release:** build a new binary, since Phase 5 adds the native modules `expo-file-system` and `expo-sharing`. Existing mobile users will be marked as onboarded on their first visit to the dashboard if they have an account or card.
 
 ## Decisions needed
 

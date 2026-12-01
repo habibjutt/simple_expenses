@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { reports } from "@simple-expenses/api";
 import { formatCurrency } from "@simple-expenses/utils";
@@ -20,6 +21,7 @@ import type {
 } from "@simple-expenses/types";
 import { colors, fonts, shadow } from "../../lib/theme";
 import { useCurrency } from "../../hooks/useCurrency";
+import { ExportPlanError, exportTransactionsCsv } from "../../lib/export-csv";
 
 const monthNames = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -80,6 +82,37 @@ export default function ReportsScreen() {
     }
   };
 
+  const [exporting, setExporting] = useState(false);
+  async function runExport(period?: { month: number; year: number }) {
+    setExporting(true);
+    try {
+      await exportTransactionsCsv(period);
+    } catch (e) {
+      if (e instanceof ExportPlanError) {
+        // Mobile only sells Pro; CSV export is a Premium feature, bought on the web
+        Alert.alert(
+          "CSV export is part of Premium",
+          "CSV export is part of Premium on the web. Sign in at the Fixpenses website to upgrade; your plan then applies here too.",
+          [
+            { text: "Not now", style: "cancel" },
+            { text: "View my plan", onPress: () => router.push("/(app)/subscription") },
+          ],
+        );
+      } else {
+        Alert.alert("Couldn't export", e instanceof Error ? e.message : "Something went wrong.");
+      }
+    } finally {
+      setExporting(false);
+    }
+  }
+  function chooseExport() {
+    Alert.alert("Export CSV", "Which transactions do you want to export?", [
+      { text: "Cancel", style: "cancel" },
+      { text: `${monthNames[month - 1]} ${year}`, onPress: () => runExport({ month, year }) },
+      { text: "All transactions", onPress: () => runExport() },
+    ]);
+  }
+
   const isLoading =
     (activeTab === "summary" && summaryLoading) ||
     (activeTab === "trend" && trendLoading) ||
@@ -89,6 +122,14 @@ export default function ReportsScreen() {
     <SafeAreaView style={s.safe} edges={["top"]}>
       <View style={s.header}>
         <Text style={s.title}>Reports</Text>
+        <TouchableOpacity style={[s.exportBtn, exporting && { opacity: 0.6 }]} disabled={exporting} onPress={chooseExport}>
+          {exporting ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Ionicons name="download-outline" size={16} color={colors.primary} />
+          )}
+          <Text style={s.exportText}>Export CSV</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Tab selector */}
@@ -376,6 +417,9 @@ const s = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 24,
     paddingTop: 8,
     paddingBottom: 12,
@@ -386,6 +430,18 @@ const s = StyleSheet.create({
     color: colors.text,
     letterSpacing: -0.5,
   },
+
+  exportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  exportText: { fontSize: 13, fontFamily: fonts.bold, color: colors.primary },
 
   /* Tabs */
   tabs: {

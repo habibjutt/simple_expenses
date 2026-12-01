@@ -50,6 +50,8 @@ type EditTransaction = {
   isRecurring?: boolean;
   recurringFrequency?: string | null;
   recurringEndDate?: Date | null;
+  /** Set on a repeat made by a recurring transaction */
+  parentRecurringId?: string | null;
 };
 
 export default function TransactionModal({
@@ -417,7 +419,11 @@ export default function TransactionModal({
     transactionType === "expense" &&
     paymentType === "creditCard" &&
     !isRecurring;
-  const canShowRecurring = transactionType !== "transfer" && !isInstallments;
+  // Repeats the cron made are ordinary rows; only the original can repeat
+  const canShowRecurring =
+    transactionType !== "transfer" &&
+    !isInstallments &&
+    !editTransaction?.parentRecurringId;
 
   return (
     <>

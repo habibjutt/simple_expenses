@@ -1,5 +1,20 @@
 import { NextResponse } from "next/server";
 
+const RECURRING_PROPS = {
+  isRecurring: { type: "boolean" },
+  recurringFrequency: {
+    type: "string",
+    enum: ["daily", "weekly", "monthly", "yearly"],
+    description: "Required when isRecurring is true",
+  },
+  recurringEndDate: {
+    type: "string",
+    format: "date",
+    nullable: true,
+    description: "Optional; not before the date. null clears it on an update",
+  },
+} as const;
+
 const spec = {
   openapi: "3.0.3",
   info: {
@@ -62,6 +77,29 @@ const spec = {
           installmentNumber: { type: "integer", nullable: true },
           creditCardId: { type: "string", nullable: true },
           bankAccountId: { type: "string", nullable: true },
+          isRecurring: {
+            type: "boolean",
+            description: "True on the original of a recurring series",
+          },
+          recurringFrequency: {
+            type: "string",
+            enum: ["daily", "weekly", "monthly", "yearly"],
+            nullable: true,
+          },
+          recurringEndDate: {
+            type: "string",
+            format: "date-time",
+            nullable: true,
+          },
+          isRecurringActive: {
+            type: "boolean",
+            description: "False while a recurring transaction is paused",
+          },
+          parentRecurringId: {
+            type: "string",
+            nullable: true,
+            description: "Set on repeats the cron created: the original's id",
+          },
         },
       },
       Invoice: {
@@ -508,6 +546,7 @@ const spec = {
                   creditCardId: { type: "string" },
                   bankAccountId: { type: "string" },
                   installments: { type: "integer", minimum: 1, default: 1 },
+                  ...RECURRING_PROPS,
                 },
               },
             },
@@ -602,12 +641,19 @@ const spec = {
                   date: { type: "string" },
                   category: { type: "string" },
                   notes: { type: "string" },
+                  ...RECURRING_PROPS,
                 },
+                description:
+                  "Recurring fields can only be set on the original, not on a repeat the cron made (parentRecurringId set), and not on installments.",
               },
             },
           },
         },
-        responses: { "200": { description: "Updated" } },
+        responses: {
+          "200": { description: "Updated" },
+          "400": { description: "Invalid body" },
+          "404": { description: "Transaction not found" },
+        },
       },
       delete: {
         tags: ["Transactions"],
@@ -621,6 +667,40 @@ const spec = {
           },
         ],
         responses: { "204": { description: "Deleted" } },
+      },
+    },
+    "/transactions/{id}/recurring": {
+      patch: {
+        tags: ["Transactions"],
+        summary: "Pause or resume a recurring transaction",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["active"],
+                properties: { active: { type: "boolean" } },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "The updated transaction" },
+          "400": {
+            description:
+              "Invalid body, or resuming after the end date has passed",
+          },
+          "404": { description: "Not found, or not a recurring original" },
+        },
       },
     },
     "/invoices": {
@@ -658,7 +738,8 @@ const spec = {
                   bankAccountId: { type: "string" },
                   amount: {
                     type: "number",
-                    description: "Defaults to what is still owed; can't be more",
+                    description:
+                      "Defaults to what is still owed; can't be more",
                   },
                 },
               },
@@ -684,15 +765,26 @@ const spec = {
         tags: ["Invoices"],
         summary: "Get invoice detail",
         parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string" } },
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
         ],
         responses: { "200": { description: "Invoice" } },
       },
       delete: {
         tags: ["Invoices"],
-        summary: "Delete invoice (refunds any payment, removes its account rows)",
+        summary:
+          "Delete invoice (refunds any payment, removes its account rows)",
         parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string" } },
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
         ],
         responses: { "204": { description: "Deleted" } },
       },

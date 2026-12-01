@@ -1,6 +1,9 @@
-import { Redirect, Tabs } from "expo-router";
-import { useEffect, useState } from "react";
-import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { Redirect, Tabs, useSegments } from "expo-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { auth, bankAccounts, creditCards } from "@simple-expenses/api";
+import type { User } from "@simple-expenses/types";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { tokenManager } from "../../lib/auth-token";
 import { Ionicons } from "@expo/vector-icons";
@@ -39,8 +42,54 @@ export default function AppLayout() {
     });
   }, []);
 
+  // First run: a user who hasn't finished onboarding is sent there when they
+  // land on the dashboard (the forms it opens aren't redirected back). Users
+  // who already have an account or card (from before onboarding existed on
+  // mobile) are marked done silently instead.
+  const qc = useQueryClient();
+  const segments = useSegments() as string[];
+  const atDashboard = segments[segments.length - 1] === "dashboard";
+  const { data: me, isPending: meLoading } = useQuery({
+    queryKey: ["me"],
+    queryFn: () => auth.me(),
+    enabled: isAuthenticated,
+  });
+  const unfinished = me?.onboardingCompleted === false;
+  const accountsQ = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), enabled: isAuthenticated && unfinished });
+  const cardsQ = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), enabled: isAuthenticated && unfinished });
+  const checked = accountsQ.isSuccess && cardsQ.isSuccess;
+  const hasAny = checked && accountsQ.data.length + cardsQ.data.length > 0;
+
+  const autoComplete = useMutation({
+    mutationFn: () => auth.completeOnboarding(),
+    // Mark it done locally even if refetching the profile fails, so it can't bounce back
+    onSuccess: () => qc.setQueryData<User>(["me"], (old) => (old ? { ...old, onboardingCompleted: true } : old)),
+  });
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (unfinished && atDashboard && hasAny && !autoStarted.current) {
+      autoStarted.current = true;
+      autoComplete.mutate(undefined, { onError: () => { autoStarted.current = false; } });
+    }
+  }, [unfinished, atDashboard, hasAny, autoComplete]);
+
   if (checking) return null;
   if (!isAuthenticated) return <Redirect href="/(auth)/login" />;
+  if (atDashboard) {
+    // A plain loading state instead of flashing the dashboard first. A failed
+    // check (offline) falls through to the dashboard rather than blocking it.
+    const checkingMe = meLoading;
+    const checkingAny = unfinished && !checked && !accountsQ.isError && !cardsQ.isError;
+    const completing = unfinished && hasAny && !autoComplete.isError;
+    if (checkingMe || checkingAny || completing) {
+      return (
+        <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" }}>
+          <ActivityIndicator color={colors.primary} size="large" />
+        </View>
+      );
+    }
+    if (unfinished && checked && !hasAny) return <Redirect href="/(app)/onboarding" />;
+  }
 
   return (
     <Tabs
@@ -60,7 +109,9 @@ export default function AppLayout() {
       <Tabs.Screen name="spending-limits" options={{ title: "Budgets", tabBarIcon: ({ color, size }) => <Ionicons name="pie-chart" size={size} color={color} /> }} />
       <Tabs.Screen name="bank-accounts" options={{ href: null }} />
       <Tabs.Screen name="invoices" options={{ href: null }} />
+      <Tabs.Screen name="onboarding" options={{ href: null, tabBarStyle: { display: "none" } }} />
       <Tabs.Screen name="goals" options={{ href: null }} />
+      <Tabs.Screen name="categories" options={{ href: null }} />
       <Tabs.Screen name="reports" options={{ href: null }} />
       <Tabs.Screen name="subscription" options={{ href: null }} />
       <Tabs.Screen name="settings" options={{ title: "Settings", tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" size={size} color={color} /> }} />

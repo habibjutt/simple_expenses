@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { SUPPORTED_CURRENCIES } from "@/lib/utils";
 import * as accountService from "@/lib/services/account";
+import { completeOnboarding as completeOnboardingService } from "@/lib/services/onboarding";
 import { toActionError } from "@/lib/services/errors";
 import { getUserPlanLimits } from "@/lib/subscription";
 
@@ -86,10 +87,7 @@ export async function completeOnboarding() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user?.id) return { error: "Unauthorized" };
 
-  await db.user.update({
-    where: { id: session.user.id },
-    data: { onboardingCompleted: true },
-  });
+  await completeOnboardingService(session.user.id);
 
   revalidatePath("/dashboard");
   revalidatePath("/onboarding");

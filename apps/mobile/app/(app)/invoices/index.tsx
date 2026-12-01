@@ -3,16 +3,17 @@ import { FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import type { Invoice } from "@simple-expenses/types";
-import PayBillModal, { canUnpay, useUnpayBill } from "../../components/PayBillModal";
+import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBillModal";
 import { invoices, creditCards } from "@simple-expenses/api";
 import { formatCurrency, formatMonthYear } from "@simple-expenses/utils";
-import { InvoiceSkeleton } from "../../components/ScreenLoader";
+import { InvoiceSkeleton } from "../../../components/ScreenLoader";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../../lib/theme";
-import { useCurrency } from "../../hooks/useCurrency";
+import { colors, fonts } from "../../../lib/theme";
+import { billHref } from "../../../lib/bill-route";
+import { useCurrency } from "../../../hooks/useCurrency";
 
 /** "Jan 2025" for a bill start date, which is a UTC-midnight calendar day. */
 function billMonth(date: string | Date): string {
@@ -110,7 +111,7 @@ export default function InvoicesScreen() {
           const cardName = inv.creditCard?.name ?? cards.find((c) => c.id === inv.creditCardId)?.name ?? "Card";
           return (
             <View style={[s.card, inv.isPaid && s.cardPaid]}>
-              <View style={s.cardTop}>
+              <TouchableOpacity style={s.cardTop} activeOpacity={0.7} onPress={() => router.push(billHref(inv))} accessibilityLabel={`Open ${cardName} bill`}>
                 <View style={[s.statusDot, { backgroundColor: inv.isPaid ? colors.success : remaining > 0 ? colors.warning : colors.textMuted }]} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.cardTitle}>{cardName}</Text>
@@ -121,7 +122,8 @@ export default function InvoicesScreen() {
                     {inv.isPaid ? "Paid" : "Due"}
                   </Text>
                 </View>
-              </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+              </TouchableOpacity>
 
               <View style={s.amounts}>
                 <View>

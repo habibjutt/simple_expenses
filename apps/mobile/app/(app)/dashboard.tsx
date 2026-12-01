@@ -12,6 +12,7 @@ import { colors, fonts, shadow } from "../../lib/theme";
 import { useSubscription } from "../../hooks/useSubscription";
 import { canPurchase, trialBanner } from "../../lib/subscription-state";
 import { useCurrency } from "../../hooks/useCurrency";
+import NotificationsBell from "../../components/NotificationsBell";
 
 const CARD_COLORS = colors.cards;
 
@@ -31,6 +32,7 @@ export default function DashboardScreen() {
   useFocusEffect(
     useCallback(() => {
       qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
     }, [qc])
   );
 
@@ -76,14 +78,7 @@ export default function DashboardScreen() {
           <View style={s.heroBubble2} />
           <View style={s.heroTop}>
             <Text style={s.greeting}>{getGreeting()}</Text>
-            <TouchableOpacity
-              style={s.notifBtn}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              onPress={() => router.push("/(app)/invoices")}
-            >
-              <Ionicons name="notifications-outline" size={20} color="rgba(255,255,255,0.9)" />
-              {unpaidInvoices.length > 0 && <View style={s.notifDot} />}
-            </TouchableOpacity>
+            <NotificationsBell />
           </View>
           {isDashLoading ? (
             <Bone width={160} height={36} borderRadius={10} style={{ alignSelf: "center" }} />
@@ -406,8 +401,6 @@ const s = StyleSheet.create({
   heroBubble2: { position: "absolute", width: 140, height: 140, borderRadius: 70, backgroundColor: "rgba(255,255,255,0.05)", bottom: 10, left: -30 },
   heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
   greeting: { fontSize: 15, fontFamily: fonts.semibold, color: "rgba(255,255,255,0.80)", letterSpacing: 0.2 },
-  notifBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center", position: "relative" },
-  notifDot: { position: "absolute", top: 9, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger, borderWidth: 1.5, borderColor: colors.primary },
   netWorth: { fontSize: 40, fontFamily: fonts.extrabold, color: "#fff", letterSpacing: -1.5 },
   netLabelRow: { flexDirection: "row", alignItems: "center", marginTop: 6, marginBottom: 20, gap: 6 },
   netLabelDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.6)" },

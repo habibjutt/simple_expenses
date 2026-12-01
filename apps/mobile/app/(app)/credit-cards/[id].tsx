@@ -8,6 +8,7 @@ import { formatCurrency, formatDate, formatShortDateUTC, toUTCISODate } from "@s
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBillModal";
+import { billHref } from "../../../lib/bill-route";
 import { BILL_PAYMENT_NOTE, isBillPayment } from "../../../lib/bill-payment";
 import { LinearGradient } from "expo-linear-gradient";
 import { colors, fonts, shadow } from "../../../lib/theme";
@@ -135,6 +136,7 @@ export default function CreditCardDetailScreen() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["credit-cards"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["bank-accounts"] });
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
@@ -163,6 +165,7 @@ export default function CreditCardDetailScreen() {
       // Its transactions and bills went with it
       qc.removeQueries({ queryKey: ["credit-cards", id] });
       qc.invalidateQueries({ queryKey: ["credit-cards"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["invoices"] });
       qc.invalidateQueries({ queryKey: ["all-invoices"] });
@@ -336,6 +339,12 @@ export default function CreditCardDetailScreen() {
               />
             )}
           </View>
+          <TouchableOpacity
+            style={{ alignItems: "center", paddingTop: 14 }}
+            onPress={() => router.push(billHref(activeInvoice))}
+          >
+            <Text style={{ color: colors.primary, fontSize: 13, fontFamily: fonts.bold }}>Bill details</Text>
+          </TouchableOpacity>
           {!activeInvoice.isPaid && activeInvoice.remainingAmount > 0 && (
             <TouchableOpacity
               style={{ backgroundColor: colors.primary, borderRadius: 14, padding: 12, alignItems: "center", marginTop: 16 }}

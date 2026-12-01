@@ -6,6 +6,7 @@ import { useSession } from "@/lib/auth-client";
 import {
   getTransactions,
   deleteTransaction,
+  toggleRecurringStatus,
 } from "@/app/api/transaction-action";
 import { getCategories } from "@/app/api/category-action";
 import { getUserProfile } from "@/app/api/user-action";
@@ -30,6 +31,8 @@ import {
   Search,
   Download,
   RefreshCw,
+  Pause,
+  Play,
   Receipt,
 } from "lucide-react";
 import EmptyState from "@/components/EmptyState";
@@ -372,6 +375,15 @@ export default function TransactionsPage() {
     }
     setDeletingTransaction(transaction);
     setDeleteDialogOpen(true);
+  };
+
+  const handleToggleRecurring = async (transaction: Transaction) => {
+    const result = await toggleRecurringStatus(transaction.id);
+    if (result.error) {
+      alert(result.error);
+      return;
+    }
+    await fetchTransactions();
   };
 
   const confirmDelete = async () => {
@@ -723,6 +735,15 @@ export default function TransactionsPage() {
                                   {transaction.recurringFrequency}
                                 </span>
                               )}
+                              {transaction.parentRecurringId && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500"
+                                  title="Created by a recurring transaction"
+                                >
+                                  <RefreshCw className="h-2 w-2" />
+                                  auto
+                                </span>
+                              )}
                               {(transaction.creditCard ||
                                 transaction.bankAccount) && (
                                 <span className="text-[10px] bg-[#1a9e5c]/10 text-[#1a9e5c] px-1.5 py-0.5 rounded-full truncate max-w-[120px]">
@@ -755,6 +776,30 @@ export default function TransactionsPage() {
                               {formatCurrency(Math.abs(transaction.amount), transaction.creditCard?.currency || transaction.bankAccount?.currency || preferredCurrency)}
                             </span>
                             <div className="hidden sm:flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                              {transaction.isRecurring && (
+                                <button
+                                  onClick={() =>
+                                    handleToggleRecurring(transaction)
+                                  }
+                                  className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
+                                  title={
+                                    transaction.isRecurringActive
+                                      ? "Pause recurring"
+                                      : "Resume recurring"
+                                  }
+                                  aria-label={
+                                    transaction.isRecurringActive
+                                      ? "Pause recurring"
+                                      : "Resume recurring"
+                                  }
+                                >
+                                  {transaction.isRecurringActive ? (
+                                    <Pause className="h-3 w-3 text-slate-400" />
+                                  ) : (
+                                    <Play className="h-3 w-3 text-slate-400" />
+                                  )}
+                                </button>
+                              )}
                               <button
                                 onClick={() =>
                                   handleEditTransaction(transaction)

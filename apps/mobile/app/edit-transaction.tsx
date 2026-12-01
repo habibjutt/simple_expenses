@@ -15,12 +15,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { transactions as txApi, categories as categoriesApi } from "@simple-expenses/api";
-import type { Category, UpdateTransactionInput } from "@simple-expenses/types";
+import type { Category, RecurringFrequency, UpdateTransactionInput } from "@simple-expenses/types";
 import { toLocalISODate } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import AuthButton from "../components/AuthButton";
+import RecurringFields from "../components/RecurringFields";
 import { colors, fonts } from "../lib/theme";
 
 type TxType = "expense" | "income";
@@ -39,6 +40,15 @@ export default function EditTransactionScreen() {
     category: string;
     type: string;
     notes: string;
+    /** "1" on the original of a recurring series */
+    isRecurring?: string;
+    recurringFrequency?: string;
+    /** Stored UTC-midnight timestamp, or empty */
+    recurringEndDate?: string;
+    /** "0" while the series is paused */
+    recurringActive?: string;
+    /** "1" on a repeat made by a recurring transaction, or a row of an installment plan */
+    noRecurring?: string;
   }>();
 
   const qc = useQueryClient();
@@ -57,6 +67,20 @@ export default function EditTransactionScreen() {
       : new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   });
   const [notes, setNotes]   = useState(params.notes ?? "");
+
+  // Only an ordinary row or the original of a series can repeat; repeats the
+  // server made and installments can't
+  const canRecurr = params.noRecurring !== "1";
+  const [isRecurring, setIsRecurring] = useState(params.isRecurring === "1");
+  const [frequency, setFrequency] = useState<RecurringFrequency>(
+    (["daily", "weekly", "monthly", "yearly"] as const).find((f) => f === params.recurringFrequency) ?? "monthly",
+  );
+  const [endDate, setEndDate] = useState<Date | null>(() => {
+    const d = new Date(params.recurringEndDate ?? "");
+    return isNaN(d.getTime()) ? null : new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  });
+  const [active, setActive] = useState(params.recurringActive !== "0");
+  const wasRecurring = params.isRecurring === "1";
 
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
   const [showDatePicker, setShowDatePicker]          = useState(false);
@@ -86,10 +110,20 @@ export default function EditTransactionScreen() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["credit-cards"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["bank-accounts"] });
       Alert.alert("Saved", "Transaction updated!", [
         { text: "OK", onPress: () => router.back() },
       ]);
+    },
+    onError: (e: Error) => Alert.alert("Error", e.message),
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: (next: boolean) => txApi.setRecurringActive(params.id, next),
+    onSuccess: (tx) => {
+      setActive(tx.isRecurringActive !== false);
+      qc.invalidateQueries({ queryKey: ["transactions"] });
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
@@ -104,6 +138,10 @@ export default function EditTransactionScreen() {
       Alert.alert("Validation Error", "Please select a category");
       return;
     }
+    if (canRecurr && isRecurring && endDate && toLocalISODate(endDate) < toLocalISODate(date)) {
+      Alert.alert("Validation Error", "The end date can't be before the start date");
+      return;
+    }
     // income is stored as negative, expense as positive
     const signedAmount = txType === "income" ? -Math.abs(amt) : Math.abs(amt);
     updateMutation.mutate({
@@ -114,6 +152,16 @@ export default function EditTransactionScreen() {
       type: txType,
       // An empty string clears the notes; leaving the field out would keep them
       notes: notes.trim(),
+      ...(canRecurr && isRecurring
+        ? {
+            isRecurring: true,
+            recurringFrequency: frequency,
+            // null clears the end date
+            recurringEndDate: endDate ? toLocalISODate(endDate) : null,
+          }
+        : canRecurr && wasRecurring
+          ? { isRecurring: false }
+          : {}),
     });
   }
 
@@ -258,6 +306,33 @@ export default function EditTransactionScreen() {
             />
           </View>
 
+          {/* Repeat */}
+          {canRecurr && (
+            <View style={s.section}>
+              <RecurringFields
+                enabled={isRecurring}
+                onEnabledChange={setIsRecurring}
+                frequency={frequency}
+                onFrequencyChange={setFrequency}
+                endDate={endDate}
+                onEndDateChange={setEndDate}
+              />
+              {wasRecurring && isRecurring && (
+                <TouchableOpacity
+                  style={s.pauseBtn}
+                  onPress={() => toggleMutation.mutate(!active)}
+                  disabled={toggleMutation.isPending}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name={active ? "pause-circle-outline" : "play-circle-outline"} size={18} color={colors.primary} />
+                  <Text style={s.pauseText}>
+                    {active ? "Pause repeating" : "Resume repeating (paused)"}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
           {/* Save */}
           <View style={{ paddingHorizontal: 20, marginTop: 8 }}>
             <AuthButton
@@ -357,6 +432,13 @@ const s = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   amtSign: { fontSize: 22, fontFamily: fonts.bold },
+
+  pauseBtn: {
+    flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14,
+    paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14,
+    backgroundColor: colors.primaryDim,
+  },
+  pauseText: { fontSize: 14, fontFamily: fonts.semibold, color: colors.primary },
 
   catDot: { width: 10, height: 10, borderRadius: 5 },
 

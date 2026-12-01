@@ -71,6 +71,7 @@ export default function BankAccountDetailScreen() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["credit-cards"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["bank-accounts"] });
     },
     onError: (e: Error) => Alert.alert("Error", e.message),

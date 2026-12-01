@@ -20,10 +20,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { tokenManager } from "../../lib/auth-token";
 import { endSession, signOut } from "../../lib/api";
 import { colors, fonts, shadow } from "../../lib/theme";
-import { ApiError, auth, categories as categoriesApi } from "@simple-expenses/api";
+import { ApiError, auth } from "@simple-expenses/api";
 import type { DeleteAccountInfo } from "@simple-expenses/api";
 import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
-import type { User, Category } from "@simple-expenses/types";
+import type { User } from "@simple-expenses/types";
 
 // ---------------------------------------------------------------------------
 // Shared Components
@@ -290,19 +290,6 @@ function DeleteAccountModal({
 }
 
 // ---------------------------------------------------------------------------
-// Category usage (how many transactions use a category before it is deleted)
-// ---------------------------------------------------------------------------
-
-/** Null if the count can't be read; the confirmation then appears without it. */
-async function fetchCategoryUsage(id: string): Promise<{ transactionCount: number } | null> {
-  try {
-    return await categoriesApi.usage(id);
-  } catch {
-    return null;
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Currency Picker Modal
 // ---------------------------------------------------------------------------
 
@@ -384,12 +371,14 @@ function ReminderDaysPickerModal({
   onSelect: (days: number) => void;
 }) {
   const [saving, setSaving] = useState<number | null>(null);
+  const qc = useQueryClient();
 
   async function handleSelect(days: number) {
     if (days === current) return onClose();
     setSaving(days);
     try {
       await auth.updateBillReminderDays(days);
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       onSelect(days);
       onClose();
     } catch (e: unknown) {
@@ -439,7 +428,6 @@ export default function SettingsScreen() {
 
   const qc = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
-  const [userCategories, setUserCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Modal states
@@ -451,9 +439,7 @@ export default function SettingsScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [me, cats] = await Promise.all([auth.me(), categoriesApi.list()]);
-      setUser(me);
-      setUserCategories([...cats].sort((a, b) => a.name.localeCompare(b.name)));
+      setUser(await auth.me());
     } catch {
       // ignore — will show fallbacks
     } finally {
@@ -472,51 +458,6 @@ export default function SettingsScreen() {
         onPress: () => signOut(),
       },
     ]);
-  }
-
-  async function handleDeleteCategory(cat: Category) {
-    // Transfers between accounts are filed under it
-    if (cat.name === "Transfer") {
-      Alert.alert("Can't delete", 'The "Transfer" category is used by transfers between your accounts.');
-      return;
-    }
-    const usage = await fetchCategoryUsage(cat.id);
-    const used =
-      usage === null
-        ? ""
-        : usage.transactionCount === 0
-          ? "\n\nNo transactions use it."
-          : `\n\n${usage.transactionCount} transaction${usage.transactionCount === 1 ? "" : "s"} use it. They keep its name, but it will no longer be in your category list.`;
-    Alert.alert("Delete Category", `Delete "${cat.name}"?${used}`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await categoriesApi.delete(cat.id);
-            setUserCategories((prev) => prev.filter((c) => c.id !== cat.id));
-            qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("categor") });
-          } catch (e: unknown) {
-            Alert.alert("Error", e instanceof Error ? e.message : "Failed to delete category");
-          }
-        },
-      },
-    ]);
-  }
-
-  const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-    food: "restaurant-outline", transport: "car-outline", shopping: "bag-outline",
-    housing: "home-outline", health: "medical-outline", entertainment: "film-outline",
-    education: "school-outline", salary: "cash-outline", transfer: "swap-horizontal-outline",
-  };
-
-  function getCategoryIcon(name: string): keyof typeof Ionicons.glyphMap {
-    const lower = name.toLowerCase();
-    for (const [key, icon] of Object.entries(CATEGORY_ICONS)) {
-      if (lower.includes(key)) return icon;
-    }
-    return "pricetag-outline";
   }
 
   const currencyLabel = SUPPORTED_CURRENCIES.find((c) => c.code === user?.preferredCurrency)?.name ?? user?.preferredCurrency ?? "";
@@ -633,30 +574,14 @@ export default function SettingsScreen() {
 
         {/* Categories */}
         <SectionCard title="CATEGORIES">
-          {loading ? (
-            <View style={{ padding: 20, alignItems: "center" }}>
-              <ActivityIndicator color={colors.primary} />
-            </View>
-          ) : userCategories.length === 0 ? (
-            <View style={{ padding: 20, alignItems: "center" }}>
-              <Text style={s.rowSub}>No categories yet</Text>
-            </View>
-          ) : (
-            userCategories.map((cat, idx) => (
-              <View key={cat.id}>
-                {idx > 0 && <Divider />}
-                <SettingsRow
-                  icon={getCategoryIcon(cat.name)}
-                  iconBg={`${cat.color}18`}
-                  iconColor={cat.color}
-                  label={cat.name}
-                  sublabel={cat.type}
-                  onPress={() => handleDeleteCategory(cat)}
-                  rightEl={<View style={[s.catDot, { backgroundColor: cat.color }]} />}
-                />
-              </View>
-            ))
-          )}
+          <SettingsRow
+            icon="pricetags-outline"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
+            label="Categories"
+            sublabel="Add, edit or delete your categories"
+            onPress={() => router.push("/(app)/categories")}
+          />
         </SectionCard>
 
         {/* App */}
@@ -754,7 +679,6 @@ const s = StyleSheet.create({
   rowSub: { fontSize: 11, fontFamily: fonts.regular, color: colors.textSub, marginTop: 1 },
   divider: { height: 1, backgroundColor: colors.borderSubtle, marginLeft: 64 },
 
-  catDot: { width: 10, height: 10, borderRadius: 5 },
   versionBadge: { fontSize: 12, fontFamily: fonts.bold, color: colors.primary, backgroundColor: colors.primaryDim, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 },
 
   // Modals

@@ -15,6 +15,7 @@
  */
 
 import type { ZodType } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { parseTransactionDate } from "@/lib/api-auth";
 import { validateUserCategory } from "@/lib/category-validation";
 import { checkCanAddTransaction, withUserPlanLock } from "@/lib/plan-guards";
@@ -486,6 +487,19 @@ interface UpdateFields {
   /** null clears the notes. */
   notes?: string | null;
   type?: "expense" | "income";
+  isRecurring?: boolean;
+  recurringFrequency?: RecurringFrequency;
+  /** null clears the end date. */
+  recurringEndDate?: Date | null;
+}
+
+/** An end date for a recurring transaction: a date string, or blank for none. */
+function parseRecurringEndDate(raw: unknown): Date | null {
+  if (isBlank(raw)) return null;
+  if (typeof raw !== "string") throw new ValidationError("Invalid end date");
+  const parsed = new Date(raw);
+  if (isNaN(parsed.getTime())) throw new ValidationError("Invalid end date");
+  return parsed;
 }
 
 /** Checks the fields of an edit; fields the input leaves out stay undefined. */
@@ -540,6 +554,23 @@ function parseUpdateFields(input: unknown): UpdateFields {
     fields.type = body.type;
   }
 
+  // Recurring fields: not given means unchanged
+  if (!isBlank(body.isRecurring)) {
+    if (typeof body.isRecurring !== "boolean") {
+      throw new ValidationError("isRecurring must be true or false");
+    }
+    fields.isRecurring = body.isRecurring;
+  }
+  if (!isBlank(body.recurringFrequency)) {
+    fields.recurringFrequency = checked(
+      CreateTransactionSchema.shape.recurringFrequency,
+      body.recurringFrequency,
+    ) as RecurringFrequency;
+  }
+  if (body.recurringEndDate !== undefined) {
+    fields.recurringEndDate = parseRecurringEndDate(body.recurringEndDate);
+  }
+
   return fields;
 }
 
@@ -551,6 +582,21 @@ function parseUpdateFields(input: unknown): UpdateFields {
  * Not editable: an installment plan's parent, a transfer, and the amount of
  * any row of an installment plan (deleting the plan would refund only the
  * parent, so a changed installment would leak credit).
+ *
+ * Recurring fields (isRecurring, recurringFrequency, recurringEndDate) follow
+ * the rules of creating one: a frequency is required, the end date can't be
+ * before the start date, and installments can't repeat. They can only be set
+ * on the original ("parent") transaction. A repeat the cron generated is an
+ * ordinary row (isRecurring false, parentRecurringId set): its name, amount,
+ * date, category and notes can be edited, but asking to make it recurring or
+ * to change its frequency or end date is refused; `isRecurring: false` on it
+ * is ignored, as a form sends it with every save. A frequency or end date
+ * without `isRecurring` on a plain original is refused. Turning recurring on
+ * again after it was off continues the series: the next date is the first
+ * scheduled one from today on after the latest repeat, so no date is made
+ * twice and missed ones aren't back-filled. Turning recurring off
+ * stops future repeats and keeps the ones already made. Changing the
+ * frequency, or the date before any repeat exists, reschedules the next one.
  */
 export async function updateTransaction(
   userId: string,
@@ -645,9 +691,110 @@ export async function updateTransaction(
       }
     }
 
+    // Recurring fields live on the original only
+    const isInstance = !!existing.parentRecurringId;
+    const isInstallmentRow =
+      existing.installmentNumber !== null ||
+      !!existing.parentTransactionId ||
+      existing.installments > 1;
+    let recurringData: Prisma.transactionUpdateInput = {};
+    if (isInstance || isInstallmentRow) {
+      const asksForRecurring =
+        fields.isRecurring === true ||
+        (fields.isRecurring === undefined &&
+          (fields.recurringFrequency !== undefined ||
+            !!fields.recurringEndDate));
+      if (asksForRecurring) {
+        throw new ValidationError(
+          isInstance
+            ? "This is a repeat made by a recurring transaction. Edit the original instead."
+            : "A recurring transaction can't be split into installments",
+        );
+      }
+    } else {
+      const start = fields.date ?? existing.date;
+      const wantRecurring = fields.isRecurring ?? existing.isRecurring;
+      if (
+        !existing.isRecurring &&
+        fields.isRecurring === undefined &&
+        (fields.recurringFrequency !== undefined || !!fields.recurringEndDate)
+      ) {
+        throw new ValidationError(
+          "Turn on repeating (isRecurring) to set a frequency or end date.",
+        );
+      }
+      if (wantRecurring) {
+        const frequency =
+          fields.recurringFrequency ?? existing.recurringFrequency;
+        if (!frequency) {
+          throw new ValidationError("Please select a recurring frequency");
+        }
+        const endDate =
+          fields.recurringEndDate !== undefined
+            ? fields.recurringEndDate
+            : existing.recurringEndDate;
+        if (endDate && endDate < start) {
+          throw new ValidationError("End date can't be before the start date");
+        }
+        recurringData = {
+          isRecurring: true,
+          recurringFrequency: frequency,
+          recurringEndDate: endDate,
+        };
+        if (!existing.isRecurring) {
+          recurringData.isRecurringActive = true;
+          // Turning repeating back on after it was off continues the series:
+          // the next date follows the latest repeat (never one already made)
+          // and, like resuming, skips dates missed while it was off
+          const latest = await tx.transaction.findFirst({
+            where: { parentRecurringId: existing.id },
+            orderBy: { date: "desc" },
+            select: { date: true },
+          });
+          if (latest) {
+            recurringData.nextRecurDate = firstDateFromToday(
+              latest.date,
+              frequency,
+              start.getUTCDate(),
+            );
+          } else {
+            recurringData.nextRecurDate = computeNextRecurDate(
+              start,
+              frequency,
+            );
+          }
+        } else if (
+          frequency !== existing.recurringFrequency ||
+          (fields.date !== undefined &&
+            fields.date.getTime() !== existing.date.getTime())
+        ) {
+          // Count from the latest repeat, or from the start if there is none
+          const latest = await tx.transaction.findFirst({
+            where: { parentRecurringId: existing.id },
+            orderBy: { date: "desc" },
+            select: { date: true },
+          });
+          recurringData.nextRecurDate = computeNextRecurDate(
+            latest?.date ?? start,
+            frequency,
+            start.getUTCDate(),
+          );
+        }
+      } else if (existing.isRecurring) {
+        recurringData = {
+          isRecurring: false,
+          recurringFrequency: null,
+          recurringEndDate: null,
+          isRecurringActive: false,
+          nextRecurDate: null,
+        };
+      }
+    }
+
     return tx.transaction.update({
       where: { id: existing.id },
       data: {
+        ...recurringData,
         name: fields.name,
         date: fields.date,
         category: fields.category,
@@ -660,6 +807,96 @@ export async function updateTransaction(
               : "expense"
             : undefined,
       },
+    });
+  });
+}
+
+/**
+ * The first scheduled date on or after today (UTC). `from` is the latest
+ * repeat made (the date after it is the first candidate), or with
+ * `fromIsNext` the date already scheduled next.
+ */
+function firstDateFromToday(
+  from: Date,
+  frequency: string,
+  anchorDay: number,
+  fromIsNext = false,
+): Date {
+  const now = new Date();
+  const today = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
+  let next = fromIsNext
+    ? from
+    : computeNextRecurDate(from, frequency, anchorDay);
+  for (let i = 0; next < today && i < 5000; i++) {
+    next = computeNextRecurDate(next, frequency, anchorDay);
+  }
+  return next;
+}
+
+// ─── Pause / resume ───────────────────────────────────────────────────────────
+
+/**
+ * Pauses or resumes a recurring transaction (the original, not one of its
+ * repeats). `active` omitted flips the current state. Resuming skips the
+ * repeats missed while paused (the next one is the first scheduled date from
+ * today on, keeping the original day of the month) and is refused once the end
+ * date has passed, or when no scheduled date is left before it. Returns the updated row.
+ */
+export async function setRecurringActive(
+  userId: string,
+  transactionId: string,
+  active?: boolean,
+) {
+  if (active !== undefined && typeof active !== "boolean") {
+    throw new ValidationError("active must be true or false");
+  }
+  return withUserPlanLock(userId, async ({ tx }) => {
+    const existing = await tx.transaction.findFirst({
+      where: {
+        id: transactionId,
+        isRecurring: true,
+        OR: [{ creditCard: { userId } }, { bankAccount: { userId } }],
+      },
+    });
+    if (!existing) throw new NotFoundError("Recurring transaction not found");
+
+    const next = active ?? !existing.isRecurringActive;
+    if (next === existing.isRecurringActive) return existing;
+    if (!next) {
+      return tx.transaction.update({
+        where: { id: existing.id },
+        data: { isRecurringActive: false },
+      });
+    }
+
+    const now = new Date();
+    const today = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
+    if (existing.recurringEndDate && existing.recurringEndDate < today) {
+      throw new ValidationError(
+        "The end date has passed. Change the end date to resume.",
+      );
+    }
+    const frequency = existing.recurringFrequency;
+    if (!frequency)
+      throw new ValidationError("Please select a recurring frequency");
+    const nextDate = firstDateFromToday(
+      existing.nextRecurDate ?? computeNextRecurDate(existing.date, frequency),
+      frequency,
+      existing.date.getUTCDate(),
+      true,
+    );
+    if (existing.recurringEndDate && nextDate > existing.recurringEndDate) {
+      throw new ValidationError(
+        "No repeat is left before the end date. Move the end date to resume.",
+      );
+    }
+    return tx.transaction.update({
+      where: { id: existing.id },
+      data: { isRecurringActive: true, nextRecurDate: nextDate },
     });
   });
 }

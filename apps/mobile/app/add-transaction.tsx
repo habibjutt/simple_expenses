@@ -23,12 +23,13 @@ import {
   type TransferInput,
   type TransactionSuggestion,
 } from "@simple-expenses/api";
-import type { BankAccount, CreditCard, Category, CreateTransactionInput } from "@simple-expenses/types";
+import type { BankAccount, CreditCard, Category, CreateTransactionInput, RecurringFrequency } from "@simple-expenses/types";
 import { formatCurrency, toLocalISODate } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import AuthButton from "../components/AuthButton";
+import RecurringFields from "../components/RecurringFields";
 import { colors, fonts, shadow } from "../lib/theme";
 
 type TxType = "expense" | "income" | "transfer";
@@ -151,6 +152,9 @@ export default function AddTransactionScreen() {
   const [selectedCardId, setSelectedCardId] = useState("");
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [installments, setInstallments] = useState("1");
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [frequency, setFrequency] = useState<RecurringFrequency>("monthly");
+  const [endDate, setEndDate] = useState<Date | null>(null);
   const [fromAccountId, setFromAccountId] = useState("");
   const [toAccountId, setToAccountId] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -186,6 +190,7 @@ export default function AddTransactionScreen() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["credit-cards"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["bank-accounts"] });
       Alert.alert("Success", "Transaction added!", [{ text: "OK", onPress: () => router.back() }]);
     },
@@ -270,6 +275,10 @@ export default function AddTransactionScreen() {
   }
 
   const dateStr = toLocalISODate(date);
+  // Installments can't repeat and transfers aren't recurring
+  const wantsInstallments = txType === "expense" && accountType === "card" && (parseInt(installments) || 1) > 1;
+  const showRecurring = txType !== "transfer" && !wantsInstallments;
+  const repeats = showRecurring && isRecurring;
 
   function validate(): string | null {
     const amt = parseFloat(amount);
@@ -282,6 +291,7 @@ export default function AddTransactionScreen() {
       if (!selectedCategoryId) return "Please select a category";
       if (accountType === "card" && !selectedCardId) return "Please select a credit card";
       if (accountType === "bank" && !selectedAccountId) return "Please select a bank account";
+      if (repeats && endDate && toLocalISODate(endDate) < dateStr) return "The end date can't be before the start date";
     }
     return null;
   }
@@ -315,6 +325,13 @@ export default function AddTransactionScreen() {
         type: txType,
         notes: notes || undefined,
         installments: numInstallments,
+        ...(repeats
+          ? {
+              isRecurring: true,
+              recurringFrequency: frequency,
+              ...(endDate ? { recurringEndDate: toLocalISODate(endDate) } : {}),
+            }
+          : {}),
         ...(accountType === "card"
           ? { creditCardId: selectedCardId }
           : { bankAccountId: selectedAccountId }),
@@ -617,7 +634,7 @@ export default function AddTransactionScreen() {
 
             {showAdvanced && (
               <View style={s.advancedBody}>
-                {showInstallments && (
+                {showInstallments && !repeats && (
                   <View style={s.fieldWrap}>
                     <Text style={s.fieldLabel}>Installments</Text>
                     <View style={s.inputRow}>
@@ -642,6 +659,19 @@ export default function AddTransactionScreen() {
                     <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 6 }}>
                       Up to {MAX_INSTALLMENTS} installments
                     </Text>
+                  </View>
+                )}
+
+                {showRecurring && (
+                  <View style={s.fieldWrap}>
+                    <RecurringFields
+                      enabled={isRecurring}
+                      onEnabledChange={setIsRecurring}
+                      frequency={frequency}
+                      onFrequencyChange={setFrequency}
+                      endDate={endDate}
+                      onEndDateChange={setEndDate}
+                    />
                   </View>
                 )}
 

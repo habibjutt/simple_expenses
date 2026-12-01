@@ -20,10 +20,13 @@ function apiUrl(): string {
   throw new Error("EXPO_PUBLIC_API_URL is not set for this build (see eas.json)");
 }
 
-const API_URL = apiUrl();
+export const API_URL = apiUrl();
 
 /** The web billing page, where Stripe subscriptions are managed. */
 export const WEB_BILLING_URL = `${API_URL.replace(/\/+$/, "")}/billing`;
+
+/** The web forgot-password page, for accounts that signed up with Google or GitHub. */
+export const WEB_FORGOT_PASSWORD_URL = `${API_URL.replace(/\/+$/, "")}/forgot-password`;
 
 let ending: Promise<void> | null = null;
 

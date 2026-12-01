@@ -23,6 +23,8 @@ const SeedOptionsSchema = z
       .optional(),
     /** Don't forward the session cookie; API tests authenticate with the bearer token instead. */
     bearerOnly: z.boolean().optional(),
+    /** Defaults to true; false leaves the user with onboarding still to do. */
+    onboardingCompleted: z.boolean().optional(),
     /** Defaults to "user". */
     role: z.enum(["user", "admin"]).optional(),
     /**
@@ -85,7 +87,7 @@ export async function POST(request: Request) {
     where: { id: userId },
     data: {
       emailVerified: true,
-      onboardingCompleted: true,
+      onboardingCompleted: options.onboardingCompleted ?? true,
       role: options.role ?? "user",
       ...planStateFields(options.planState ?? "trial"),
     },

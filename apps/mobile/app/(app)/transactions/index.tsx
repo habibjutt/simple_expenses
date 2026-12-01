@@ -71,12 +71,19 @@ export default function TransactionsScreen() {
   // The currency for the totals when the rows don't agree on one
   const preferredCurrency = useCurrency();
 
+  const pauseMutation = useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) => transactions.setRecurringActive(id, active),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions"] }),
+    onError: (e: Error) => Alert.alert("Error", e.message),
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => transactions.delete(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions"] });
       // Deleting restores a card or account balance
       qc.invalidateQueries({ queryKey: ["credit-cards"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["bank-accounts"] });
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
@@ -122,6 +129,12 @@ export default function TransactionsScreen() {
         // stored type disagrees with it
         type:     tx.amount < 0 ? "income" : "expense",
         notes:    tx.notes ?? "",
+        isRecurring:        tx.isRecurring ? "1" : "0",
+        recurringFrequency: tx.recurringFrequency ?? "",
+        recurringEndDate:   tx.recurringEndDate ?? "",
+        recurringActive:    tx.isRecurringActive === false ? "0" : "1",
+        // Repeats the server made and installment rows can't repeat themselves
+        noRecurring: tx.parentRecurringId || tx.parentTransactionId || tx.installments > 1 ? "1" : "0",
       },
     });
   }
@@ -255,7 +268,31 @@ export default function TransactionsScreen() {
                 {tx.installments > 1 && (
                   <Text style={s.installment}>{tx.installmentNumber}/{tx.installments}</Text>
                 )}
+                {tx.isRecurring && (
+                  <View style={[s.badge, tx.isRecurringActive === false && s.badgePaused]}>
+                    <Ionicons name={tx.isRecurringActive === false ? "pause" : "repeat"} size={10} color={tx.isRecurringActive === false ? colors.textMuted : colors.primary} />
+                    <Text style={[s.badgeText, tx.isRecurringActive === false && { color: colors.textMuted }]}>
+                      {tx.isRecurringActive === false ? "Paused" : tx.recurringFrequency}
+                    </Text>
+                  </View>
+                )}
+                {!!tx.parentRecurringId && (
+                  <View style={[s.badge, s.badgePaused]}>
+                    <Ionicons name="repeat" size={10} color={colors.textMuted} />
+                    <Text style={[s.badgeText, { color: colors.textMuted }]}>Auto</Text>
+                  </View>
+                )}
               </View>
+              {tx.isRecurring && (
+                <TouchableOpacity
+                  onPress={() => pauseMutation.mutate({ id: tx.id, active: tx.isRecurringActive === false })}
+                  style={s.action}
+                  hitSlop={8}
+                  accessibilityLabel={tx.isRecurringActive === false ? "Resume recurring" : "Pause recurring"}
+                >
+                  <Ionicons name={tx.isRecurringActive === false ? "play-outline" : "pause-outline"} size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
               {isTransfer(tx) || isBillPayment(tx) ? (
                 <View style={s.actionSpacer} />
               ) : (
@@ -325,6 +362,13 @@ const s = StyleSheet.create({
   },
   sectionTitle: { fontSize: 18, fontFamily: fonts.bold, color: colors.text },
   count: { fontSize: 13, fontFamily: fonts.medium, color: colors.textMuted },
+
+  badge: {
+    flexDirection: "row", alignItems: "center", gap: 3, marginTop: 3,
+    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: colors.primaryDim,
+  },
+  badgePaused: { backgroundColor: colors.surface2 },
+  badgeText: { fontSize: 10, fontFamily: fonts.medium, color: colors.primary, textTransform: "capitalize" },
 
   /* List */
   list: { paddingBottom: 100 },

@@ -117,8 +117,14 @@ export interface Transaction {
   parentTransactionId: string | null;
   creditCardId: string | null;
   bankAccountId: string | null;
+  /** True on the original of a recurring series (not on the repeats it makes) */
   isRecurring: boolean;
   recurringFrequency: string | null;
+  recurringEndDate?: string | null;
+  /** False while a recurring original is paused */
+  isRecurringActive?: boolean;
+  /** Set on a repeat the server created: the id of the original */
+  parentRecurringId?: string | null;
   /** Set on the account-side row of a credit card bill payment (undo it on the bill) */
   paidInvoiceId?: string | null;
   /** True on every bill payment row, also after its card was deleted (paidInvoiceId is then null) */
@@ -131,6 +137,15 @@ export interface Transaction {
   bankAccount?: { name: string; currency: string } | null;
 }
 
+/** The repeat intervals the server supports for a recurring transaction. */
+export const RECURRING_FREQUENCIES = [
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+] as const;
+export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
+
 export const createTransactionSchema = z.object({
   name: z.string().min(1, "Name is required"),
   amount: z.number().refine((n) => n !== 0, "Amount cannot be zero"),
@@ -141,6 +156,10 @@ export const createTransactionSchema = z.object({
   installments: z.number().int().min(1).default(1),
   creditCardId: z.string().optional(),
   bankAccountId: z.string().optional(),
+  isRecurring: z.boolean().optional(),
+  recurringFrequency: z.enum(RECURRING_FREQUENCIES).optional(),
+  /** YYYY-MM-DD; null clears it on an update */
+  recurringEndDate: z.string().nullable().optional(),
 });
 
 export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
@@ -481,6 +500,9 @@ export const transactionSchema = z.object({
   bankAccountId: z.string().nullable(),
   isRecurring: z.boolean(),
   recurringFrequency: z.string().nullable(),
+  recurringEndDate: z.string().nullable().optional(),
+  isRecurringActive: z.boolean().optional(),
+  parentRecurringId: z.string().nullable().optional(),
   paidInvoiceId: z.string().nullable().optional(),
   isBillPayment: z.boolean().optional(),
   createdAt: z.string(),
