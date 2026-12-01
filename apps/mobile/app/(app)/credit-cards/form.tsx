@@ -19,7 +19,9 @@ import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import AuthButton from "../../../components/AuthButton";
+import { ErrorState } from "../../../components/ErrorState";
 import { colors, fonts } from "../../../lib/theme";
+import { invalidateMoney, qk } from "../../../lib/query-keys";
 
 // Add a card, or edit one when opened with ?id=
 export default function CreditCardFormScreen() {
@@ -34,12 +36,12 @@ export default function CreditCardFormScreen() {
   const [currency, setCurrency] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const { data: card } = useQuery({
-    queryKey: ["credit-cards", id],
+  const { data: card, isError: loadFailed, refetch } = useQuery({
+    queryKey: qk.creditCards.detail(id),
     queryFn: () => creditCards.get(id!),
     enabled: isEdit,
   });
-  const { data: me } = useQuery({ queryKey: ["me"], queryFn: () => auth.me(), enabled: !isEdit });
+  const { data: me } = useQuery({ queryKey: qk.me, queryFn: () => auth.me(), enabled: !isEdit });
 
   // Fill the form once, when the card first arrives, so a refetch in the
   // background doesn't overwrite what's being typed. (When adding, the
@@ -67,9 +69,7 @@ export default function CreditCardFormScreen() {
       currency: string;
     }) => (isEdit ? creditCards.update(id!, input) : creditCards.create(input)),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-      qc.invalidateQueries({ queryKey: ["all-invoices"] });
+      invalidateMoney(qc);
       router.back();
     },
     onError: (e: Error) => {
@@ -102,6 +102,15 @@ export default function CreditCardFormScreen() {
       return;
     }
     mutation.mutate({ name: trimmed, cardLimit, billGenerationDate: bill, paymentDate: pay, currency });
+  }
+
+  // A failed load would otherwise leave a blank form with Save disabled
+  if (isEdit && !card && loadFailed) {
+    return (
+      <SafeAreaView style={s.root} edges={["top"]}>
+        <ErrorState message="Couldn't load this card." onRetry={() => void refetch()} />
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -200,7 +209,7 @@ const s = StyleSheet.create({
   inputReadOnly: { opacity: 0.6 },
   hint: { fontSize: 12, fontFamily: fonts.regular, color: colors.textSub, marginTop: 6 },
   inputText: { flex: 1, fontSize: 15, fontFamily: fonts.medium, color: colors.text },
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "flex-end" },
+  overlay: { flex: 1, backgroundColor: colors.scrimLight, justifyContent: "flex-end" },
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingBottom: 40, paddingTop: 12, maxHeight: "70%" },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.textMuted, alignSelf: "center", marginBottom: 16, opacity: 0.4 },
   sheetTitle: { fontSize: 18, fontFamily: fonts.bold, color: colors.text, marginBottom: 12 },

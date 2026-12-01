@@ -31,6 +31,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import AuthButton from "../components/AuthButton";
 import RecurringFields from "../components/RecurringFields";
 import { colors, fonts, shadow } from "../lib/theme";
+import { invalidateMoney, qk } from "../lib/query-keys";
 
 type TxType = "expense" | "income" | "transfer";
 
@@ -40,7 +41,7 @@ const MAX_INSTALLMENTS = 60;
 const TYPE_CONFIG: Record<TxType, { label: string; icon: keyof typeof Ionicons.glyphMap; color: string; dim: string }> = {
   expense:  { label: "Expense",  icon: "arrow-up-circle",   color: colors.danger,  dim: colors.dangerDim },
   income:   { label: "Income",   icon: "arrow-down-circle",  color: colors.success, dim: colors.successDim },
-  transfer: { label: "Transfer", icon: "swap-horizontal-outline", color: "#0ea5e9", dim: "rgba(14,165,233,0.10)" },
+  transfer: { label: "Transfer", icon: "swap-horizontal-outline", color: colors.info, dim: colors.infoDim },
 };
 
 /* ── Dropdown Selector Component ─────────────────────────────── */
@@ -164,20 +165,20 @@ export default function AddTransactionScreen() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const suggestDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { data: cards = [] } = useQuery<CreditCard[]>({
-    queryKey: ["credit-cards"],
+  const { data: cards = [], isError: cardsError, refetch: refetchCards } = useQuery<CreditCard[]>({
+    queryKey: qk.creditCards.all,
     queryFn: () => creditCards.list(),
     select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)),
   });
 
-  const { data: accounts = [] } = useQuery<BankAccount[]>({
-    queryKey: ["bank-accounts"],
+  const { data: accounts = [], isError: accountsError, refetch: refetchAccounts } = useQuery<BankAccount[]>({
+    queryKey: qk.bankAccounts.all,
     queryFn: () => bankAccounts.list(),
     select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)),
   });
 
-  const { data: categoriesList = [], isLoading: catsLoading } = useQuery<Category[]>({
-    queryKey: ["categories", txType],
+  const { data: categoriesList = [], isLoading: catsLoading, isError: catsError, refetch: refetchCats } = useQuery<Category[]>({
+    queryKey: qk.categories.byType(txType),
     queryFn: () => categoriesApi.list(txType),
     enabled: txType !== "transfer",
     // "Transfer" is only for the Transfer tab; the server refuses it here
@@ -188,10 +189,7 @@ export default function AddTransactionScreen() {
   const txMutation = useMutation({
     mutationFn: (payload: CreateTransactionInput) => txApi.create(payload),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+      invalidateMoney(qc);
       Alert.alert("Success", "Transaction added!", [{ text: "OK", onPress: () => router.back() }]);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
@@ -200,8 +198,7 @@ export default function AddTransactionScreen() {
   const transferMutation = useMutation({
     mutationFn: (payload: TransferInput) => txApi.transfer(payload),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+      invalidateMoney(qc);
       Alert.alert("Success", "Transfer completed!", [{ text: "OK", onPress: () => router.back() }]);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
@@ -360,6 +357,19 @@ export default function AddTransactionScreen() {
             </TouchableOpacity>
             <Text style={s.headerTitle}>Add Transaction</Text>
           </View>
+
+          {(cardsError || accountsError || catsError) && (
+            <TouchableOpacity
+              onPress={() => { if (cardsError) refetchCards(); if (accountsError) refetchAccounts(); if (catsError) refetchCats(); }}
+              activeOpacity={0.8}
+              style={{ marginHorizontal: 20, marginBottom: 12, padding: 12, borderRadius: 14, backgroundColor: colors.dangerDim }}
+              accessibilityLabel="Retry"
+            >
+              <Text style={{ color: colors.danger, fontFamily: fonts.semibold, fontSize: 13 }}>
+                Couldn't load your accounts or categories. Tap to retry.
+              </Text>
+            </TouchableOpacity>
+          )}
 
           {/* Type selector */}
           <View style={s.typeSelector}>
@@ -584,7 +594,7 @@ export default function AddTransactionScreen() {
                         <Ionicons
                           name={key === "card" ? "card-outline" : "wallet-outline"}
                           size={16}
-                          color={accountType === key ? "#fff" : colors.textSub}
+                          color={accountType === key ? colors.onPrimary : colors.textSub}
                           style={{ marginRight: 6 }}
                         />
                         <Text style={[s.accountTabText, accountType === key && s.accountTabTextActive]}>
@@ -789,7 +799,7 @@ const s = StyleSheet.create({
   },
   accountTabActive: { backgroundColor: colors.primary },
   accountTabText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.textSub },
-  accountTabTextActive: { color: "#fff" },
+  accountTabTextActive: { color: colors.onPrimary },
 
   /* Advanced toggle */
   advancedToggle: {
@@ -803,7 +813,7 @@ const s = StyleSheet.create({
 
   /* Modal / Bottom sheet */
   modalOverlay: {
-    flex: 1, backgroundColor: "rgba(0,0,0,0.35)",
+    flex: 1, backgroundColor: colors.scrimLight,
     justifyContent: "flex-end",
   },
   modalSheet: {
@@ -842,7 +852,7 @@ const s = StyleSheet.create({
     backgroundColor: colors.primary, borderRadius: 14,
     paddingVertical: 12, paddingHorizontal: 32, marginBottom: 8,
   },
-  webDateDoneText: { color: "#fff", fontSize: 15, fontFamily: fonts.bold },
+  webDateDoneText: { color: colors.onPrimary, fontSize: 15, fontFamily: fonts.bold },
 
   emptyText: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.regular, paddingVertical: 12, textAlign: "center" },
 

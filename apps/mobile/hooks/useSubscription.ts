@@ -9,6 +9,7 @@ import {
 } from "../lib/revenuecat";
 import RevenueCatUI, { PAYWALL_RESULT } from "react-native-purchases-ui";
 import { hasPaidPlan } from "../lib/subscription-state";
+import { qk } from "../lib/query-keys";
 
 export const ACTIVATION_POLL_MS = 2_000;
 export const ACTIVATION_TIMEOUT_MS = 20_000;
@@ -56,8 +57,8 @@ export function useActivationPoll() {
       const wasPolling = timer.current !== null;
       stop();
       if (wasPolling) {
-        for (const key of ["subscription", "me", "dashboard"]) {
-          queryClient.invalidateQueries({ queryKey: [key] });
+        for (const queryKey of [qk.subscription, qk.me, qk.dashboard]) {
+          queryClient.invalidateQueries({ queryKey });
         }
       }
     },
@@ -77,10 +78,11 @@ export function useActivationPoll() {
       if (next === "active") {
         // Everything that depends on the plan: limits, "me", dashboard, lists...
         queryClient.invalidateQueries({
-          predicate: (q) => q.queryKey[0] !== "revenuecat-offerings",
+          // Everything except the store's offerings (they don't depend on the plan)
+          predicate: (q) => q.queryKey[1] !== qk.revenuecat.offerings[1] || q.queryKey[0] !== qk.revenuecat.offerings[0],
         });
       } else {
-        queryClient.invalidateQueries({ queryKey: ["subscription"] });
+        queryClient.invalidateQueries({ queryKey: qk.subscription });
       }
     };
 
@@ -90,7 +92,7 @@ export function useActivationPoll() {
       try {
         const sub = await withTimeout(billing.subscription(), ACTIVATION_REQUEST_TIMEOUT_MS);
         if (id !== run.current) return;
-        queryClient.setQueryData(["subscription"], sub);
+        queryClient.setQueryData(qk.subscription, sub);
         if (hasPaidPlan(sub)) return finish("active");
       } catch {
         // Network blip: keep trying until the time is up.
@@ -115,7 +117,7 @@ export function useActivationPoll() {
  */
 export function useSubscription() {
   return useQuery<Subscription>({
-    queryKey: ["subscription"],
+    queryKey: qk.subscription,
     queryFn: () => billing.subscription(),
     staleTime: 60_000,
   });
@@ -126,7 +128,7 @@ export function useSubscription() {
  */
 export function useOfferings() {
   return useQuery({
-    queryKey: ["revenuecat-offerings"],
+    queryKey: qk.revenuecat.offerings,
     queryFn: () => getOfferings(),
     staleTime: 5 * 60_000,
   });
@@ -163,7 +165,7 @@ export function useRestorePurchases() {
  */
 export function useEntitlement() {
   return useQuery({
-    queryKey: ["revenuecat-entitlement"],
+    queryKey: qk.revenuecat.entitlement,
     queryFn: () => checkEntitlement(),
     staleTime: 60_000,
   });

@@ -7,7 +7,9 @@ import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { colors, fonts, shadow } from "../../../lib/theme";
+import { ErrorState } from "../../../components/ErrorState";
+import { colors, fonts, shadow, gradients } from "../../../lib/theme";
+import { invalidateMoney, qk } from "../../../lib/query-keys";
 import { BILL_PAYMENT_NOTE, isBillPayment } from "../../../lib/bill-payment";
 
 const MONTHS = [
@@ -40,14 +42,14 @@ export default function BankAccountDetailScreen() {
     else setMonth(month - 1);
   };
 
-  const { data: account } = useQuery({
-    queryKey: ["bank-accounts", id],
+  const { data: account, isError: accountError, refetch: refetchAccount } = useQuery({
+    queryKey: qk.bankAccounts.detail(id),
     queryFn: () => bankAccounts.get(id),
     enabled: !!id,
   });
 
-  const { data: txList = [], isFetching } = useQuery({
-    queryKey: ["transactions", "account", id, month, year],
+  const { data: txList = [], isFetching, isError: txError, refetch: refetchTx } = useQuery({
+    queryKey: qk.transactions.account(id, month, year),
     queryFn: () => transactions.list({ bankAccountId: id, month, year }),
     enabled: !!id,
   });
@@ -69,10 +71,7 @@ export default function BankAccountDetailScreen() {
   const deleteMutation = useMutation({
     mutationFn: (txId: string) => transactions.delete(txId),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+      invalidateMoney(qc);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
@@ -98,9 +97,8 @@ export default function BankAccountDetailScreen() {
     onSuccess: () => {
       router.canGoBack() ? router.back() : router.replace("/(app)/bank-accounts");
       // Its transactions went with it
-      qc.removeQueries({ queryKey: ["bank-accounts", id] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
-      qc.invalidateQueries({ queryKey: ["transactions"] });
+      qc.removeQueries({ queryKey: qk.bankAccounts.detail(id) });
+      invalidateMoney(qc);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
@@ -131,7 +129,14 @@ export default function BankAccountDetailScreen() {
     });
   }
 
-  if (!account) return null;
+  if (!account) {
+    if (!accountError) return null;
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <ErrorState message="Couldn't load this account." onRetry={() => refetchAccount()} />
+      </View>
+    );
+  }
 
   const change = account.currentBalance - account.initialBalance;
   const currency = account.currency;
@@ -161,7 +166,7 @@ export default function BankAccountDetailScreen() {
 
             {/* Balance hero */}
             <LinearGradient
-              colors={["#34D399", "#1A9E5C", "#15803D"]}
+              colors={gradients.hero}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={s.hero}
@@ -175,7 +180,7 @@ export default function BankAccountDetailScreen() {
                 </View>
                 <View style={s.heroStatBlock}>
                   <Text style={s.heroStatLabel}>Change</Text>
-                  <Text style={[s.heroStatValue, { color: change >= 0 ? "#fff" : "#ffcdd2" }]}>
+                  <Text style={[s.heroStatValue, { color: change >= 0 ? colors.onPrimary : colors.dangerOnHero }]}>
                     {change >= 0 ? "+" : ""}{formatCurrency(change, currency)}
                   </Text>
                 </View>
@@ -240,6 +245,9 @@ export default function BankAccountDetailScreen() {
           </>
         }
         ListEmptyComponent={
+          txError ? (
+            <ErrorState message="Couldn't load the transactions." onRetry={() => refetchTx()} />
+          ) : (
           <View style={s.empty}>
             <View style={s.emptyIcon}>
               <Ionicons name="receipt-outline" size={32} color={colors.textMuted} />
@@ -251,6 +259,7 @@ export default function BankAccountDetailScreen() {
               {isFetching ? "" : `Nothing recorded for ${MONTHS[month - 1]} ${year}`}
             </Text>
           </View>
+          )
         }
         renderItem={({ item: tx }) => (
           <View style={[s.txRow, shadow.card]}>
@@ -327,12 +336,12 @@ const s = StyleSheet.create({
 
   /* Hero card */
   hero: { marginHorizontal: 20, marginBottom: 16, borderRadius: 24, padding: 24 },
-  heroLabel: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontFamily: fonts.medium, marginBottom: 4 },
-  heroBalance: { color: "#fff", fontFamily: fonts.extrabold, fontSize: 32, marginBottom: 20 },
+  heroLabel: { color: colors.onPrimaryAlpha.a75, fontSize: 13, fontFamily: fonts.medium, marginBottom: 4 },
+  heroBalance: { color: colors.onPrimary, fontFamily: fonts.extrabold, fontSize: 32, marginBottom: 20 },
   heroStats: { flexDirection: "row", justifyContent: "space-between" },
   heroStatBlock: { flex: 1 },
-  heroStatLabel: { color: "rgba(255,255,255,0.65)", fontSize: 11, fontFamily: fonts.regular, marginBottom: 2 },
-  heroStatValue: { color: "#fff", fontFamily: fonts.semibold, fontSize: 14 },
+  heroStatLabel: { color: colors.onPrimaryAlpha.a65, fontSize: 11, fontFamily: fonts.regular, marginBottom: 2 },
+  heroStatValue: { color: colors.onPrimary, fontFamily: fonts.semibold, fontSize: 14 },
 
   /* Month navigator */
   monthNav: {

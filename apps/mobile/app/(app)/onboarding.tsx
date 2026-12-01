@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { auth, bankAccounts, creditCards } from "@simple-expenses/api";
 import { SUPPORTED_CURRENCIES, type User } from "@simple-expenses/types";
 import { colors, fonts } from "../../lib/theme";
+import { qk } from "../../lib/query-keys";
 
 /**
  * First run: pick the currency, then add a first account or card (using the
@@ -15,13 +16,13 @@ import { colors, fonts } from "../../lib/theme";
 export default function OnboardingScreen() {
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
-  const { data: me } = useQuery({ queryKey: ["me"], queryFn: () => auth.me() });
+  const { data: me } = useQuery({ queryKey: qk.me, queryFn: () => auth.me() });
   const [step, setStep] = useState<0 | 1>(0);
   const [currency, setCurrency] = useState<string | null>(null);
   const chosen = currency ?? me?.preferredCurrency ?? "AED";
 
-  const { data: accounts = [] } = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), enabled: step === 1 });
-  const { data: cards = [] } = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), enabled: step === 1 });
+  const { data: accounts = [] } = useQuery({ queryKey: qk.bankAccounts.all, queryFn: () => bankAccounts.list(), enabled: step === 1 });
+  const { data: cards = [] } = useQuery({ queryKey: qk.creditCards.all, queryFn: () => creditCards.list(), enabled: step === 1 });
 
   const saveCurrency = useMutation({
     mutationFn: async () => {
@@ -29,7 +30,7 @@ export default function OnboardingScreen() {
       if (chosen !== me?.preferredCurrency) await auth.updateCurrency(chosen);
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["me"] });
+      qc.invalidateQueries({ queryKey: qk.me });
       setStep(1);
     },
     onError: (e: Error) => Alert.alert("Couldn't save currency", e.message),
@@ -39,8 +40,8 @@ export default function OnboardingScreen() {
     mutationFn: () => auth.completeOnboarding(chosen),
     onSuccess: async () => {
       // Set it locally first so a failed refetch can't send the user back here
-      qc.setQueryData<User>(["me"], (old) => (old ? { ...old, onboardingCompleted: true } : old));
-      await qc.invalidateQueries({ queryKey: ["me"] }).catch(() => {});
+      qc.setQueryData<User>(qk.me, (old) => (old ? { ...old, onboardingCompleted: true } : old));
+      await qc.invalidateQueries({ queryKey: qk.me }).catch(() => {});
       router.replace("/(app)/dashboard");
     },
     onError: (e: Error) => Alert.alert("Couldn't finish setup", e.message),
@@ -66,7 +67,7 @@ export default function OnboardingScreen() {
             ))}
           </View>
           <TouchableOpacity style={[s.primary, saveCurrency.isPending && { opacity: 0.6 }]} disabled={saveCurrency.isPending} onPress={() => saveCurrency.mutate()}>
-            {saveCurrency.isPending ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>Continue</Text>}
+            {saveCurrency.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={s.primaryText}>Continue</Text>}
           </TouchableOpacity>
         </>
       ) : (
@@ -91,7 +92,7 @@ export default function OnboardingScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity style={[s.primary, finish.isPending && { opacity: 0.6 }]} disabled={finish.isPending} onPress={() => finish.mutate()}>
-            {finish.isPending ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>{added ? "Done" : "Skip for now"}</Text>}
+            {finish.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={s.primaryText}>{added ? "Done" : "Skip for now"}</Text>}
           </TouchableOpacity>
         </>
       )}
@@ -109,10 +110,10 @@ const s = StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface },
   chipOn: { borderColor: colors.primary, backgroundColor: colors.primary },
   chipText: { fontSize: 14, fontFamily: fonts.bold, color: colors.text },
-  chipTextOn: { color: "#fff" },
+  chipTextOn: { color: colors.onPrimary },
   option: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: colors.surface, borderRadius: 18, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
   optionTitle: { fontSize: 15, fontFamily: fonts.bold, color: colors.text },
   optionSub: { fontSize: 12, fontFamily: fonts.regular, color: colors.textSub, marginTop: 2 },
   primary: { backgroundColor: colors.primary, borderRadius: 16, padding: 15, alignItems: "center", marginTop: 16 },
-  primaryText: { color: "#fff", fontSize: 15, fontFamily: fonts.bold },
+  primaryText: { color: colors.onPrimary, fontSize: 15, fontFamily: fonts.bold },
 });

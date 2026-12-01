@@ -21,9 +21,12 @@ import { useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { CardSkeleton } from "../../components/ScreenLoader";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { ErrorState } from "../../components/ErrorState";
+import { qk } from "../../lib/query-keys";
 import { useCurrency } from "../../hooks/useCurrency";
 import type { SavingsGoal } from "@simple-expenses/types";
 
+/** Colors a user can pick for a goal: data stored with the goal, not UI theme. */
 const PRESET_COLORS = [
   colors.primary,
   "#0ea5e9",
@@ -209,7 +212,7 @@ function CreateGoalModal({
             onPress={handleSubmit}
             disabled={isPending}
           >
-            <LinearGradient colors={[colors.primary, "#15803D"]} style={s.submitGrad}>
+            <LinearGradient colors={[colors.primary, colors.primaryDark]} style={s.submitGrad}>
               <Text style={s.submitText}>
                 {goal ? (isPending ? "Saving…" : "Save Changes") : isPending ? "Creating…" : "Create Goal"}
               </Text>
@@ -281,7 +284,7 @@ function ContributeModal({
             onPress={handleSubmit}
             disabled={isPending}
           >
-            <LinearGradient colors={[colors.success, "#007a63"]} style={s.submitGrad}>
+            <LinearGradient colors={[colors.success, colors.successDark]} style={s.submitGrad}>
               <Text style={s.submitText}>{isPending ? "Saving…" : "Contribute"}</Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -383,12 +386,12 @@ export default function GoalsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["goals"] });
+      qc.invalidateQueries({ queryKey: qk.goals.all });
     }, [qc]),
   );
 
-  const { data = [], isLoading } = useQuery({
-    queryKey: ["goals"],
+  const { data = [], isLoading, isError, refetch } = useQuery({
+    queryKey: qk.goals.all,
     queryFn: () => goals.list(),
   });
 
@@ -399,8 +402,8 @@ export default function GoalsScreen() {
           goals.update(editGoal.id, { ...input, deadline: input.deadline ?? null })
         : goals.create(input),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["goals"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: qk.goals.all });
+      qc.invalidateQueries({ queryKey: qk.dashboard });
       closeForm();
     },
   });
@@ -419,7 +422,7 @@ export default function GoalsScreen() {
   const contributeMutation = useMutation({
     mutationFn: ({ id, amount }: { id: string; amount: number }) => goals.contribute(id, amount),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["goals"] });
+      qc.invalidateQueries({ queryKey: qk.goals.all });
       setContributeGoal(null);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
@@ -427,7 +430,7 @@ export default function GoalsScreen() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => goals.delete(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["goals"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.goals.all }),
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
@@ -456,7 +459,9 @@ export default function GoalsScreen() {
       </SafeAreaView>
 
       {/* List */}
-      {isLoading && data.length === 0 ? <CardSkeleton count={3} /> : (
+      {isLoading && data.length === 0 ? <CardSkeleton count={3} /> : isError && data.length === 0 ? (
+        <ErrorState message="Couldn't load your goals." onRetry={() => void refetch()} />
+      ) : (
       <FlatList
         data={sorted}
         keyExtractor={(item) => item.id}
@@ -483,8 +488,8 @@ export default function GoalsScreen() {
 
       {/* FAB */}
       <TouchableOpacity style={s.fab} onPress={() => openForm(null)}>
-        <LinearGradient colors={[colors.primary, "#15803D"]} style={s.fabGrad}>
-          <Ionicons name="add" size={28} color="#fff" />
+        <LinearGradient colors={[colors.primary, colors.primaryDark]} style={s.fabGrad}>
+          <Ionicons name="add" size={28} color={colors.onPrimary} />
         </LinearGradient>
       </TouchableOpacity>
 
@@ -623,7 +628,7 @@ const s = StyleSheet.create({
   // Modal shared
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: colors.scrimHeavy,
     justifyContent: "flex-end",
   },
   modalCard: {
@@ -673,5 +678,5 @@ const s = StyleSheet.create({
   // Submit button
   submitBtn: { marginTop: 20, borderRadius: 16, overflow: "hidden" },
   submitGrad: { paddingVertical: 14, alignItems: "center", justifyContent: "center" },
-  submitText: { color: "#fff", fontSize: 15, fontFamily: fonts.bold },
+  submitText: { color: colors.onPrimary, fontSize: 15, fontFamily: fonts.bold },
 });

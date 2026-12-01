@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { auth } from "@simple-expenses/api";
+import { qk } from "../lib/query-keys";
 
 /** Shown until the profile loads; also formatCurrency's own default. */
 const FALLBACK_CURRENCY = "AED";
@@ -9,12 +10,12 @@ const FALLBACK_CURRENCY = "AED";
  * account (reports, budgets, goals). A row that belongs to a card or account
  * should use that account's own currency instead.
  *
- * Shares the ["me"] query with the screens that already read the profile, so
- * after changing the currency, invalidate ["me"] to update every screen.
+ * Shares the qk.me query with the screens that already read the profile, so
+ * after changing the currency, invalidate qk.me to update every screen.
  */
 export function useCurrency(): string {
   const { data: me } = useQuery({
-    queryKey: ["me"],
+    queryKey: qk.me,
     queryFn: () => auth.me(),
   });
   return me?.preferredCurrency ?? FALLBACK_CURRENCY;

@@ -5,10 +5,12 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { transactions } from "@simple-expenses/api";
 import type { Transaction } from "@simple-expenses/types";
 import { ListSkeleton } from "../../../components/ScreenLoader";
+import { ErrorState } from "../../../components/ErrorState";
 import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { colors, fonts, shadow } from "../../../lib/theme";
+import { invalidateMoney, qk } from "../../../lib/query-keys";
 import { BILL_PAYMENT_NOTE, isBillPayment } from "../../../lib/bill-payment";
 import { useCurrency } from "../../../hooks/useCurrency";
 
@@ -59,12 +61,12 @@ export default function TransactionsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
+      qc.invalidateQueries({ queryKey: qk.transactions.all });
     }, [qc])
   );
 
-  const { data = [], isLoading } = useQuery({
-    queryKey: ["transactions", month, year],
+  const { data = [], isLoading, isError, refetch } = useQuery({
+    queryKey: qk.transactions.month(month, year),
     queryFn: () => transactions.list({ month, year }),
   });
 
@@ -73,18 +75,16 @@ export default function TransactionsScreen() {
 
   const pauseMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) => transactions.setRecurringActive(id, active),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions"] }),
+    // Pausing or resuming moves no money
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.transactions.all }),
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => transactions.delete(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
       // Deleting restores a card or account balance
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+      invalidateMoney(qc);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
@@ -224,6 +224,8 @@ export default function TransactionsScreen() {
 
       {isLoading && data.length === 0 ? (
         <ListSkeleton count={8} />
+      ) : isError && data.length === 0 ? (
+        <ErrorState message="Couldn't load your transactions." onRetry={() => refetch()} />
       ) : (
       <FlatList
         data={visible}

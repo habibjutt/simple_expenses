@@ -7,11 +7,13 @@ import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBil
 import { invoices, creditCards } from "@simple-expenses/api";
 import { formatCurrency, formatMonthYear } from "@simple-expenses/utils";
 import { InvoiceSkeleton } from "../../../components/ScreenLoader";
+import { ErrorState } from "../../../components/ErrorState";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, fonts } from "../../../lib/theme";
+import { colors, fonts, gradients } from "../../../lib/theme";
+import { qk } from "../../../lib/query-keys";
 import { billHref } from "../../../lib/bill-route";
 import { useCurrency } from "../../../hooks/useCurrency";
 
@@ -23,13 +25,19 @@ function billMonth(date: string | Date): string {
 
 export default function InvoicesScreen() {
   const preferredCurrency = useCurrency();
-  const { data: cards = [], isLoading: cardsLoading } = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
+  const { data: cards = [], isLoading: cardsLoading, isError: cardsError, refetch: refetchCards } = useQuery({ queryKey: qk.creditCards.all, queryFn: () => creditCards.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
 
-  const { data: allInvoices = [], isLoading } = useQuery({
-    queryKey: ["all-invoices"],
+  const { data: allInvoices = [], isLoading, isError: invoicesError, refetch: refetchInvoices } = useQuery({
+    queryKey: qk.invoices.list(),
     queryFn: async () => {
-      const res = await Promise.all(cards.map((c) => invoices.list(c.id)));
-      return res.flat().sort((a, b) => {
+      // One card failing shouldn't hide the others' bills
+      const settled = await Promise.allSettled(cards.map((c) => invoices.list(c.id)));
+      const ok = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+      if (ok.length === 0) {
+        const failed = settled.find((r) => r.status === "rejected");
+        throw failed && failed.status === "rejected" ? failed.reason : new Error("Couldn't load bills");
+      }
+      return ok.flat().sort((a, b) => {
         if (a.isPaid !== b.isPaid) return a.isPaid ? 1 : -1;
         return new Date(b.billStartDate).getTime() - new Date(a.billStartDate).getTime();
       });
@@ -37,6 +45,8 @@ export default function InvoicesScreen() {
     enabled: cards.length > 0,
   });
 
+  const isError = (cardsError || invoicesError) && allInvoices.length === 0;
+  const retry = () => { if (cardsError) refetchCards(); if (invoicesError) refetchInvoices(); };
   const isInitialLoad = (isLoading || cardsLoading) && allInvoices.length === 0;
 
   const [paying, setPaying] = useState<Invoice | null>(null);
@@ -61,13 +71,13 @@ export default function InvoicesScreen() {
   return (
     <View style={s.root}>
       <LinearGradient
-        colors={["#34D399", colors.primary]}
+        colors={gradients.heroSoft}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[s.heroGradient, { paddingTop: insets.top + 16 }]}
       >
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="arrow-back" size={18} color="#fff" />
+          <Ionicons name="arrow-back" size={18} color={colors.onPrimary} />
         </TouchableOpacity>
         <View style={s.heroContent}>
           <Text style={s.title}>Invoices & Bills</Text>
@@ -84,7 +94,9 @@ export default function InvoicesScreen() {
         </View>
       </LinearGradient>
 
-      {isInitialLoad ? <InvoiceSkeleton /> : (
+      {isInitialLoad ? <InvoiceSkeleton /> : isError ? (
+        <ErrorState message="Couldn't load your bills." onRetry={retry} />
+      ) : (
       <FlatList
         data={allInvoices}
         keyExtractor={(i) => i.id ?? `${i.creditCardId}:${i.billEndDate}`}
@@ -93,7 +105,7 @@ export default function InvoicesScreen() {
         refreshing={false}
         ListHeaderComponent={
           allInvoices.length > 0 && !unpaid.length ? (
-            <View style={[s.alert, { borderColor: "rgba(0,200,150,0.25)", backgroundColor: colors.successDim }]}>
+            <View style={[s.alert, { borderColor: colors.successBorder, backgroundColor: colors.successDim }]}>
               <Ionicons name="checkmark-circle" size={18} color={colors.success} />
               <Text style={[s.alertTitle, { color: colors.success }]}>All invoices paid 🎉</Text>
             </View>
@@ -174,14 +186,14 @@ export default function InvoicesScreen() {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   heroGradient: { paddingHorizontal: 24, paddingBottom: 28, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-  backBtn: { width: 36, height: 36, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center", marginBottom: 16 },
+  backBtn: { width: 36, height: 36, borderRadius: 20, backgroundColor: colors.onPrimaryAlpha.a20, alignItems: "center", justifyContent: "center", marginBottom: 16 },
   heroContent: {},
-  title: { fontSize: 28, fontFamily: fonts.extrabold, color: "#fff", letterSpacing: -0.5 },
-  subtitle: { fontSize: 14, fontFamily: fonts.regular, color: "rgba(255,255,255,0.75)", marginTop: 4 },
-  totalDueBadge: { marginTop: 12, backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8, alignSelf: "flex-start" },
-  totalDueText: { color: "#fff", fontSize: 14, fontFamily: fonts.bold },
+  title: { fontSize: 28, fontFamily: fonts.extrabold, color: colors.onPrimary, letterSpacing: -0.5 },
+  subtitle: { fontSize: 14, fontFamily: fonts.regular, color: colors.onPrimaryAlpha.a75, marginTop: 4 },
+  totalDueBadge: { marginTop: 12, backgroundColor: colors.onPrimaryAlpha.a20, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8, alignSelf: "flex-start" },
+  totalDueText: { color: colors.onPrimary, fontSize: 14, fontFamily: fonts.bold },
   list: { padding: 20, paddingBottom: 40 },
-  alert: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, marginBottom: 16, borderWidth: 1, borderColor: "rgba(255,184,0,0.25)" },
+  alert: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, marginBottom: 16, borderWidth: 1, borderColor: colors.warningBorder },
   alertTitle: { fontSize: 13, fontFamily: fonts.bold, color: colors.warning },
   alertSub: { fontSize: 11, fontFamily: fonts.regular, color: colors.textSub, marginTop: 2 },
   card: { backgroundColor: colors.surface, borderRadius: 22, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
@@ -196,7 +208,7 @@ const s = StyleSheet.create({
   amtLabel: { fontSize: 10, color: colors.textSub, fontFamily: fonts.medium, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 3 },
   amtVal: { fontSize: 16, fontFamily: fonts.extrabold, color: colors.text },
   payBtn: { backgroundColor: colors.primary, borderRadius: 14, padding: 12, alignItems: "center" },
-  payBtnText: { color: "#fff", fontSize: 14, fontFamily: fonts.bold },
+  payBtnText: { color: colors.onPrimary, fontSize: 14, fontFamily: fonts.bold },
   undoBtn: { borderRadius: 14, padding: 12, alignItems: "center", marginTop: 10, borderWidth: 1, borderColor: colors.danger },
   undoText: { color: colors.danger, fontSize: 14, fontFamily: fonts.bold },
   empty: { alignItems: "center", paddingTop: 80, gap: 12 },

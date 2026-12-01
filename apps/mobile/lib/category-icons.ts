@@ -167,7 +167,10 @@ export function categoryIcon(name: string | null | undefined): IconName {
   return (name && ICON_MAP[name]) || "pricetag-outline";
 }
 
-/** The colors the category picker offers (the web defaults' palette). */
+/**
+ * The colors the category picker offers (the web defaults' palette). User-pickable
+ * data stored with each category, not UI theme, so they stay as literals.
+ */
 export const CATEGORY_COLORS = [
   "#f97316", "#ef4444", "#3b82f6", "#a855f7", "#22c55e", "#ec4899",
   "#06b6d4", "#84cc16", "#14b8a6", "#f59e0b", "#8b5cf6", "#64748b",

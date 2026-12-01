@@ -24,9 +24,9 @@ export default function AuthButton({ label, loading, variant = "primary", disabl
       style={[s.wrap, (disabled || loading) && s.disabled]}
       {...props}
     >
-      <LinearGradient colors={[colors.primary, "#15803D"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.gradient}>
+      <LinearGradient colors={[colors.primary, colors.primaryDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.gradient}>
         {loading
-          ? <ActivityIndicator color="#fff" size="small" />
+          ? <ActivityIndicator color={colors.onPrimary} size="small" />
           : <Text style={s.text}>{label}</Text>
         }
       </LinearGradient>
@@ -37,7 +37,7 @@ export default function AuthButton({ label, loading, variant = "primary", disabl
 const s = StyleSheet.create({
   wrap: { borderRadius: 28, overflow: "hidden", marginTop: 8 },
   gradient: { height: 56, alignItems: "center", justifyContent: "center" },
-  text: { color: "#fff", fontSize: 16, fontFamily: fonts.bold, letterSpacing: 0.3 },
+  text: { color: colors.onPrimary, fontSize: 16, fontFamily: fonts.bold, letterSpacing: 0.3 },
   ghost: { alignItems: "center", paddingVertical: 14 },
   ghostText: { color: colors.primary, fontSize: 14, fontFamily: fonts.semibold },
   disabled: { opacity: 0.55 },

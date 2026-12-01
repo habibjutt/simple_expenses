@@ -14,8 +14,8 @@ import { db } from "@/lib/db";
 import { sanitizeString } from "@/lib/sanitize";
 import { CategorySchema } from "@/lib/validations/category";
 import {
+  ConflictError,
   NotFoundError,
-  ServiceError,
   ValidationError,
   toApiResponse,
 } from "./errors";
@@ -25,9 +25,6 @@ export const TRANSFER_CATEGORY = "Transfer";
 
 const RESERVED_MESSAGE =
   'The "Transfer" category is used by transfers between your accounts and can\'t be created, renamed or deleted.';
-
-/** The name is taken: v1 answers 409. */
-export class ConflictError extends ServiceError {}
 
 /** The v1 response for a failed category call: 409 for a taken name, else toApiResponse's. */
 export function categoryErrorResponse(error: unknown): Response {

@@ -21,6 +21,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { ErrorState } from "../../components/ErrorState";
+import { qk } from "../../lib/query-keys";
 import { useCurrency } from "../../hooks/useCurrency";
 import { BudgetSkeleton } from "../../components/ScreenLoader";
 
@@ -45,35 +47,36 @@ export default function SpendingLimitsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["budget", month, year] });
-      qc.invalidateQueries({ queryKey: ["spending-limits", month, year] });
+      qc.invalidateQueries({ queryKey: qk.budget.month(month, year) });
+      qc.invalidateQueries({ queryKey: qk.spendingLimits.month(month, year) });
     }, [qc, month, year]),
   );
 
-  const { data: budget, isLoading: budgetLoading } = useQuery<ReportBudget>({
-    queryKey: ["budget", month, year],
+  const { data: budget, isLoading: budgetLoading, isError: budgetError, refetch: refetchBudget } = useQuery<ReportBudget>({
+    queryKey: qk.budget.month(month, year),
     queryFn: () => reports.budget(month, year),
   });
 
-  const { data: limits = [], isLoading: limitsLoading } = useQuery<SpendingLimit[]>({
-    queryKey: ["spending-limits", month, year],
+  const { data: limits = [], isLoading: limitsLoading, isError: limitsError, refetch: refetchLimits } = useQuery<SpendingLimit[]>({
+    queryKey: qk.spendingLimits.month(month, year),
     queryFn: () => spendingLimits.list(month, year),
   });
 
   const { data: expenseCategories = [] } = useQuery<Category[]>({
-    queryKey: ["categories-expense"],
+    queryKey: qk.categories.byType("expense"),
     queryFn: () => categoriesApi.list("expense"),
     select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)),
   });
 
   const isInitialLoad = budgetLoading || limitsLoading;
+  const loadFailed = (budgetError && !budget) || (limitsError && limits.length === 0);
 
   const createMutation = useMutation({
     mutationFn: (input: { categoryName: string; amount: number; month: number; year: number }) =>
       spendingLimits.create(input),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["spending-limits", month, year] });
-      qc.invalidateQueries({ queryKey: ["budget", month, year] });
+      qc.invalidateQueries({ queryKey: qk.spendingLimits.month(month, year) });
+      qc.invalidateQueries({ queryKey: qk.budget.month(month, year) });
       closeModal();
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
@@ -82,8 +85,8 @@ export default function SpendingLimitsScreen() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => spendingLimits.delete(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["spending-limits", month, year] });
-      qc.invalidateQueries({ queryKey: ["budget", month, year] });
+      qc.invalidateQueries({ queryKey: qk.spendingLimits.month(month, year) });
+      qc.invalidateQueries({ queryKey: qk.budget.month(month, year) });
     },
   });
 
@@ -162,6 +165,11 @@ export default function SpendingLimitsScreen() {
 
       {isInitialLoad ? (
         <BudgetSkeleton count={4} />
+      ) : loadFailed ? (
+        <ErrorState
+          message="Couldn't load your budgets."
+          onRetry={() => { void refetchBudget(); void refetchLimits(); }}
+        />
       ) : (
       <FlatList
         data={budgetItems}
@@ -221,8 +229,8 @@ export default function SpendingLimitsScreen() {
 
       {/* FAB */}
       <TouchableOpacity style={s.fab} onPress={() => setShowCreate(true)}>
-        <LinearGradient colors={[colors.primary, "#15803D"]} style={s.fabGrad}>
-          <Ionicons name="add" size={28} color="#fff" />
+        <LinearGradient colors={[colors.primary, colors.primaryDark]} style={s.fabGrad}>
+          <Ionicons name="add" size={28} color={colors.onPrimary} />
         </LinearGradient>
       </TouchableOpacity>
 
@@ -281,7 +289,7 @@ export default function SpendingLimitsScreen() {
               disabled={createMutation.isPending}
             >
               <LinearGradient
-                colors={selectedCategory && amount ? [colors.primary, "#15803D"] : [colors.textMuted, colors.textMuted]}
+                colors={selectedCategory && amount ? [colors.primary, colors.primaryDark] : [colors.textMuted, colors.textMuted]}
                 style={s.saveBtnGrad}
               >
                 <Text style={s.saveBtnText}>
@@ -383,7 +391,7 @@ const s = StyleSheet.create({
 
   // Modal
   modalOverlay: { flex: 1, justifyContent: "flex-end" },
-  modalBg: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.4)" },
+  modalBg: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
   modalSheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: 30,
@@ -426,7 +434,7 @@ const s = StyleSheet.create({
   },
   pillActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   pillText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.text },
-  pillTextActive: { color: "#fff" },
+  pillTextActive: { color: colors.onPrimary },
 
   // Amount input
   inputRow: {
@@ -448,7 +456,7 @@ const s = StyleSheet.create({
   saveBtn: { borderRadius: 18, overflow: "hidden", marginBottom: 12 },
   saveBtnDisabled: { opacity: 0.5 },
   saveBtnGrad: { paddingVertical: 16, alignItems: "center" },
-  saveBtnText: { fontSize: 16, fontFamily: fonts.bold, color: "#fff" },
+  saveBtnText: { fontSize: 16, fontFamily: fonts.bold, color: colors.onPrimary },
 
   // Cancel
   cancelBtn: { alignItems: "center", paddingVertical: 12 },

@@ -79,6 +79,16 @@ interface RequestOptions<T> extends RequestInit {
   schema?: z.ZodType<T>;
 }
 
+/** How long a request may take, from sending it to its body being read. */
+export const REQUEST_TIMEOUT_MS = 15_000;
+
+export const TIMEOUT_MESSAGE =
+  "The server took too long to respond. Check your connection and try again.";
+
+/** For a change (POST, PUT...) the server may have received and saved. */
+export const WRITE_TIMEOUT_MESSAGE =
+  "The server took too long to respond. Your change may still have been saved — check before trying again.";
+
 async function request<T>(
   path: string,
   options: RequestOptions<T> = {},
@@ -97,58 +107,93 @@ async function request<T>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${config.baseUrl}${path}`, {
-    ...fetchOptions,
-    headers,
-  });
-
-  if (!response.ok) {
-    let message = `Request failed: ${response.status}`;
-    const details: ApiErrorDetails = {};
-    try {
-      // v1 routes answer { error, code? }; Better Auth answers { message, code }
-      const body = (await response.json()) as Record<string, unknown>;
-      const text = body?.error ?? body?.message;
-      if (typeof text === "string" && text) message = text;
-      if (typeof body?.code === "string") details.code = body.code;
-      if (body?.planLimitReached === true) {
-        details.planLimitReached = true;
-        if (typeof body.requiredPlan === "string") {
-          details.requiredPlan = body.requiredPlan;
-        }
-      }
-    } catch {
-      // ignore parse error
-    }
-
-    // A 401 on a request that carried a token means the session has ended. One
-    // without a token, such as a wrong password at login, is just an error to show.
-    if (response.status === 401 && token) config.onUnauthorized?.();
-    throw new ApiError(message, response.status, details);
+  // One timer covers sending the request and reading its body. It aborts the
+  // fetch, or the caller's own signal does.
+  const { signal: callerSignal, ...rest } = fetchOptions;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
   }
 
-  // 204 No Content
-  if (response.status === 204) return undefined as T;
-
-  const data = await response.json();
-
-  // Runtime validation when a Zod schema is provided
-  if (schema) {
-    const result = schema.safeParse(data);
-    if (!result.success) {
-      console.warn(
-        `[API] Response validation failed for ${path}:`,
-        result.error.issues
-          .map((i) => `${i.path.join(".")}: ${i.message}`)
-          .join(", "),
+  try {
+    return await send();
+  } catch (error) {
+    if (timedOut) {
+      const method = (rest.method ?? "GET").toUpperCase();
+      throw new Error(
+        method === "GET" || method === "HEAD"
+          ? TIMEOUT_MESSAGE
+          : WRITE_TIMEOUT_MESSAGE,
       );
-      // Return raw data as fallback — don't crash the app for validation mismatches
-      return data as T;
     }
-    return result.data;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", onCallerAbort);
   }
 
-  return data as T;
+  async function send(): Promise<T> {
+    const response = await fetch(`${config.baseUrl}${path}`, {
+      ...rest,
+      headers,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      let message = `Request failed: ${response.status}`;
+      const details: ApiErrorDetails = {};
+      try {
+        // v1 routes answer { error, code? }; Better Auth answers { message, code }
+        const body = (await response.json()) as Record<string, unknown>;
+        const text = body?.error ?? body?.message;
+        if (typeof text === "string" && text) message = text;
+        if (typeof body?.code === "string") details.code = body.code;
+        if (body?.planLimitReached === true) {
+          details.planLimitReached = true;
+          if (typeof body.requiredPlan === "string") {
+            details.requiredPlan = body.requiredPlan;
+          }
+        }
+      } catch {
+        // ignore parse error
+      }
+
+      // A 401 on a request that carried a token means the session has ended. One
+      // without a token, such as a wrong password at login, is just an error to show.
+      if (response.status === 401 && token) config.onUnauthorized?.();
+      throw new ApiError(message, response.status, details);
+    }
+
+    // 204 No Content
+    if (response.status === 204) return undefined as T;
+
+    const data = await response.json();
+
+    // Runtime validation when a Zod schema is provided
+    if (schema) {
+      const result = schema.safeParse(data);
+      if (!result.success) {
+        console.warn(
+          `[API] Response validation failed for ${path}:`,
+          result.error.issues
+            .map((i) => `${i.path.join(".")}: ${i.message}`)
+            .join(", "),
+        );
+        // Return raw data as fallback — don't crash the app for validation mismatches
+        return data as T;
+      }
+      return result.data;
+    }
+
+    return data as T;
+  }
 }
 
 /** What a failed response carries besides its message. */

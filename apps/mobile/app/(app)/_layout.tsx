@@ -9,6 +9,7 @@ import { tokenManager } from "../../lib/auth-token";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { qk } from "../../lib/query-keys";
 
 function AddTabButton() {
   return (
@@ -19,12 +20,12 @@ function AddTabButton() {
     >
       <View style={s.addShadow}>
         <LinearGradient
-          colors={[colors.primary, "#15803D"]}
+          colors={[colors.primary, colors.primaryDark]}
           style={s.addGrad}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         >
-          <Ionicons name="add" size={28} color="#fff" />
+          <Ionicons name="add" size={28} color={colors.onPrimary} />
         </LinearGradient>
       </View>
     </TouchableOpacity>
@@ -36,10 +37,20 @@ export default function AppLayout() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
-    tokenManager.isAuthenticated().then((auth) => {
-      setIsAuthenticated(auth);
-      setChecking(false);
-    });
+    // An unreadable secure store counts as signed out (sign in again) rather
+    // than leaving the app on a blank screen.
+    let active = true;
+    tokenManager
+      .isAuthenticated()
+      .catch(() => false)
+      .then((signedIn) => {
+        if (!active) return;
+        setIsAuthenticated(signedIn);
+        setChecking(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // First run: a user who hasn't finished onboarding is sent there when they
@@ -50,20 +61,20 @@ export default function AppLayout() {
   const segments = useSegments() as string[];
   const atDashboard = segments[segments.length - 1] === "dashboard";
   const { data: me, isPending: meLoading } = useQuery({
-    queryKey: ["me"],
+    queryKey: qk.me,
     queryFn: () => auth.me(),
     enabled: isAuthenticated,
   });
   const unfinished = me?.onboardingCompleted === false;
-  const accountsQ = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), enabled: isAuthenticated && unfinished });
-  const cardsQ = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), enabled: isAuthenticated && unfinished });
+  const accountsQ = useQuery({ queryKey: qk.bankAccounts.all, queryFn: () => bankAccounts.list(), enabled: isAuthenticated && unfinished });
+  const cardsQ = useQuery({ queryKey: qk.creditCards.all, queryFn: () => creditCards.list(), enabled: isAuthenticated && unfinished });
   const checked = accountsQ.isSuccess && cardsQ.isSuccess;
   const hasAny = checked && accountsQ.data.length + cardsQ.data.length > 0;
 
   const autoComplete = useMutation({
     mutationFn: () => auth.completeOnboarding(),
     // Mark it done locally even if refetching the profile fails, so it can't bounce back
-    onSuccess: () => qc.setQueryData<User>(["me"], (old) => (old ? { ...old, onboardingCompleted: true } : old)),
+    onSuccess: () => qc.setQueryData<User>(qk.me, (old) => (old ? { ...old, onboardingCompleted: true } : old)),
   });
   const autoStarted = useRef(false);
   useEffect(() => {

@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import { notifications } from "@simple-expenses/api";
 import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { colors, fonts, shadow } from "../lib/theme";
+import { qk } from "../lib/query-keys";
 
 type Bill = Awaited<ReturnType<typeof notifications.bills>>["bills"][number];
 
@@ -24,7 +25,7 @@ export default function NotificationsBell() {
   const [open, setOpen] = useState(false);
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["notifications", "bills"],
+    queryKey: qk.notifications.bills,
     queryFn: () => notifications.bills(),
   });
   const bills = data?.bills ?? [];
@@ -32,7 +33,7 @@ export default function NotificationsBell() {
 
   const dismiss = useMutation({
     mutationFn: (target: { id: string } | { all: true }) => notifications.dismiss(target),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.notifications.all }),
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
@@ -61,7 +62,7 @@ export default function NotificationsBell() {
         }}
         accessibilityLabel={count > 0 ? `Notifications, ${count} new` : "Notifications"}
       >
-        <Ionicons name="notifications-outline" size={20} color="rgba(255,255,255,0.9)" />
+        <Ionicons name="notifications-outline" size={20} color={colors.onPrimaryAlpha.a90} />
         {count > 0 && (
           <View style={s.badge}>
             <Text style={s.badgeText}>{count > 9 ? "9+" : count}</Text>
@@ -143,7 +144,7 @@ const s = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.15)",
+    backgroundColor: colors.onPrimaryAlpha.a15,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -159,8 +160,8 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { color: "#fff", fontSize: 10, fontFamily: fonts.bold },
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  badgeText: { color: colors.onPrimary, fontSize: 10, fontFamily: fonts.bold },
+  overlay: { flex: 1, backgroundColor: colors.scrimHeavy, justifyContent: "flex-end" },
   sheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: 26,

@@ -17,6 +17,7 @@ import { router } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { formatShortDateUTC } from "@simple-expenses/utils";
 
+import { ErrorState } from "../../components/ErrorState";
 import { colors, fonts, shadow } from "../../lib/theme";
 import { WEB_BILLING_URL } from "../../lib/api";
 import { openStoreManagement } from "../../lib/revenuecat";
@@ -47,12 +48,12 @@ const PLAN_DISPLAY: Record<string, { label: string; color: string; icon: keyof t
   free: { label: "Free", color: colors.textMuted, icon: "lock-closed-outline" },
   trial: { label: "Free Trial", color: colors.warning, icon: "time-outline" },
   pro: { label: "Pro", color: colors.primary, icon: "star" },
-  premium: { label: "Premium", color: "#8B5CF6", icon: "diamond" },
+  premium: { label: "Premium", color: colors.premium, icon: "diamond" },
 };
 
 export default function SubscriptionScreen() {
   const insets = useSafeAreaInsets();
-  const { data: subscription, isLoading, refetch, isRefetching } = useSubscription();
+  const { data: subscription, isLoading, isError, refetch, isRefetching } = useSubscription();
   const presentPaywall = usePresentPaywall();
   const restorePurchases = useRestorePurchases();
   const activation = useActivationPoll();
@@ -121,18 +122,26 @@ export default function SubscriptionScreen() {
     );
   }
 
+  if (isError && !subscription) {
+    return (
+      <View style={[s.root, { paddingTop: insets.top }]}>
+        <ErrorState message="Couldn't load your subscription." onRetry={() => void refetch()} />
+      </View>
+    );
+  }
+
   return (
     <View style={s.root}>
       {/* Header */}
       <LinearGradient
-        colors={["#34D399", colors.primary, "#15803D"]}
+        colors={[colors.primaryLight, colors.primary, colors.primaryDark]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[s.header, { paddingTop: insets.top + 16 }]}
       >
         <View style={s.headerBubble} />
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color="#fff" />
+          <Ionicons name="arrow-back" size={24} color={colors.onPrimary} />
         </TouchableOpacity>
         <Text style={s.headerTitle}>Subscription</Text>
         <Text style={s.headerSub}>Manage your plan</Text>
@@ -270,16 +279,16 @@ export default function SubscriptionScreen() {
               activeOpacity={0.85}
             >
               <LinearGradient
-                colors={[colors.primary, "#15803D"]}
+                colors={[colors.primary, colors.primaryDark]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={s.subscribeBtnGrad}
               >
                 {presentPaywall.isPending ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator color={colors.onPrimary} />
                 ) : (
                   <>
-                    <Ionicons name="star" size={20} color="#fff" />
+                    <Ionicons name="star" size={20} color={colors.onPrimary} />
                     <Text style={s.subscribeBtnText}>Upgrade to Pro</Text>
                   </>
                 )}
@@ -365,11 +374,11 @@ const s = StyleSheet.create({
   },
   headerBubble: {
     position: "absolute", width: 180, height: 180, borderRadius: 90,
-    backgroundColor: "rgba(255,255,255,0.07)", top: -40, right: -30,
+    backgroundColor: colors.onPrimaryFaint, top: -40, right: -30,
   },
   backBtn: { marginBottom: 12, width: 36 },
-  headerTitle: { fontSize: 28, fontFamily: fonts.extrabold, color: "#fff", letterSpacing: -0.5, marginBottom: 4 },
-  headerSub: { fontSize: 13, color: "rgba(255,255,255,0.70)", fontFamily: fonts.medium },
+  headerTitle: { fontSize: 28, fontFamily: fonts.extrabold, color: colors.onPrimary, letterSpacing: -0.5, marginBottom: 4 },
+  headerSub: { fontSize: 13, color: colors.onPrimaryDim, fontFamily: fonts.medium },
 
   scroll: { flex: 1 },
   section: { marginTop: 24, paddingHorizontal: 20 },
@@ -403,7 +412,7 @@ const s = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     paddingVertical: 16, gap: 10, borderRadius: 16,
   },
-  subscribeBtnText: { fontSize: 17, fontFamily: fonts.bold, color: "#fff" },
+  subscribeBtnText: { fontSize: 17, fontFamily: fonts.bold, color: colors.onPrimary },
 
   manageBtn: { flexDirection: "row", alignItems: "center", gap: 10 },
   manageBtnText: { flex: 1, fontSize: 15, fontFamily: fonts.semibold, color: colors.primary },

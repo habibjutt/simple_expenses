@@ -23,6 +23,7 @@ export const colors = {
   primary: "#1A9E5C",
   primaryDim: "rgba(26,158,92,0.10)",
   primaryMid: "rgba(26,158,92,0.18)",
+  onPrimary: "#FFFFFF",       // Text/icons on primary or colored fills
 
   // Semantic
   success: "#10B981",
@@ -34,10 +35,49 @@ export const colors = {
   warning: "#F59E0B",
   warningDim: "rgba(245,158,11,0.12)",
 
+  // Brand gradient stops and glows
+  primaryDark: "#15803D",
+  primaryLight: "#34D399",
+  primaryRing: "rgba(26,158,92,0.25)",
+  primaryGlow: "rgba(26,158,92,0.12)",
+  primaryGlowFaint: "rgba(26,158,92,0.03)",
+  successDark: "#007a63",
+  dangerBorder: "rgba(244,63,94,0.25)",
+  premium: "#8B5CF6",
+
+  // Overlays, and text/shapes on the colored header gradient
+  onPrimaryDim: "rgba(255,255,255,0.70)",
+  onPrimaryFaint: "rgba(255,255,255,0.07)",
+  skeleton: "rgba(120,110,100,0.12)",
+  transparent: "transparent",
+
   // Text — dark green-tinted for warm harmony (WCAG AA+)
   text: "#1A2E23",          // Dark green-black — 14.2:1 on #FAF6F1 ✓
   textSub: "#5F6B64",       // Muted green-gray — 5.1:1 on #FAF6F1 ✓
   textMuted: "#9CA3AF",     // Gray-400 decorative
+
+  // Group A additions: translucent white for text/shapes on gradients and colored fills
+  onPrimaryAlpha: {
+    a05: "rgba(255,255,255,0.05)", a07: "rgba(255,255,255,0.07)", a12: "rgba(255,255,255,0.12)",
+    a14: "rgba(255,255,255,0.14)", a15: "rgba(255,255,255,0.15)", a18: "rgba(255,255,255,0.18)",
+    a20: "rgba(255,255,255,0.20)", a25: "rgba(255,255,255,0.25)", a50: "rgba(255,255,255,0.5)",
+    a60: "rgba(255,255,255,0.6)", a65: "rgba(255,255,255,0.65)", a70: "rgba(255,255,255,0.7)",
+    a75: "rgba(255,255,255,0.75)", a80: "rgba(255,255,255,0.80)", a85: "rgba(255,255,255,0.85)",
+    a90: "rgba(255,255,255,0.9)",
+  },
+  scrim: "rgba(0,0,0,0.4)",        // Modal backdrop
+  scrimLight: "rgba(0,0,0,0.35)",
+  scrimHeavy: "rgba(0,0,0,0.45)",
+  successSoft: "#ECFDF5",
+  successBorder: "rgba(0,200,150,0.25)",
+  warningSoft: "#FFFBEB",
+  warningMid: "rgba(245,158,11,0.15)",
+  warningBorder: "rgba(245,158,11,0.20)",
+  info: "#0EA5E9",
+  infoDim: "rgba(14,165,233,0.10)",
+  accent: "#06B6D4",          // Cyan accent (transactions tile)
+  accentSoft: "#ECFEFF",
+  dangerOnHero: "#FFCDD2",    // Negative figures on the green hero gradient
 
   // Credit card palette — vibrant friendly gradients
   cards: [
@@ -48,6 +88,13 @@ export const colors = {
     ["#3B82F6", "#2563EB"],  // Blue
     ["#8B5CF6", "#7C3AED"],  // Violet
   ] as [string, string][],
+};
+
+/** Gradient stops. */
+export const gradients = {
+  hero: ["#34D399", "#1A9E5C", "#15803D"] as [string, string, string],
+  heroSoft: ["#34D399", "#1A9E5C"] as [string, string],
+  premium: ["#8B5CF6", "#6D28D9"] as [string, string],
 };
 
 import { Platform } from "react-native";

@@ -8,7 +8,8 @@ import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { DashboardBodySkeleton, Bone } from "../../components/ScreenLoader";
 import { router, useFocusEffect } from "expo-router";
-import { colors, fonts, shadow } from "../../lib/theme";
+import { colors, fonts, shadow, gradients } from "../../lib/theme";
+import { qk } from "../../lib/query-keys";
 import { useSubscription } from "../../hooks/useSubscription";
 import { canPurchase, trialBanner } from "../../lib/subscription-state";
 import { useCurrency } from "../../hooks/useCurrency";
@@ -31,14 +32,14 @@ export default function DashboardScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
+      qc.invalidateQueries({ queryKey: qk.dashboard });
+      qc.invalidateQueries({ queryKey: qk.notifications.all });
     }, [qc])
   );
 
   // Everything on this screen is calculated by the server, as on web.
   const { data, isLoading, isError, isSuccess, refetch } = useQuery({
-    queryKey: ["dashboard"],
+    queryKey: qk.dashboard,
     queryFn: () => dashboard.get(),
   });
 
@@ -69,7 +70,7 @@ export default function DashboardScreen() {
       >
         {/* Hero gradient header */}
         <LinearGradient
-          colors={["#34D399", "#1A9E5C", "#15803D"]}
+          colors={gradients.hero}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[s.heroGrad, { paddingTop: insets.top + 16 }]}
@@ -98,14 +99,14 @@ export default function DashboardScreen() {
           <View style={s.statRow}>
             <View style={s.statCard}>
               <View style={s.statIconWrap}>
-                <Ionicons name="card-outline" size={16} color="#fff" />
+                <Ionicons name="card-outline" size={16} color={colors.onPrimary} />
               </View>
               <Text style={s.statLabel}>Credit Available</Text>
               <Text style={s.statAmt}>{formatCurrency(totals?.creditAvailable ?? 0, currency)}</Text>
             </View>
             <View style={s.statCard}>
               <View style={s.statIconWrap}>
-                <Ionicons name="wallet-outline" size={16} color="#fff" />
+                <Ionicons name="wallet-outline" size={16} color={colors.onPrimary} />
               </View>
               <Text style={s.statLabel}>Bank Balance</Text>
               <Text style={s.statAmt}>{formatCurrency(totals?.bankBalance ?? 0, currency)}</Text>
@@ -149,14 +150,14 @@ export default function DashboardScreen() {
               activeOpacity={0.85}
             >
               <LinearGradient
-                colors={["#8B5CF6", "#6D28D9"]}
+                colors={gradients.premium}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={s.trialBannerGrad}
               >
                 <View style={s.trialBannerLeft}>
                   <View style={s.trialIconWrap}>
-                    <Ionicons name="sparkles" size={18} color="#fff" />
+                    <Ionicons name="sparkles" size={18} color={colors.onPrimary} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.trialBannerTitle}>{trialBanner(subscription)!.title}</Text>
@@ -164,7 +165,7 @@ export default function DashboardScreen() {
                   </View>
                 </View>
                 <View style={s.trialBannerArrow}>
-                  <Ionicons name="arrow-forward" size={16} color="#fff" />
+                  <Ionicons name="arrow-forward" size={16} color={colors.onPrimary} />
                 </View>
               </LinearGradient>
             </TouchableOpacity>
@@ -198,10 +199,10 @@ export default function DashboardScreen() {
             </View>
             <View style={s.quickRow}>
               {([
-                { icon: "flag" as const, label: "Goals", color: "#10B981", bg: "#ECFDF5" },
-                { icon: "bar-chart" as const, label: "Reports", color: "#1A9E5C", bg: "#ECFDF5" },
-                { icon: "speedometer" as const, label: "Budgets", color: "#F59E0B", bg: "#FFFBEB" },
-                { icon: "swap-horizontal" as const, label: "Transactions", color: "#06B6D4", bg: "#ECFEFF" },
+                { icon: "flag" as const, label: "Goals", color: colors.success, bg: colors.successSoft },
+                { icon: "bar-chart" as const, label: "Reports", color: colors.primary, bg: colors.successSoft },
+                { icon: "speedometer" as const, label: "Budgets", color: colors.warning, bg: colors.warningSoft },
+                { icon: "swap-horizontal" as const, label: "Transactions", color: colors.accent, bg: colors.accentSoft },
               ] as const).map((item) => (
                 <TouchableOpacity
                   key={item.label}
@@ -276,9 +277,9 @@ export default function DashboardScreen() {
                 ))}
               </View>
               <TouchableOpacity style={[s.manageBtn, s.manageBtnTeal, shadow.card]} onPress={() => router.push("/(app)/bank-accounts")} activeOpacity={0.85}>
-                <Ionicons name="wallet-outline" size={16} color="#fff" />
+                <Ionicons name="wallet-outline" size={16} color={colors.onPrimary} />
                 <Text style={s.manageBtnText}>Manage Accounts</Text>
-                <Ionicons name="arrow-forward" size={16} color="#fff" />
+                <Ionicons name="arrow-forward" size={16} color={colors.onPrimary} />
               </TouchableOpacity>
             </View>
           )}
@@ -308,7 +309,7 @@ export default function DashboardScreen() {
                       {/* Card header */}
                       <View style={s.cardItemTop}>
                         <LinearGradient colors={[c1, c2]} style={s.cardItemBadge} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-                          <Ionicons name="card" size={16} color="rgba(255,255,255,0.9)" />
+                          <Ionicons name="card" size={16} color={colors.onPrimaryAlpha.a90} />
                         </LinearGradient>
                         <View style={{ flex: 1 }}>
                           <Text style={s.cardItemName} numberOfLines={1}>{card.name}</Text>
@@ -346,9 +347,9 @@ export default function DashboardScreen() {
                 })}
               </View>
               <TouchableOpacity style={[s.manageBtn, s.manageBtnViolet, shadow.card]} onPress={() => router.push("/(app)/credit-cards")} activeOpacity={0.85}>
-                <Ionicons name="card-outline" size={16} color="#fff" />
+                <Ionicons name="card-outline" size={16} color={colors.onPrimary} />
                 <Text style={s.manageBtnText}>Manage Cards</Text>
-                <Ionicons name="arrow-forward" size={16} color="#fff" />
+                <Ionicons name="arrow-forward" size={16} color={colors.onPrimary} />
               </TouchableOpacity>
             </View>
           )}
@@ -377,7 +378,7 @@ function EmptyAdd({ icon, title, text, label, onPress }: {
       <View style={[s.emptyAdd, shadow.card]}>
         <Text style={s.emptyAddText}>{text}</Text>
         <TouchableOpacity style={s.emptyAddBtn} onPress={onPress} activeOpacity={0.85}>
-          <Ionicons name="add" size={18} color="#fff" />
+          <Ionicons name="add" size={18} color={colors.onPrimary} />
           <Text style={s.emptyAddBtnText}>{label}</Text>
         </TouchableOpacity>
       </View>
@@ -397,25 +398,25 @@ const s = StyleSheet.create({
     borderBottomLeftRadius: 36,
     borderBottomRightRadius: 36,
   },
-  heroBubble1: { position: "absolute", width: 220, height: 220, borderRadius: 110, backgroundColor: "rgba(255,255,255,0.07)", top: -60, right: -50 },
-  heroBubble2: { position: "absolute", width: 140, height: 140, borderRadius: 70, backgroundColor: "rgba(255,255,255,0.05)", bottom: 10, left: -30 },
+  heroBubble1: { position: "absolute", width: 220, height: 220, borderRadius: 110, backgroundColor: colors.onPrimaryAlpha.a07, top: -60, right: -50 },
+  heroBubble2: { position: "absolute", width: 140, height: 140, borderRadius: 70, backgroundColor: colors.onPrimaryAlpha.a05, bottom: 10, left: -30 },
   heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
-  greeting: { fontSize: 15, fontFamily: fonts.semibold, color: "rgba(255,255,255,0.80)", letterSpacing: 0.2 },
-  netWorth: { fontSize: 40, fontFamily: fonts.extrabold, color: "#fff", letterSpacing: -1.5 },
+  greeting: { fontSize: 15, fontFamily: fonts.semibold, color: colors.onPrimaryAlpha.a80, letterSpacing: 0.2 },
+  netWorth: { fontSize: 40, fontFamily: fonts.extrabold, color: colors.onPrimary, letterSpacing: -1.5 },
   netLabelRow: { flexDirection: "row", alignItems: "center", marginTop: 6, marginBottom: 20, gap: 6 },
-  netLabelDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.6)" },
-  netLabel: { fontSize: 12, fontFamily: fonts.medium, color: "rgba(255,255,255,0.65)" },
+  netLabelDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.onPrimaryAlpha.a60 },
+  netLabel: { fontSize: 12, fontFamily: fonts.medium, color: colors.onPrimaryAlpha.a65 },
   // Hero stat cards
   statRow: { flexDirection: "row", gap: 12 },
-  statCard: { flex: 1, backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
-  statIconWrap: { width: 32, height: 32, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center", marginBottom: 12 },
-  statLabel: { fontSize: 12, fontFamily: fonts.medium, color: "rgba(255,255,255,0.65)", marginBottom: 4 },
-  statAmt: { fontSize: 18, fontFamily: fonts.bold, color: "#fff" },
+  statCard: { flex: 1, backgroundColor: colors.onPrimaryAlpha.a14, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.onPrimaryAlpha.a12 },
+  statIconWrap: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.onPrimaryAlpha.a18, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  statLabel: { fontSize: 12, fontFamily: fonts.medium, color: colors.onPrimaryAlpha.a65, marginBottom: 4 },
+  statAmt: { fontSize: 18, fontFamily: fonts.bold, color: colors.onPrimary },
 
   body: { backgroundColor: colors.bg, paddingTop: 4 },
 
-  alert: { marginHorizontal: 20, marginTop: 18, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "rgba(245,158,11,0.20)", gap: 10 },
-  alertIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: "rgba(245,158,11,0.15)", alignItems: "center", justifyContent: "center" },
+  alert: { marginHorizontal: 20, marginTop: 18, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.warningBorder, gap: 10 },
+  alertIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.warningMid, alignItems: "center", justifyContent: "center" },
   alertTitle: { fontSize: 13, fontFamily: fonts.bold, color: colors.warning },
   alertSub: { fontSize: 11, fontFamily: fonts.medium, color: colors.textSub, marginTop: 1 },
 
@@ -441,12 +442,12 @@ const s = StyleSheet.create({
   emptyAdd: { alignItems: "center", gap: 14, backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.borderSubtle, paddingVertical: 24, paddingHorizontal: 20 },
   emptyAddText: { fontSize: 14, fontFamily: fonts.medium, color: colors.textSub, textAlign: "center" },
   emptyAddBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 22 },
-  emptyAddBtnText: { fontSize: 15, fontFamily: fonts.bold, color: "#fff" },
+  emptyAddBtnText: { fontSize: 15, fontFamily: fonts.bold, color: colors.onPrimary },
 
   manageBtn: { flexDirection: "row", alignItems: "center", marginTop: 12, paddingVertical: 15, paddingHorizontal: 22, borderRadius: 20, gap: 8 },
   manageBtnTeal: { backgroundColor: colors.success },
   manageBtnViolet: { backgroundColor: colors.primary },
-  manageBtnText: { flex: 1, fontSize: 15, fontFamily: fonts.bold, color: "#fff", textAlign: "center" },
+  manageBtnText: { flex: 1, fontSize: 15, fontFamily: fonts.bold, color: colors.onPrimary, textAlign: "center" },
 
   cardItem: {
     backgroundColor: colors.surface, borderRadius: 22, borderWidth: 1, borderColor: colors.borderSubtle,
@@ -479,14 +480,14 @@ const s = StyleSheet.create({
   trialBanner: { marginHorizontal: 20, marginTop: 18, borderRadius: 18, overflow: "hidden" },
   trialBannerGrad: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
   trialBannerLeft: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
-  trialIconWrap: { width: 38, height: 38, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.20)", alignItems: "center", justifyContent: "center" },
-  trialBannerTitle: { fontSize: 13, fontFamily: fonts.bold, color: "#fff" },
-  trialBannerSub: { fontSize: 11, fontFamily: fonts.medium, color: "rgba(255,255,255,0.75)", marginTop: 2 },
-  trialBannerArrow: { width: 32, height: 32, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
+  trialIconWrap: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.onPrimaryAlpha.a20, alignItems: "center", justifyContent: "center" },
+  trialBannerTitle: { fontSize: 13, fontFamily: fonts.bold, color: colors.onPrimary },
+  trialBannerSub: { fontSize: 11, fontFamily: fonts.medium, color: colors.onPrimaryAlpha.a75, marginTop: 2 },
+  trialBannerArrow: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.onPrimaryAlpha.a18, alignItems: "center", justifyContent: "center" },
 
   // Free plan expired banner
-  freeBanner: { marginHorizontal: 20, marginTop: 18, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "rgba(245,158,11,0.20)", gap: 10 },
-  freeIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: "rgba(245,158,11,0.15)", alignItems: "center", justifyContent: "center" },
+  freeBanner: { marginHorizontal: 20, marginTop: 18, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.warningBorder, gap: 10 },
+  freeIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.warningMid, alignItems: "center", justifyContent: "center" },
   freeBannerTitle: { fontSize: 13, fontFamily: fonts.bold, color: colors.warning },
   freeBannerSub: { fontSize: 11, fontFamily: fonts.medium, color: colors.textSub, marginTop: 1 },
 });

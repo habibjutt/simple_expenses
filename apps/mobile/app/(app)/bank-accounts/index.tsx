@@ -4,21 +4,23 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { bankAccounts } from "@simple-expenses/api";
 import { CardSkeleton } from "../../../components/ScreenLoader";
+import { ErrorState } from "../../../components/ErrorState";
 import { formatCurrency } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { colors, fonts } from "../../../lib/theme";
+import { qk } from "../../../lib/query-keys";
 
 export default function BankAccountsScreen() {
   const qc = useQueryClient();
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+      qc.invalidateQueries({ queryKey: qk.bankAccounts.all });
     }, [qc])
   );
 
-  const { data = [], isLoading } = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
+  const { data = [], isLoading, isError, refetch } = useQuery({ queryKey: qk.bankAccounts.all, queryFn: () => bankAccounts.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
 
   return (
     <View style={s.root}>
@@ -29,13 +31,15 @@ export default function BankAccountsScreen() {
             <Text style={s.sub}>{data.length} account{data.length !== 1 ? "s" : ""}</Text>
           </View>
           <TouchableOpacity onPress={() => router.push("/(app)/bank-accounts/form" as never)} style={s.addBtn} activeOpacity={0.8} accessibilityLabel="Add account">
-            <Ionicons name="add" size={24} color="#fff" />
+            <Ionicons name="add" size={24} color={colors.onPrimary} />
           </TouchableOpacity>
         </View>
       </SafeAreaView>
 
       {isLoading && data.length === 0 ? (
         <CardSkeleton count={3} />
+      ) : isError && data.length === 0 ? (
+        <ErrorState message="Couldn't load your bank accounts." onRetry={() => refetch()} />
       ) : (
       <FlatList
         data={data}
@@ -48,7 +52,7 @@ export default function BankAccountsScreen() {
             <Ionicons name="wallet-outline" size={40} color={colors.textMuted} />
             <Text style={s.emptyText}>No bank accounts yet</Text>
             <TouchableOpacity onPress={() => router.push("/(app)/bank-accounts/form" as never)} style={s.emptyBtn} activeOpacity={0.85}>
-              <Ionicons name="add" size={18} color="#fff" />
+              <Ionicons name="add" size={18} color={colors.onPrimary} />
               <Text style={s.emptyBtnText}>Add Account</Text>
             </TouchableOpacity>
           </View>
@@ -122,5 +126,5 @@ const s = StyleSheet.create({
   empty: { alignItems: "center", paddingTop: 80, gap: 12 },
   emptyText: { fontFamily: fonts.regular, color: colors.textSub, fontSize: 14 },
   emptyBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 22 },
-  emptyBtnText: { fontSize: 15, fontFamily: fonts.bold, color: "#fff" },
+  emptyBtnText: { fontSize: 15, fontFamily: fonts.bold, color: colors.onPrimary },
 });

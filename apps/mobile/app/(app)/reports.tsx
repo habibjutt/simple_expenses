@@ -20,6 +20,8 @@ import type {
   ReportBudget,
 } from "@simple-expenses/types";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { ErrorState } from "../../components/ErrorState";
+import { qk } from "../../lib/query-keys";
 import { useCurrency } from "../../hooks/useCurrency";
 import { ExportPlanError, exportTransactionsCsv } from "../../lib/export-csv";
 
@@ -39,24 +41,22 @@ export default function ReportsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["reports-summary"] });
-      qc.invalidateQueries({ queryKey: ["reports-trend"] });
-      qc.invalidateQueries({ queryKey: ["reports-budget"] });
+      qc.invalidateQueries({ queryKey: qk.reports.all });
     }, [qc]),
   );
 
-  const { data: summaryData, isLoading: summaryLoading } = useQuery({
-    queryKey: ["reports-summary", month, year],
+  const { data: summaryData, isLoading: summaryLoading, isError: summaryError, refetch: refetchSummary } = useQuery({
+    queryKey: qk.reports.summary(month, year),
     queryFn: () => reports.summary(month, year),
   });
 
-  const { data: trendData, isLoading: trendLoading } = useQuery({
-    queryKey: ["reports-trend", year],
+  const { data: trendData, isLoading: trendLoading, isError: trendError, refetch: refetchTrend } = useQuery({
+    queryKey: qk.reports.trend(year),
     queryFn: () => reports.trend(year),
   });
 
-  const { data: budgetData, isLoading: budgetLoading } = useQuery({
-    queryKey: ["reports-budget", month, year],
+  const { data: budgetData, isLoading: budgetLoading, isError: budgetError, refetch: refetchBudget } = useQuery({
+    queryKey: qk.reports.budget(month, year),
     queryFn: () => reports.budget(month, year),
   });
 
@@ -118,6 +118,16 @@ export default function ReportsScreen() {
     (activeTab === "trend" && trendLoading) ||
     (activeTab === "budget" && budgetLoading);
 
+  const failed =
+    (activeTab === "summary" && summaryError && !summaryData) ||
+    (activeTab === "trend" && trendError && !trendData) ||
+    (activeTab === "budget" && budgetError && !budgetData);
+  function retry() {
+    if (activeTab === "summary") void refetchSummary();
+    else if (activeTab === "trend") void refetchTrend();
+    else void refetchBudget();
+  }
+
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
       <View style={s.header}>
@@ -178,6 +188,8 @@ export default function ReportsScreen() {
           <View style={s.center}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
+        ) : failed ? (
+          <ErrorState message="Couldn't load this report." onRetry={retry} />
         ) : activeTab === "summary" ? (
           <SummaryTab data={summaryData} />
         ) : activeTab === "trend" ? (
@@ -466,7 +478,7 @@ const s = StyleSheet.create({
     color: colors.textSub,
   },
   tabTextActive: {
-    color: "#fff",
+    color: colors.onPrimary,
   },
 
   /* Date Nav */

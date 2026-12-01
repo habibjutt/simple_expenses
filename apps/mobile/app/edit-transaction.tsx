@@ -23,6 +23,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import AuthButton from "../components/AuthButton";
 import RecurringFields from "../components/RecurringFields";
 import { colors, fonts } from "../lib/theme";
+import { invalidateMoney, qk } from "../lib/query-keys";
 
 type TxType = "expense" | "income";
 
@@ -86,8 +87,8 @@ export default function EditTransactionScreen() {
   const [showDatePicker, setShowDatePicker]          = useState(false);
   const [catModalOpen, setCatModalOpen]              = useState(false);
 
-  const { data: categoriesList = [] } = useQuery<Category[]>({
-    queryKey: ["categories", txType],
+  const { data: categoriesList = [], isError: catsError, refetch: refetchCats } = useQuery<Category[]>({
+    queryKey: qk.categories.byType(txType),
     queryFn: () => categoriesApi.list(txType),
     // "Transfer" is only for transfers, which can't be edited here
     select: (d) =>
@@ -108,10 +109,7 @@ export default function EditTransactionScreen() {
   const updateMutation = useMutation({
     mutationFn: (payload: UpdateTransactionInput) => txApi.update(params.id, payload),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+      invalidateMoney(qc);
       Alert.alert("Saved", "Transaction updated!", [
         { text: "OK", onPress: () => router.back() },
       ]);
@@ -123,7 +121,8 @@ export default function EditTransactionScreen() {
     mutationFn: (next: boolean) => txApi.setRecurringActive(params.id, next),
     onSuccess: (tx) => {
       setActive(tx.isRecurringActive !== false);
-      qc.invalidateQueries({ queryKey: ["transactions"] });
+      // Pausing or resuming moves no money
+      qc.invalidateQueries({ queryKey: qk.transactions.all });
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
@@ -185,6 +184,19 @@ export default function EditTransactionScreen() {
             </TouchableOpacity>
             <Text style={s.title}>Edit Transaction</Text>
           </View>
+
+          {catsError && (
+            <TouchableOpacity
+              onPress={() => { refetchCats(); }}
+              activeOpacity={0.8}
+              style={{ marginHorizontal: 20, marginBottom: 12, padding: 12, borderRadius: 14, backgroundColor: colors.dangerDim }}
+              accessibilityLabel="Retry"
+            >
+              <Text style={{ color: colors.danger, fontFamily: fonts.semibold, fontSize: 13 }}>
+                Couldn't load categories. Tap to retry.
+              </Text>
+            </TouchableOpacity>
+          )}
 
           {/* Type selector */}
           <View style={s.section}>
@@ -443,7 +455,7 @@ const s = StyleSheet.create({
   catDot: { width: 10, height: 10, borderRadius: 5 },
 
   /* Category modal */
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" },
+  overlay: { flex: 1, backgroundColor: colors.scrim, justifyContent: "flex-end" },
   sheet: {
     backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28,
     paddingTop: 12, paddingBottom: 32, paddingHorizontal: 20,

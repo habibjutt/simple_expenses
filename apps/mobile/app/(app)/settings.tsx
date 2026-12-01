@@ -20,6 +20,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { tokenManager } from "../../lib/auth-token";
 import { endSession, signOut } from "../../lib/api";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { qk } from "../../lib/query-keys";
+import { ErrorState } from "../../components/ErrorState";
 import { ApiError, auth } from "@simple-expenses/api";
 import type { DeleteAccountInfo } from "@simple-expenses/api";
 import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
@@ -118,7 +120,7 @@ function EditNameModal({
               <Text style={s.btnCancelText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.btnPrimary} onPress={handleSave} disabled={saving}>
-              {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.btnPrimaryText}>Save</Text>}
+              {saving ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <Text style={s.btnPrimaryText}>Save</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -175,7 +177,7 @@ function ChangePasswordModal({ visible, onClose }: { visible: boolean; onClose: 
               <Text style={s.btnCancelText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.btnPrimary} onPress={handleSave} disabled={saving}>
-              {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.btnPrimaryText}>Change</Text>}
+              {saving ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <Text style={s.btnPrimaryText}>Change</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -280,7 +282,7 @@ function DeleteAccountModal({
               <Text style={s.btnCancelText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[s.btnPrimary, { backgroundColor: colors.danger }, !canDelete && { opacity: 0.5 }]} onPress={handleDelete} disabled={!canDelete}>
-              {deleting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.btnPrimaryText}>Delete</Text>}
+              {deleting ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <Text style={s.btnPrimaryText}>Delete</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -378,7 +380,7 @@ function ReminderDaysPickerModal({
     setSaving(days);
     try {
       await auth.updateBillReminderDays(days);
-      qc.invalidateQueries({ queryKey: ["notifications"] });
+      qc.invalidateQueries({ queryKey: qk.notifications.all });
       onSelect(days);
       onClose();
     } catch (e: unknown) {
@@ -429,6 +431,7 @@ export default function SettingsScreen() {
   const qc = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   // Modal states
   const [nameModal, setNameModal] = useState(false);
@@ -440,8 +443,9 @@ export default function SettingsScreen() {
   const loadData = useCallback(async () => {
     try {
       setUser(await auth.me());
+      setLoadError(false);
     } catch {
-      // ignore — will show fallbacks
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -466,7 +470,7 @@ export default function SettingsScreen() {
     <View style={s.root}>
       {/* Header */}
       <LinearGradient
-        colors={["#34D399", colors.primary, "#15803D"]}
+        colors={[colors.primaryLight, colors.primary, colors.primaryDark]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[s.header, { paddingTop: insets.top + 20 }]}
@@ -477,6 +481,11 @@ export default function SettingsScreen() {
       </LinearGradient>
 
       <ScrollView style={s.scroll} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        {loadError && !user && (
+          <View style={{ height: 190 }}>
+            <ErrorState message="Couldn't load your profile." onRetry={loadData} />
+          </View>
+        )}
         {/* Profile */}
         <SectionCard title="PROFILE">
           <SettingsRow
@@ -491,8 +500,8 @@ export default function SettingsScreen() {
           <Divider />
           <SettingsRow
             icon="lock-closed-outline"
-            iconBg="rgba(99,102,241,0.10)"
-            iconColor="#6366f1"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
             label="Change Password"
             sublabel="Update your account password"
             onPress={() => setPwModal(true)}
@@ -525,8 +534,8 @@ export default function SettingsScreen() {
         <SectionCard title="NOTIFICATIONS">
           <SettingsRow
             icon="notifications-outline"
-            iconBg="rgba(99,102,241,0.10)"
-            iconColor="#6366f1"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
             label="Bill Due Reminder"
             sublabel={`Email reminder: ${REMINDER_OPTIONS.find((o) => o.value === (user?.billReminderDays ?? 1))?.label ?? "1 day before"}`}
             onPress={() => setReminderModal(true)}
@@ -564,8 +573,8 @@ export default function SettingsScreen() {
           <Divider />
           <SettingsRow
             icon="swap-horizontal-outline"
-            iconBg="rgba(99,102,241,0.10)"
-            iconColor="#6366f1"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
             label="Transactions"
             sublabel="Browse all transactions"
             onPress={() => router.push("/(app)/transactions")}
@@ -588,8 +597,8 @@ export default function SettingsScreen() {
         <SectionCard title="APP">
           <SettingsRow
             icon="information-circle-outline"
-            iconBg="rgba(99,102,241,0.10)"
-            iconColor="#6366f1"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
             label="About Fixpenses"
             sublabel="Version 1.0.0"
             rightEl={<Text style={s.versionBadge}>v1.0</Text>}
@@ -636,7 +645,7 @@ export default function SettingsScreen() {
         onSelect={(c) => {
           setUser((prev) => prev ? { ...prev, preferredCurrency: c } : prev);
           // Every screen that formats money reads the currency from ["me"]
-          qc.invalidateQueries({ queryKey: ["me"] });
+          qc.invalidateQueries({ queryKey: qk.me });
         }}
       />
       <ReminderDaysPickerModal
@@ -663,9 +672,9 @@ const s = StyleSheet.create({
     borderBottomRightRadius: 38,
     overflow: "hidden",
   },
-  headerBubble: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(255,255,255,0.07)", top: -40, right: -30 },
-  headerTitle: { fontSize: 32, fontFamily: fonts.extrabold, color: "#fff", letterSpacing: -1, marginBottom: 4 },
-  headerSub: { fontSize: 13, color: "rgba(255,255,255,0.70)", fontFamily: fonts.medium },
+  headerBubble: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: colors.onPrimaryFaint, top: -40, right: -30 },
+  headerTitle: { fontSize: 32, fontFamily: fonts.extrabold, color: colors.onPrimary, letterSpacing: -1, marginBottom: 4 },
+  headerSub: { fontSize: 13, color: colors.onPrimaryDim, fontFamily: fonts.medium },
 
   scroll: { flex: 1 },
 
@@ -682,7 +691,7 @@ const s = StyleSheet.create({
   versionBadge: { fontSize: 12, fontFamily: fonts.bold, color: colors.primary, backgroundColor: colors.primaryDim, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 },
 
   // Modals
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "center", alignItems: "center" },
+  modalOverlay: { flex: 1, backgroundColor: colors.scrim, justifyContent: "center", alignItems: "center" },
   modalCard: { backgroundColor: colors.surface, borderRadius: 26, padding: 24, width: "85%", maxWidth: 360 },
   modalTitle: { fontSize: 18, fontFamily: fonts.bold, color: colors.text, marginBottom: 16 },
   modalButtons: { flexDirection: "row", gap: 12, marginTop: 20 },
@@ -707,7 +716,7 @@ const s = StyleSheet.create({
   btnCancel: { flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: "center", backgroundColor: colors.bg },
   btnCancelText: { fontSize: 15, fontFamily: fonts.semibold, color: colors.textSub },
   btnPrimary: { flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: "center", backgroundColor: colors.primary },
-  btnPrimaryText: { fontSize: 15, fontFamily: fonts.semibold, color: "#fff" },
+  btnPrimaryText: { fontSize: 15, fontFamily: fonts.semibold, color: colors.onPrimary },
 
   // Currency picker
   currencyCard: { backgroundColor: colors.surface, borderRadius: 26, padding: 20, width: "90%", maxWidth: 400, maxHeight: "70%" },

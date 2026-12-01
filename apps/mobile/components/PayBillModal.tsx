@@ -5,17 +5,7 @@ import { bankAccounts, invoices } from "@simple-expenses/api";
 import type { Invoice } from "@simple-expenses/types";
 import { formatCurrency } from "@simple-expenses/utils";
 import { colors, fonts } from "../lib/theme";
-
-/** The queries a payment changes: balances, bills and the dashboard. */
-export function invalidateAfterBillChange(qc: ReturnType<typeof useQueryClient>) {
-  // "notifications" is the dashboard bell's bill list
-  for (const key of [
-    "credit-cards", "bank-accounts", "dashboard", "all-invoices", "invoices", "transactions",
-    "reports-summary", "reports-trend", "reports-budget", "notifications",
-  ]) {
-    qc.invalidateQueries({ queryKey: [key] });
-  }
-}
+import { invalidateMoney, qk } from "../lib/query-keys";
 
 /** True for a stored bill that has a payment on it, which can be undone. */
 export function canUnpay(bill: Invoice): boolean {
@@ -27,7 +17,7 @@ export function useUnpayBill() {
   const qc = useQueryClient();
   const mutation = useMutation({
     mutationFn: (id: string) => invoices.unpay(id),
-    onSuccess: () => invalidateAfterBillChange(qc),
+    onSuccess: () => invalidateMoney(qc),
     onError: (e: Error) => Alert.alert("Couldn't undo payment", e.message),
   });
   function confirmUnpay(bill: Invoice) {
@@ -52,7 +42,7 @@ export function useUnpayBill() {
 export default function PayBillModal({ bill, onClose }: { bill: Invoice | null; onClose: () => void }) {
   const qc = useQueryClient();
   const { data: accounts = [] } = useQuery({
-    queryKey: ["bank-accounts"],
+    queryKey: qk.bankAccounts.all,
     queryFn: () => bankAccounts.list(),
     enabled: !!bill,
   });
@@ -83,7 +73,7 @@ export default function PayBillModal({ bill, onClose }: { bill: Invoice | null; 
       });
     },
     onSuccess: () => {
-      invalidateAfterBillChange(qc);
+      invalidateMoney(qc);
       onClose();
     },
     onError: (e: Error) => setError(e.message),
@@ -147,7 +137,7 @@ export default function PayBillModal({ bill, onClose }: { bill: Invoice | null; 
 }
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "center", padding: 24 },
+  backdrop: { flex: 1, backgroundColor: colors.scrim, justifyContent: "center", padding: 24 },
   sheet: { backgroundColor: colors.surface, borderRadius: 22, padding: 20 },
   title: { fontSize: 18, fontFamily: fonts.bold, color: colors.text },
   sub: { fontSize: 13, fontFamily: fonts.regular, color: colors.textSub, marginTop: 4 },
@@ -164,5 +154,5 @@ const s = StyleSheet.create({
   cancel: { backgroundColor: colors.surface2 },
   cancelText: { color: colors.text, fontFamily: fonts.bold, fontSize: 14 },
   ok: { backgroundColor: colors.primary },
-  okText: { color: "#fff", fontFamily: fonts.bold, fontSize: 14 },
+  okText: { color: colors.onPrimary, fontFamily: fonts.bold, fontSize: 14 },
 });

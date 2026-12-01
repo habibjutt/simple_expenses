@@ -11,7 +11,9 @@ import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBil
 import { billHref } from "../../../lib/bill-route";
 import { BILL_PAYMENT_NOTE, isBillPayment } from "../../../lib/bill-payment";
 import { LinearGradient } from "expo-linear-gradient";
-import { colors, fonts, shadow } from "../../../lib/theme";
+import { ErrorState } from "../../../components/ErrorState";
+import { colors, fonts, shadow, gradients } from "../../../lib/theme";
+import { invalidateMoney, qk } from "../../../lib/query-keys";
 
 function getOrdinal(n: number) {
   const s = ["th", "st", "nd", "rd"];
@@ -39,14 +41,14 @@ export default function CreditCardDetailScreen() {
   const [selectedEnd, setSelectedEnd] = useState<string | null>(null);
 
   /* ── Data queries ── */
-  const { data: card } = useQuery({
-    queryKey: ["credit-cards", id],
+  const { data: card, isError: cardError, refetch: refetchCard } = useQuery({
+    queryKey: qk.creditCards.detail(id),
     queryFn: () => creditCards.get(id),
     enabled: !!id,
   });
 
-  const { data: allInvoices = [], isLoading: allInvoicesLoading } = useQuery({
-    queryKey: ["invoices", id],
+  const { data: allInvoices = [], isLoading: allInvoicesLoading, isError: invoicesError, refetch: refetchInvoices } = useQuery({
+    queryKey: qk.invoices.list(id),
     queryFn: () => invoices.list(id),
     enabled: !!id,
   });
@@ -94,7 +96,7 @@ export default function CreditCardDetailScreen() {
   // The transactions list is per calendar month, so fetch the one or two
   // months the window spans and keep what falls inside it
   const { data: periodTx = [] } = useQuery<Transaction[]>({
-    queryKey: ["transactions", "cc", id, billWindow?.after ?? null, billWindow?.upTo ?? null],
+    queryKey: qk.transactions.cardWindow(id, billWindow?.after ?? null, billWindow?.upTo ?? null),
     queryFn: async () => {
       if (!billWindow) {
         const n = new Date();
@@ -134,10 +136,7 @@ export default function CreditCardDetailScreen() {
   const deleteMutation = useMutation({
     mutationFn: (txId: string) => txApi.delete(txId),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+      invalidateMoney(qc);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
@@ -163,12 +162,8 @@ export default function CreditCardDetailScreen() {
     onSuccess: () => {
       router.canGoBack() ? router.back() : router.replace("/(app)/credit-cards");
       // Its transactions and bills went with it
-      qc.removeQueries({ queryKey: ["credit-cards", id] });
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["invoices"] });
-      qc.invalidateQueries({ queryKey: ["all-invoices"] });
+      qc.removeQueries({ queryKey: qk.creditCards.detail(id) });
+      invalidateMoney(qc);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
@@ -199,7 +194,17 @@ export default function CreditCardDetailScreen() {
     });
   }
 
-  if (!card) return null;
+  if (!card || (invoicesError && allInvoices.length === 0)) {
+    if (!cardError && !invoicesError) return null;
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <ErrorState
+          message="Couldn't load this card."
+          onRetry={() => { if (cardError) refetchCard(); if (invoicesError) refetchInvoices(); }}
+        />
+      </View>
+    );
+  }
 
   const usedPercent = Math.min(100, ((card.cardLimit - card.availableBalance) / card.cardLimit) * 100);
   const availPercent = Math.max(0, 100 - usedPercent);
@@ -209,7 +214,7 @@ export default function CreditCardDetailScreen() {
     <>
       {/* Card summary hero */}
       <LinearGradient
-        colors={["#34D399", "#1A9E5C", "#15803D"]}
+        colors={gradients.hero}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={st.hero}
@@ -350,7 +355,7 @@ export default function CreditCardDetailScreen() {
               style={{ backgroundColor: colors.primary, borderRadius: 14, padding: 12, alignItems: "center", marginTop: 16 }}
               onPress={() => setPaying(activeInvoice)}
             >
-              <Text style={{ color: "#fff", fontSize: 14, fontFamily: fonts.bold }}>
+              <Text style={{ color: colors.onPrimary, fontSize: 14, fontFamily: fonts.bold }}>
                 Pay {formatCurrency(activeInvoice.remainingAmount, card.currency)}
               </Text>
             </TouchableOpacity>
@@ -495,18 +500,18 @@ const st = StyleSheet.create({
 
   /* Hero */
   hero: { marginHorizontal: 20, marginBottom: 20, borderRadius: 28, padding: 28 },
-  heroLabel: { color: "rgba(255,255,255,0.75)", fontSize: 14, fontFamily: fonts.medium, marginBottom: 6 },
-  heroBalance: { color: "#fff", fontFamily: fonts.extrabold, fontSize: 36, letterSpacing: -0.5, marginBottom: 20 },
+  heroLabel: { color: colors.onPrimaryAlpha.a75, fontSize: 14, fontFamily: fonts.medium, marginBottom: 6 },
+  heroBalance: { color: colors.onPrimary, fontFamily: fonts.extrabold, fontSize: 36, letterSpacing: -0.5, marginBottom: 20 },
   progressRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 6 },
-  progressBg: { flex: 1, backgroundColor: "rgba(255,255,255,0.25)", borderRadius: 99, height: 8 },
-  progressFill: { backgroundColor: "#fff", borderRadius: 99, height: 8 },
-  progressPct: { fontSize: 13, fontFamily: fonts.bold, color: "rgba(255,255,255,0.85)", minWidth: 36, textAlign: "right" },
+  progressBg: { flex: 1, backgroundColor: colors.onPrimaryAlpha.a25, borderRadius: 99, height: 8 },
+  progressFill: { backgroundColor: colors.onPrimary, borderRadius: 99, height: 8 },
+  progressPct: { fontSize: 13, fontFamily: fonts.bold, color: colors.onPrimaryAlpha.a85, minWidth: 36, textAlign: "right" },
   heroRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 20 },
-  heroMeta: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontFamily: fonts.medium },
+  heroMeta: { color: colors.onPrimaryAlpha.a75, fontSize: 13, fontFamily: fonts.medium },
   heroStats: { flexDirection: "row", gap: 10 },
-  heroPill: { flex: 1, backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 16, paddingVertical: 12, paddingHorizontal: 10, alignItems: "center" },
-  heroStatLabel: { color: "rgba(255,255,255,0.65)", fontSize: 11, fontFamily: fonts.medium, marginBottom: 4 },
-  heroStatValue: { color: "#fff", fontFamily: fonts.bold, fontSize: 15 },
+  heroPill: { flex: 1, backgroundColor: colors.onPrimaryAlpha.a15, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 10, alignItems: "center" },
+  heroStatLabel: { color: colors.onPrimaryAlpha.a65, fontSize: 11, fontFamily: fonts.medium, marginBottom: 4 },
+  heroStatValue: { color: colors.onPrimary, fontFamily: fonts.bold, fontSize: 15 },
 
   /* Month navigator */
   monthNav: {

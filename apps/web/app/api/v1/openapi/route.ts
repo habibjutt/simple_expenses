@@ -430,7 +430,12 @@ const spec = {
             },
           },
         },
-        responses: { "201": { description: "Created" } },
+        responses: {
+          "201": { description: "Created" },
+          "400": { description: "Invalid body" },
+          "403": { description: "Plan limit reached" },
+          "503": { description: "The server is busy; retry after the Retry-After seconds. Nothing was changed" },
+        },
       },
     },
     "/bank-accounts/{id}": {
@@ -552,7 +557,12 @@ const spec = {
             },
           },
         },
-        responses: { "201": { description: "Created" } },
+        responses: {
+          "201": { description: "Created" },
+          "400": { description: "Invalid body" },
+          "403": { description: "Plan limit reached" },
+          "503": { description: "The server is busy; retry after the Retry-After seconds. Nothing was changed" },
+        },
       },
     },
     "/transactions/export": {
@@ -615,7 +625,12 @@ const spec = {
             },
           },
         },
-        responses: { "200": { description: "Transfer complete" } },
+        responses: {
+          "200": { description: "Transfer complete" },
+          "400": { description: "Invalid body" },
+          "404": { description: "Account not found" },
+          "503": { description: "The server is busy; retry after the Retry-After seconds. Nothing was changed" },
+        },
       },
     },
     "/transactions/{id}": {
@@ -750,6 +765,7 @@ const spec = {
           "200": { description: "{ success, amount, invoice }" },
           "400": { description: "Invalid body, amount or funds" },
           "404": { description: "Card or account not found" },
+          "503": { description: "The server is busy; retry after the Retry-After seconds. Nothing was changed" },
         },
       },
     },
@@ -837,17 +853,41 @@ const spec = {
             },
           },
         },
-        responses: { "201": { description: "Created" } },
+        responses: {
+          "201": { description: "Created" },
+          "400": { description: "Invalid body" },
+          "409": { description: "The user already has a category with that name" },
+        },
       },
     },
     "/categories/seed": {
       post: {
         tags: ["Categories"],
-        summary: "Seed default categories (only works if no categories exist)",
-        responses: { "201": { description: "Seeded" } },
+        summary: "Add the default categories if the user has none (sign-up already does; a fallback)",
+        responses: { "200": { description: "{ seeded } - how many categories were added; 0 if the user already has categories" } },
       },
     },
     "/categories/{id}": {
+      get: {
+        tags: ["Categories"],
+        summary:
+          "Get a category with how many transactions and spending limits use its name",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "The category plus transactionCount and spendingLimitCount",
+          },
+          "404": { description: "Category not found" },
+        },
+      },
       put: {
         tags: ["Categories"],
         summary: "Update category",
@@ -874,7 +914,12 @@ const spec = {
             },
           },
         },
-        responses: { "200": { description: "Updated" } },
+        responses: {
+          "200": { description: "Updated" },
+          "400": { description: "Invalid body" },
+          "404": { description: "Category not found" },
+          "409": { description: "The user already has a category with that name" },
+        },
       },
       delete: {
         tags: ["Categories"],
@@ -887,7 +932,11 @@ const spec = {
             schema: { type: "string" },
           },
         ],
-        responses: { "204": { description: "Deleted" } },
+        responses: {
+          "204": { description: "Deleted" },
+          "400": { description: "The Transfer category can't be deleted" },
+          "404": { description: "Category not found" },
+        },
       },
     },
     "/spending-limits": {
@@ -1127,6 +1176,43 @@ const spec = {
           },
           "400": { description: "Bad request" },
           "401": { description: "Unauthorized" },
+        },
+      },
+    },
+    "/dashboard": {
+      get: {
+        tags: ["Dashboard"],
+        summary:
+          "Cards, accounts, bills due this month and upcoming bills, with the preferred currency and headline totals",
+        responses: { "200": { description: "Dashboard data" } },
+      },
+    },
+    "/notifications/dismiss": {
+      post: {
+        tags: ["Notifications"],
+        summary: "Mark one bill notification, or all of them, as read",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                description: "Send either id or all, not both",
+                properties: {
+                  id: {
+                    type: "string",
+                    description: "A bill's notificationKey",
+                  },
+                  all: { type: "boolean", enum: [true] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "{ success: true }" },
+          "400": { description: "Invalid body" },
+          "404": { description: "The id isn't one of the user's notifications" },
         },
       },
     },

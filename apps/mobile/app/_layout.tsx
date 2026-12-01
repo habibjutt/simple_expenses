@@ -23,7 +23,6 @@ import SplashScreenView from "../components/SplashScreen";
 try { SplashScreen.preventAutoHideAsync(); } catch {}
 
 initApiClient();
-initRevenueCat();
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -34,6 +33,12 @@ export default function RootLayout() {
     Nunito_800ExtraBold,
   });
   const [showSplash, setShowSplash] = useState(true);
+
+  // Purchases are set up in the background: the app never waits for the store,
+  // and initRevenueCat() catches its own failures.
+  useEffect(() => {
+    void initRevenueCat();
+  }, []);
 
   useEffect(() => {
     if (fontsLoaded) SplashScreen.hideAsync().catch(() => {});

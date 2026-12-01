@@ -20,7 +20,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { categories as categoriesApi } from "@simple-expenses/api";
 import type { Category, CreateCategoryInput } from "@simple-expenses/types";
+import { ErrorState } from "../../components/ErrorState";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { qk, invalidateCategories } from "../../lib/query-keys";
 import { CATEGORY_COLORS, CATEGORY_ICON_GROUPS, categoryIcon } from "../../lib/category-icons";
 
 const TYPES: { value: CreateCategoryInput["type"]; label: string }[] = [
@@ -28,9 +30,6 @@ const TYPES: { value: CreateCategoryInput["type"]; label: string }[] = [
   { value: "income", label: "Income" },
   { value: "both", label: "Both" },
 ];
-
-/** Every category query: the pickers on the transaction screens key on "categories". */
-const isCategoryKey = (q: { queryKey: readonly unknown[] }) => String(q.queryKey[0]).startsWith("categor");
 
 // ---------------------------------------------------------------------------
 // Create / edit form
@@ -69,10 +68,8 @@ function CategoryFormModal({
     mutationFn: (input: CreateCategoryInput) =>
       category ? categoriesApi.update(category.id, input) : categoriesApi.create(input),
     onSuccess: () => {
-      qc.invalidateQueries({ predicate: isCategoryKey });
-      // A rename also renames the category on transactions and budgets
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["spending-limits"] });
+      // Also refreshes transactions and budgets, which show the category's name
+      invalidateCategories(qc);
       onClose();
     },
     // The server's message: a taken name, the reserved "Transfer", and so on
@@ -147,7 +144,7 @@ function CategoryFormModal({
                         accessibilityLabel={lucide}
                         style={[s.iconCell, active && { backgroundColor: color, borderColor: color }]}
                       >
-                        <Ionicons name={ion} size={20} color={active ? "#fff" : colors.textSub} />
+                        <Ionicons name={ion} size={20} color={active ? colors.onPrimary : colors.textSub} />
                       </TouchableOpacity>
                     );
                   })}
@@ -162,9 +159,9 @@ function CategoryFormModal({
               onPress={submit}
               disabled={save.isPending}
             >
-              <LinearGradient colors={[colors.primary, "#15803D"]} style={s.submitGrad}>
+              <LinearGradient colors={[colors.primary, colors.primaryDark]} style={s.submitGrad}>
                 {save.isPending ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator color={colors.onPrimary} />
                 ) : (
                   <Text style={s.submitText}>{category ? "Save Changes" : "Create Category"}</Text>
                 )}
@@ -187,14 +184,14 @@ export default function CategoriesScreen() {
   const [formOpen, setFormOpen] = useState(false);
 
   const { data = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["categories", "all"],
+    queryKey: qk.categories.byType(),
     queryFn: () => categoriesApi.list(),
   });
   const sorted = [...data].sort((a, b) => a.name.localeCompare(b.name));
 
   const remove = useMutation({
     mutationFn: (id: string) => categoriesApi.delete(id),
-    onSuccess: () => qc.invalidateQueries({ predicate: isCategoryKey }),
+    onSuccess: () => invalidateCategories(qc),
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
@@ -244,12 +241,7 @@ export default function CategoriesScreen() {
       {isLoading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
       ) : isError ? (
-        <View style={s.empty}>
-          <Text style={s.emptyText}>Couldn't load categories.</Text>
-          <TouchableOpacity onPress={() => refetch()}>
-            <Text style={s.retry}>Retry</Text>
-          </TouchableOpacity>
-        </View>
+        <ErrorState message="Couldn't load categories." onRetry={() => void refetch()} />
       ) : (
         <FlatList
           data={sorted}
@@ -303,11 +295,9 @@ const s = StyleSheet.create({
   rowIcon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   rowName: { fontSize: 15, fontFamily: fonts.bold, color: colors.text },
   rowType: { fontSize: 12, fontFamily: fonts.regular, color: colors.textSub, textTransform: "capitalize" },
-  empty: { alignItems: "center", paddingTop: 60, gap: 8 },
   emptyText: { fontFamily: fonts.regular, color: colors.textSub, fontSize: 14 },
-  retry: { fontFamily: fonts.bold, color: colors.primary, fontSize: 14 },
 
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  overlay: { flex: 1, backgroundColor: colors.scrimHeavy, justifyContent: "flex-end" },
   sheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: 26,
@@ -360,5 +350,5 @@ const s = StyleSheet.create({
   error: { color: colors.danger, fontFamily: fonts.medium, fontSize: 13, marginTop: 14 },
   submitBtn: { marginTop: 20, borderRadius: 16, overflow: "hidden" },
   submitGrad: { paddingVertical: 14, alignItems: "center", justifyContent: "center" },
-  submitText: { color: "#fff", fontSize: 15, fontFamily: fonts.bold },
+  submitText: { color: colors.onPrimary, fontSize: 15, fontFamily: fonts.bold },
 });

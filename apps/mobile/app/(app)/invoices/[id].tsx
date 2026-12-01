@@ -8,8 +8,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { bankAccounts, creditCards, invoices, transactions as txApi } from "@simple-expenses/api";
 import type { Invoice, Transaction } from "@simple-expenses/types";
 import { formatCurrency, formatDate, formatShortDateUTC, toUTCISODate } from "@simple-expenses/utils";
-import PayBillModal, { canUnpay, invalidateAfterBillChange, useUnpayBill } from "../../../components/PayBillModal";
-import { colors, fonts } from "../../../lib/theme";
+import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBillModal";
+import { colors, fonts, gradients } from "../../../lib/theme";
+import { invalidateMoney, qk } from "../../../lib/query-keys";
 
 /** A UTC-midnight bill date shown as its UTC calendar day. */
 function formatDateUTC(date: string) {
@@ -36,7 +37,7 @@ export default function InvoiceDetailScreen() {
   const todayISO = toUTCISODate(new Date());
 
   const { data: bill, isLoading, error, refetch } = useQuery<Invoice>({
-    queryKey: ["invoices", "detail", id, cardId ?? null, periodEnd ?? null],
+    queryKey: qk.invoices.detail(id, cardId ?? null, periodEnd ?? null),
     queryFn: async () => {
       if (id && id !== "open") {
         try {
@@ -55,14 +56,14 @@ export default function InvoiceDetailScreen() {
   });
 
   const cardQuery = useQuery({
-    queryKey: ["credit-cards", bill?.creditCardId],
+    queryKey: qk.creditCards.detail(bill?.creditCardId),
     queryFn: () => creditCards.get(bill!.creditCardId),
     enabled: !!bill,
     retry: (count, e) => count < 2 && !/not found/i.test(e.message),
   });
   const card = cardQuery.data;
   const { data: accounts = [] } = useQuery({
-    queryKey: ["bank-accounts"],
+    queryKey: qk.bankAccounts.all,
     queryFn: () => bankAccounts.list(),
     enabled: !!bill?.paidFromBankAccountId,
   });
@@ -80,7 +81,7 @@ export default function InvoiceDetailScreen() {
   }, [bill, card]);
 
   const { data: purchases = [], isLoading: txLoading } = useQuery<Transaction[]>({
-    queryKey: ["transactions", "cc", bill?.creditCardId, billWindow?.after, billWindow?.upTo, "bill-detail"],
+    queryKey: qk.transactions.cardWindow(bill?.creditCardId, billWindow?.after ?? null, billWindow?.upTo ?? null),
     queryFn: async () => {
       const w = billWindow!;
       const months = new Map<string, { month: number; year: number }>();
@@ -105,7 +106,7 @@ export default function InvoiceDetailScreen() {
   const remove = useMutation({
     mutationFn: (invoiceId: string) => invoices.delete(invoiceId),
     onSuccess: () => {
-      invalidateAfterBillChange(qc);
+      invalidateMoney(qc);
       router.back();
     },
     onError: (e: Error) => Alert.alert("Couldn't delete invoice", e.message),
@@ -134,13 +135,13 @@ export default function InvoiceDetailScreen() {
   return (
     <View style={s.root}>
       <LinearGradient
-        colors={["#34D399", colors.primary]}
+        colors={gradients.heroSoft}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[s.hero, { paddingTop: insets.top + 16 }]}
       >
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn} accessibilityLabel="Back">
-          <Ionicons name="arrow-back" size={18} color="#fff" />
+          <Ionicons name="arrow-back" size={18} color={colors.onPrimary} />
         </TouchableOpacity>
         <Text style={s.title}>{bill?.creditCard.name ?? "Bill"}</Text>
         {bill && (
@@ -268,13 +269,13 @@ function Line({ label, value, color, bold }: { label: string; value: string; col
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   hero: { paddingHorizontal: 24, paddingBottom: 24, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-  backBtn: { width: 36, height: 36, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center", marginBottom: 16 },
-  title: { fontSize: 26, fontFamily: fonts.extrabold, color: "#fff", letterSpacing: -0.5 },
-  subtitle: { fontSize: 14, fontFamily: fonts.regular, color: "rgba(255,255,255,0.8)", marginTop: 4 },
+  backBtn: { width: 36, height: 36, borderRadius: 20, backgroundColor: colors.onPrimaryAlpha.a20, alignItems: "center", justifyContent: "center", marginBottom: 16 },
+  title: { fontSize: 26, fontFamily: fonts.extrabold, color: colors.onPrimary, letterSpacing: -0.5 },
+  subtitle: { fontSize: 14, fontFamily: fonts.regular, color: colors.onPrimaryAlpha.a80, marginTop: 4 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   errorText: { color: colors.danger, fontSize: 14, fontFamily: fonts.regular, textAlign: "center" },
   retry: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.primary },
-  retryText: { color: "#fff", fontFamily: fonts.bold, fontSize: 14 },
+  retryText: { color: colors.onPrimary, fontFamily: fonts.bold, fontSize: 14 },
   content: { padding: 20, paddingBottom: 48 },
   panel: { backgroundColor: colors.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
@@ -289,7 +290,7 @@ const s = StyleSheet.create({
   paidFrom: { fontSize: 12, fontFamily: fonts.regular, color: colors.textSub, marginTop: 10 },
   btn: { borderRadius: 14, padding: 13, alignItems: "center", marginBottom: 10 },
   payBtn: { backgroundColor: colors.primary },
-  payText: { color: "#fff", fontSize: 14, fontFamily: fonts.bold },
+  payText: { color: colors.onPrimary, fontSize: 14, fontFamily: fonts.bold },
   dangerBtn: { borderWidth: 1, borderColor: colors.danger },
   dangerText: { color: colors.danger, fontSize: 14, fontFamily: fonts.bold },
   section: { fontSize: 16, fontFamily: fonts.bold, color: colors.text, marginTop: 14, marginBottom: 10 },

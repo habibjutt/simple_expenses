@@ -573,26 +573,26 @@ Each task here adds a screen on top of API work done earlier. Verify each one in
 
 ## Phase 6: Mobile code quality
 
-- [ ] **Task 6.1: Zero TypeScript errors (QA-1).**
+- [x] **Task 6.1: Zero TypeScript errors (QA-1).**
   - Fix the login/signup `ControlledInput` generics and the `marginVertical` web style.
   - The runtime ones are already fixed in Task 2.6.
   - Then remove `continue-on-error` from `mobile-ci.yml`.
-- [ ] **Task 6.2: Query keys (QA-2).**
+- [x] **Task 6.2: Query keys (QA-2).**
   - Create `apps/mobile/lib/query-keys.ts` with a key factory.
   - Every mutation that moves money invalidates cards, accounts, invoices, dashboard, reports and budget.
   - Category changes invalidate every category key.
-- [ ] **Task 6.3: Error states (QA-3).**
+- [x] **Task 6.3: Error states (QA-3).**
   - Each screen shows an error message with Retry when `isError` is true.
   - Replace `Promise.all` with `Promise.allSettled` where one failure shouldn't blank the screen.
-- [ ] **Task 6.4: Theme colors (QA-4).**
+- [x] **Task 6.4: Theme colors (QA-4).**
   - Replace color literals with tokens from `lib/theme.ts`, adding tokens where none fits.
   - Remove the leftover indigo palette.
-- [ ] **Task 6.5: Robustness (QA-5).**
+- [x] **Task 6.5: Robustness (QA-5).**
   - Give `request()` a 15-second timeout with `AbortController`.
   - Add `catch` to the SecureStore reads in both layouts, falling back to login.
   - Await `initRevenueCat()`, and guard `Purchases.configure`.
-- [ ] **Task 6.6: Dead code (QA-7).** Delete `app/(app)/transactions/add.tsx`, `App.tsx` and `index.ts` in mobile, `components/BackupDownloadButton.tsx` in web, and any v1 route that no client calls after Phase 2.
-- [ ] **Task 6.7: Admin backup (SEC-14).** Require a fresh sign-in, or allow cookie sessions only, for `/api/v1/admin/backup`. Log every download to `audit_log`.
+- [x] **Task 6.6: Dead code (QA-7).** Delete `app/(app)/transactions/add.tsx`, `App.tsx` and `index.ts` in mobile, `components/BackupDownloadButton.tsx` in web, and any v1 route that no client calls after Phase 2.
+- [x] **Task 6.7: Admin backup (SEC-14).** Require a fresh sign-in, or allow cookie sessions only, for `/api/v1/admin/backup`. Log every download to `audit_log`.
 
 ---
 
@@ -798,6 +798,35 @@ Tasks 5.1–5.7 are done, together with fixes for the bugs QA found (P5-1 to P5-
 8. **Login:** the "Signed up with Google or GitHub?" link opens the website.
 9. **Narrow screens:** the row actions (pause, edit, delete) fit.
 
+## Phase 6 status (2026-12-01)
+
+Tasks 6.1–6.7 are done, together with fixes for the 6 Low bugs QA found (P6-1 to P6-6). QA found no regressions. It diffed every mobile mutation's invalidation against the previous commit, and none was dropped.
+
+**Checks:**
+- The `api` project gives 255 passed, `billing` gives 4 passed, web `tsc` and the mobile typecheck have 0 errors, and the iOS bundle builds.
+- Mobile CI now fails on a type error.
+
+**Changes beyond the tasks as written.** Later work should rely on these:
+- **Query keys:** every mobile query key comes from `apps/mobile/lib/query-keys.ts` (`qk`).
+  - Anything that moves money calls `invalidateMoney(queryClient)`.
+  - Category changes call `invalidateCategories(queryClient)`.
+  - Never write a key array inline.
+- **Error states:** screens show `components/ErrorState.tsx` (message and Retry) when a query fails with no data.
+- **Colours:** they come from `lib/theme.ts` (`colors` and `gradients`). Only the goal and category colour palettes that users pick from are literal values.
+- **Request timeout:** `request()` (`packages/api`) times out after 15 s, body read included. A write that times out tells the user it may still have been saved. CSV export has its own 60 s limit.
+- **Admin backup:**
+  - It accepts only a browser cookie session younger than 10 minutes. Any `Authorization` header gets a 403, and HEAD gets a 405.
+  - Every download is written to `audit_log` before any data is sent. If that write fails, the route returns 503.
+  - The admin page has the download button (`BackupDownloadButton`), which the plan had listed as dead code.
+- **v1 routes:** none were deleted. `GET /api/v1/invoices/current` has no caller but is documented as public API. It is a candidate for removal.
+
+**Open items found in Phase 6**
+
+| ID | Item | Goes to |
+|---|---|---|
+| — | 11 browser tests in the `chromium` and `auth-flows` projects fail. They also fail on `main`: the spec files and the pages they test are unchanged by this branch.<br>• `ui-consistency.spec.ts` looks for a `<footer>` the protected pages don't render, and calls the non-existent `page.viewport()`.<br>• `blog.spec.ts` and the admin tests in `auth.spec.ts` need `TEST_USER` to be an admin.<br>• The sign-up tests expect a redirect to the dashboard, but sign-up requires email verification.<br>The default `TEST_USER` in `e2e/fixtures/auth.ts` is a real personal account; use a seeded test admin instead. | Follow-up: fix or delete these specs |
+| — | A write that times out after 15 s may still have been saved, and a retry can duplicate it. Idempotency keys on create, transfer and pay would remove the risk. | Later |
+
 ## Release steps (run once per environment after deploying this branch)
 
 1. **Default categories for existing users:** from `apps/web`, run `npx tsx scripts/backfill-default-categories.ts`. It is safe to re-run.
@@ -843,8 +872,8 @@ Tasks 5.1–5.7 are done, together with fixes for the bugs QA found (P5-1 to P5-
 
 ## Final verification
 
-- [ ] `npx playwright test` passes for every project, including `api` (run from `apps/web/`).
-- [ ] `npm run typecheck -w @simple-expenses/mobile` reports 0 errors, and `npx expo export --platform ios` succeeds.
+- [ ] `npx playwright test` passes for every project, including `api` (run from `apps/web/`). As of 2026-12-01: `api`, `billing`, `transaction-date` and `setup` pass. The 11 failures in `chromium` and `auth-flows` also fail on `main` (see Phase 6 status).
+- [x] `npm run typecheck -w @simple-expenses/mobile` reports 0 errors, and `npx expo export --platform ios` succeeds. (2026-12-01)
 - [ ] In the simulator, a fresh mobile-only user can:
   1. sign up, verify the email and log in
   2. add an account and a card

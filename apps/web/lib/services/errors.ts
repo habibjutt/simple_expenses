@@ -12,6 +12,9 @@ export class ServiceError extends Error {}
 /** Invalid input. v1: 400. */
 export class ValidationError extends ServiceError {}
 
+/** The name is taken. v1: 409 (category routes; see categoryErrorResponse). */
+export class ConflictError extends ServiceError {}
+
 /** Doesn't exist, or doesn't belong to the user. v1: 404. */
 export class NotFoundError extends ServiceError {}
 

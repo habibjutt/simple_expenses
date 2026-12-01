@@ -56,8 +56,8 @@ export default function LoginScreen() {
           {/* Hero */}
           <View style={s.hero}>
             <View style={s.logoRing}>
-              <LinearGradient colors={[colors.primary, "#15803D"]} style={s.logoGrad}>
-                <Ionicons name="wallet" size={28} color="#fff" />
+              <LinearGradient colors={[colors.primary, colors.primaryDark]} style={s.logoGrad}>
+                <Ionicons name="wallet" size={28} color={colors.onPrimary} />
               </LinearGradient>
             </View>
             <Text style={s.appName}>Fixpenses</Text>
@@ -112,14 +112,14 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   scroll: { flexGrow: 1 },
   hero: { alignItems: "center", paddingTop: 72, paddingBottom: 40 },
-  logoRing: { width: 80, height: 80, borderRadius: 24, overflow: "hidden", marginBottom: 20, borderWidth: 1.5, borderColor: "rgba(99,102,241,0.25)" },
+  logoRing: { width: 80, height: 80, borderRadius: 24, overflow: "hidden", marginBottom: 20, borderWidth: 1.5, borderColor: colors.primaryRing },
   logoGrad: { flex: 1, alignItems: "center", justifyContent: "center" },
   appName: { fontSize: 24, fontFamily: fonts.extrabold, color: colors.text, letterSpacing: -0.5 },
   tagline: { fontSize: 14, fontFamily: fonts.medium, color: colors.textSub, marginTop: 6 },
   form: { flex: 1, backgroundColor: colors.surface, borderTopLeftRadius: 36, borderTopRightRadius: 36, paddingHorizontal: 28, paddingTop: 36, paddingBottom: 40, borderTopWidth: 1, borderTopColor: colors.border },
   title: { fontSize: 28, fontFamily: fonts.extrabold, color: colors.text, letterSpacing: -0.5 },
   subtitle: { fontSize: 14, fontFamily: fonts.medium, color: colors.textSub, marginTop: 4 },
-  errBox: { flexDirection: "row", alignItems: "center", backgroundColor: colors.dangerDim, borderRadius: 14, padding: 14, marginTop: 16, gap: 8, borderWidth: 1, borderColor: "rgba(244,63,94,0.2)" },
+  errBox: { flexDirection: "row", alignItems: "center", backgroundColor: colors.dangerDim, borderRadius: 14, padding: 14, marginTop: 16, gap: 8, borderWidth: 1, borderColor: colors.dangerBorder },
   errText: { color: colors.danger, fontSize: 13, flex: 1, fontFamily: fonts.medium },
   socialHint: { marginBottom: 14 },
   socialHintText: { color: colors.textSub, fontSize: 12, fontFamily: fonts.regular, textAlign: "center", lineHeight: 18 },
