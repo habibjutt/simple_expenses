@@ -77,7 +77,17 @@ const spec = {
           paidAt: { type: "string", format: "date-time", nullable: true },
           paidAmount: { type: "number", nullable: true },
           bankAccountId: { type: "string", nullable: true },
+          previousBalanceOwed: {
+            type: "number",
+            description:
+              "What earlier bills still owe, before this bill's own payments. totalAmount + previousBalanceOwed - creditFromPreviousMonth - paidAmount equals remainingAmount whenever remainingAmount > 0.",
+          },
           creditFromPreviousMonth: { type: "number" },
+          remainingAmount: {
+            type: "number",
+            description:
+              "What is still owed on this bill (never negative); the amount the Pay button asks for.",
+          },
         },
       },
       Category: {
@@ -344,64 +354,6 @@ const spec = {
           },
         ],
         responses: { "204": { description: "Deleted" } },
-      },
-    },
-    "/credit-cards/{id}/invoice": {
-      get: {
-        tags: ["Credit Cards"],
-        summary: "Get upcoming invoice for a card",
-        parameters: [
-          {
-            name: "id",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
-        responses: { "200": { description: "Invoice data with transactions" } },
-      },
-    },
-    "/credit-cards/{id}/pay-invoice": {
-      post: {
-        tags: ["Credit Cards"],
-        summary: "Pay an invoice",
-        parameters: [
-          {
-            name: "id",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
-        requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                required: [
-                  "bankAccountId",
-                  "billStartDate",
-                  "billEndDate",
-                  "paymentDueDate",
-                  "totalAmount",
-                ],
-                properties: {
-                  bankAccountId: { type: "string" },
-                  billStartDate: { type: "string", format: "date" },
-                  billEndDate: { type: "string", format: "date" },
-                  paymentDueDate: { type: "string", format: "date" },
-                  totalAmount: { type: "number" },
-                  paidAmount: {
-                    type: "number",
-                    description: "Defaults to totalAmount if omitted",
-                  },
-                },
-              },
-            },
-          },
-        },
-        responses: { "200": { description: "Payment recorded" } },
       },
     },
     "/bank-accounts": {
@@ -671,11 +623,60 @@ const spec = {
         responses: { "204": { description: "Deleted" } },
       },
     },
+    "/invoices": {
+      get: {
+        tags: ["Invoices"],
+        summary:
+          "List bills (stored invoices plus the open one) with remainingAmount and creditCard.currency",
+        parameters: [
+          { name: "creditCardId", in: "query", schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "List of bills, newest first" },
+          "404": { description: "Card not found" },
+        },
+      },
+    },
+    "/invoices/pay": {
+      post: {
+        tags: ["Invoices"],
+        summary:
+          "Pay (part of) a bill from a bank account; adds a 'Bill payment' row to the account",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["creditCardId", "periodEnd", "bankAccountId"],
+                properties: {
+                  creditCardId: { type: "string" },
+                  periodEnd: {
+                    type: "string",
+                    description: "billEndDate of the bill, e.g. 2026-12-31",
+                  },
+                  bankAccountId: { type: "string" },
+                  amount: {
+                    type: "number",
+                    description: "Defaults to what is still owed; can't be more",
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "{ success, amount, invoice }" },
+          "400": { description: "Invalid body, amount or funds" },
+          "404": { description: "Card or account not found" },
+        },
+      },
+    },
     "/invoices/current": {
       get: {
         tags: ["Invoices"],
-        summary: "Get current month invoices",
-        responses: { "200": { description: "List of invoices" } },
+        summary: "The bill open on each card now",
+        responses: { "200": { description: "List of bills" } },
       },
     },
     "/invoices/{id}": {
@@ -683,53 +684,15 @@ const spec = {
         tags: ["Invoices"],
         summary: "Get invoice detail",
         parameters: [
-          {
-            name: "id",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
         ],
         responses: { "200": { description: "Invoice" } },
       },
-      put: {
-        tags: ["Invoices"],
-        summary: "Update invoice",
-        parameters: [
-          {
-            name: "id",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
-        requestBody: {
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                properties: {
-                  billStartDate: { type: "string" },
-                  billEndDate: { type: "string" },
-                  paymentDueDate: { type: "string" },
-                  totalAmount: { type: "number" },
-                },
-              },
-            },
-          },
-        },
-        responses: { "200": { description: "Updated" } },
-      },
       delete: {
         tags: ["Invoices"],
-        summary: "Delete invoice (reverses payment)",
+        summary: "Delete invoice (refunds any payment, removes its account rows)",
         parameters: [
-          {
-            name: "id",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
         ],
         responses: { "204": { description: "Deleted" } },
       },
@@ -737,7 +700,7 @@ const spec = {
     "/invoices/{id}/unpay": {
       post: {
         tags: ["Invoices"],
-        summary: "Mark invoice as unpaid (reverses payment)",
+        summary: "Undo every payment on the invoice, whole or partial",
         parameters: [
           {
             name: "id",

@@ -68,7 +68,7 @@ export default function CreditCardFormScreen() {
     }) => (isEdit ? creditCards.update(id!, input) : creditCards.create(input)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["all-invoices-dash"] });
+      qc.invalidateQueries({ queryKey: ["all-invoices"] });
       router.back();
     },
     onError: (e: Error) => {

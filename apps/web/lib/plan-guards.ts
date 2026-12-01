@@ -192,6 +192,8 @@ async function countMonthlyTransactions(
       ],
       // Exclude cron-generated recurring instances
       parentRecurringId: null,
+      // Bill payments are records of a payment, not something the user added
+      isBillPayment: false,
       // Exclude installment child records; the parent row stands for the purchase
       NOT: {
         AND: [

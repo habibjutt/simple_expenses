@@ -171,6 +171,8 @@ model invoice {
 
   creditCard          credit_card   @relation(fields: [creditCardId], references: [id], onDelete: Cascade)
   paidFromBankAccount bank_account? @relation(fields: [paidFromBankAccountId], references: [id], onDelete: SetNull)
+  // The bank-account rows ("Bill payment: <card>") made by payments to this invoice
+  payments            transaction[] @relation("InvoicePayments")
 
   @@unique([creditCardId, billStartDate, billEndDate])
   // Composite indexes: filter by card+status and card+date range (common dashboard queries)
@@ -203,6 +205,13 @@ model transaction {
   nextRecurDate       DateTime?                         // Next scheduled recurrence date (for cron job)
   parentRecurringId   String?                           // Links cron-generated instances to their template
 
+  // Set on the bank-account row a credit card bill payment adds. The row is removed
+  // with the payment (unpay / delete invoice) and can't be deleted on its own.
+  paidInvoiceId       String?
+  // True on every such row, kept when the card (and so the link above) is deleted:
+  // the money really left the account, so the row stays and can't be deleted.
+  isBillPayment       Boolean  @default(false)
+
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -212,6 +221,7 @@ model transaction {
   childTransactions  transaction[] @relation("InstallmentRelation")
   parentRecurring    transaction?  @relation("RecurringInstances", fields: [parentRecurringId], references: [id], onDelete: SetNull)
   recurringInstances transaction[] @relation("RecurringInstances")
+  paidInvoice        invoice?      @relation("InvoicePayments", fields: [paidInvoiceId], references: [id], onDelete: SetNull)
 
   // Composite indexes for common query patterns: filter by account + sort by date
   @@index([creditCardId, createdAt])
@@ -224,6 +234,7 @@ model transaction {
   @@index([category])
   @@index([isRecurring, isRecurringActive, nextRecurDate])
   @@index([parentRecurringId])
+  @@index([paidInvoiceId])
 }
 
 model category {

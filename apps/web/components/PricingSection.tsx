@@ -84,7 +84,7 @@ const PLANS: Record<
       planKey: "premium-monthly",
       features: [
         "Everything in Pro",
-        "CSV & PDF data export",
+        "CSV data export",
         "Advanced spending analytics",
         "Custom categories",
         "Recurring transaction templates",
@@ -154,7 +154,7 @@ const PLANS: Record<
       planKey: "premium-yearly",
       features: [
         "Everything in Pro",
-        "CSV & PDF data export",
+        "CSV data export",
         "Advanced spending analytics",
         "Custom categories",
         "Recurring transaction templates",

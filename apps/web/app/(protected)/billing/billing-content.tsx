@@ -112,7 +112,7 @@ const PLANS: Array<{
     highlight: false,
     features: [
       { icon: CreditCard, text: "Everything in Pro" },
-      { icon: FileDown, text: "CSV & PDF data export" },
+      { icon: FileDown, text: "CSV data export" },
       { icon: BarChart2, text: "Advanced spending analytics" },
       { icon: Tags, text: "Recurring transaction templates" },
       { icon: Zap, text: "Dedicated support & 1-hour SLA" },

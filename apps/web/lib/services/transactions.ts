@@ -584,7 +584,11 @@ export async function updateTransaction(
     // A transfer can't be edited: changing one leg would leave the two
     // accounts out of step. Both legs have category "Transfer"; the ones made
     // by the transfer routes also have type "transfer".
-    if (existing.type === "transfer" || existing.category === "Transfer") {
+    if (
+      existing.type === "transfer" ||
+      existing.category === "Transfer" ||
+      existing.isBillPayment
+    ) {
       throw new ValidationError("Transfers cannot be edited");
     }
 
@@ -680,6 +684,19 @@ export async function deleteTransaction(
       where: { id: transactionId, ...owned },
     });
     if (!existing) throw new NotFoundError("Transaction not found");
+
+    // The account-side record of a credit card bill payment. Deleting it alone
+    // would leave the bill marked paid, so it goes with the payment instead.
+    if (existing.paidInvoiceId) {
+      throw new ValidationError(
+        "This is a credit card bill payment. To remove it, undo the payment on the bill.",
+      );
+    }
+    if (existing.isBillPayment) {
+      throw new ValidationError(
+        "This is a payment for a credit card that has been deleted. It stays in the account history.",
+      );
+    }
 
     // A transaction that isn't part of a plan is its own parent
     const parent = existing.parentTransactionId

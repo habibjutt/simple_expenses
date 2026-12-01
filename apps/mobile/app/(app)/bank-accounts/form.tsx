@@ -62,7 +62,7 @@ export default function BankAccountFormScreen() {
     }) => (isEdit ? bankAccounts.update(id!, input) : bankAccounts.create(input)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["bank-accounts"] });
-      qc.invalidateQueries({ queryKey: ["all-invoices-dash"] });
+      qc.invalidateQueries({ queryKey: ["all-invoices"] });
       router.back();
     },
     onError: (e: Error) => {

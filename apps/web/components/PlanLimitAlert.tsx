@@ -19,8 +19,7 @@ export type PlanLimitType =
   | "creditCard"
   | "bankAccount"
   | "transaction"
-  | "csvExport"
-  | "pdfExport";
+  | "csvExport";
 
 interface PlanLimitAlertProps {
   open: boolean;
@@ -34,13 +33,11 @@ const LIMIT_TYPE_LABELS: Record<PlanLimitType, string> = {
   bankAccount: "Bank Account",
   transaction: "Transaction",
   csvExport: "CSV Export",
-  pdfExport: "PDF Export",
 };
 
 function getActionLabel(limitType: PlanLimitType): string {
   switch (limitType) {
     case "csvExport":
-    case "pdfExport":
       return "export your data";
     default:
       return `add a new ${LIMIT_TYPE_LABELS[limitType].toLowerCase()}`;

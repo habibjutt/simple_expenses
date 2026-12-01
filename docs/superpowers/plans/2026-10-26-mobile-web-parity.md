@@ -631,7 +631,37 @@ Tasks 2.1, 2.2, 2.3, 2.4, 2.6, 2.7 and 2.8 are done and committed, along with fi
 - Web `tsc` is clean, and the mobile typecheck has **0 errors**, so Task 6.1 can make it blocking in CI.
 - The iOS bundle builds.
 
-Tasks 2.5 (needs D1 and D7) and 2.9 (needs D2 and D3) are still open.
+**Update 2026-12-01: Phase 2 is complete.** Task 2.9 is committed (D2, D3), and so is Task 2.5 (D1, D7), together with fixes for the bugs QA found in them (P2-18 to P2-34). QA re-tested everything:
+- The `api` project gives 183 passed and 6 skipped. `invoices.spec.ts` has 18 tests.
+- `billing` passes, and web `tsc` and the mobile typecheck have 0 errors.
+- A random-sequence test passed 22 runs of 50 steps with no balance drift. Its steps were pay, unpay, delete, change account, add, edit, re-date and delete purchases, installments, cashback, and bill-day edits, on bill days 1–31.
+- The new web pay dialog and the new mobile bill screens have not been tried in a browser or on a device.
+
+**How bills work now (Task 2.5).** Later tasks should rely on these:
+- **One service:** `lib/services/invoices.ts` serves web actions, v1, the dashboard, notifications and the reminder cron. Pay, unpay, delete and change-account run under `withUserPlanLock`. The billing-period date math lives in `lib/services/billing-periods.ts`, which clamps bill and payment days of 29–31 to the month's last day.
+- **The ledger:** a bill's total is always the live sum of its purchases (D1 window: after the previous period's start, up to and including the bill's start).
+  - A card's payments form one pool that settles the oldest debt first.
+  - `remainingAmount` and `isPaid` come only from this ledger.
+  - `previousBalanceOwed` is the earlier purchases minus the payments on other invoices, so `total + previousBalanceOwed − creditFromPreviousMonth − paidAmount == remainingAmount` whenever something is owed.
+  - The stored `invoice.isPaid`, `totalAmount` and `previousBalanceOwed` are a write-only cache. Never read them for a decision.
+  - Clients show and pay `remainingAmount`.
+- **Bill payment rows (D7):** a payment adds a bank row "Bill payment: <card>", with category "Transfer", type "transfer", `paidInvoiceId` and `isBillPayment = true`.
+  - The row can't be edited or deleted. Unpay or delete the invoice instead; both refund the payment, including part-payments.
+  - It stays as history (still protected) after its card is deleted.
+  - It doesn't count toward the Free monthly limit or reports. It is included in the CSV export, like other transfers.
+  - Paying from an account in another currency is refused.
+- **v1 changes:**
+  - New: `GET /invoices` and `POST /invoices/pay`.
+  - Removed: `PUT /invoices/:id`, `/credit-cards/:id/invoice` and `/credit-cards/:id/pay-invoice`.
+  - v1 transactions now carry `paidInvoiceId` and `isBillPayment`.
+
+**Open items found in Tasks 2.5 and 2.9**
+
+| ID | Item | Goes to |
+|---|---|---|
+| — | The bill-reminder cron only looks at cards with a stored invoice row, so a bill that is only a carried balance gets no email. Notifications and the dashboard do show it. | Task 3.6 follow-up |
+| P2-35 | A payment made on a newer bill shows up as "credit from previous month" on the oldest bill when that bill is reopened. The numbers are right, but the label reads oddly. | Informational |
+| P2-36 | Deleting purchases after they were paid leaves the card's available balance above its limit: a credit, the same as P2-15. | Accept |
 
 **Changes beyond the tasks as written.** Later tasks should rely on these:
 - **Transactions service:** update, delete and transfer moved into `lib/services/transactions.ts`, which runs under `withUserPlanLock` and uses increment/decrement. This is part of Task 3.3, done early. Any other code that changes a balance should join that lock.
@@ -649,7 +679,7 @@ Tasks 2.5 (needs D1 and D7) and 2.9 (needs D2 and D3) are still open.
 | P2-15 | Deleting an expense on a card that has cashback can leave the available balance above the limit. That is effectively a credit balance, which banks allow. | Recommendation: accept it |
 | P2-16 | The per-email limit (3 per hour on resend-verification and forgot-password) lets anyone block a victim's verification or reset emails for an hour. | Decision D10 |
 | P2-17 | A sign-up still takes about 45 ms longer for a new email than for an existing one, because of the database work (user insert and category seeding). | Informational |
-| — | Invoice payment, unpay and delete, and the recurring cron, still change balances outside the user lock. | Tasks 2.5 and 3.3 |
+| — | Invoice payment, unpay and delete, and the recurring cron, still change balances outside the user lock. | Invoices: done in Task 2.5. Cron: Task 3.3 |
 | — | `app/api/v1/openapi/route.ts` still describes `/categories/seed` as returning 201 and only working when there are no categories. | Task 6.6 |
 
 ## Phase 3 status (2026-10-30)
@@ -689,6 +719,9 @@ Tasks 3.1–3.7 are done and committed, along with fixes for the 13 bugs QA foun
    - Web report and dashboard totals go down for users with installment purchases, which used to be counted twice.
    - Transfers no longer count as income or expense on mobile or in CSV exports.
    - Dates picked in UTC+ time zones are no longer saved a day early.
+   - Paying a card bill now adds a "Bill payment" row to the paying bank account's history. Bills include any unpaid amount carried from earlier bills, and a payment settles the oldest debt first.
+   - Bills for cards with a bill day of 29–31 now end on the month's last day in short months.
+4. **Migrations:** `npx prisma migrate deploy` applies `add_transaction_paid_invoice_id` and `add_transaction_is_bill_payment`. The second one backfills existing rows.
 
 ## Decisions needed
 

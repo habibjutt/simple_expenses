@@ -119,6 +119,10 @@ export interface Transaction {
   bankAccountId: string | null;
   isRecurring: boolean;
   recurringFrequency: string | null;
+  /** Set on the account-side row of a credit card bill payment (undo it on the bill) */
+  paidInvoiceId?: string | null;
+  /** True on every bill payment row, also after its card was deleted (paidInvoiceId is then null) */
+  isBillPayment?: boolean;
   createdAt: string;
   updatedAt: string;
   // The list endpoint sends the account's name and currency; create and update
@@ -152,20 +156,25 @@ export type UpdateTransactionInput = Partial<
 // ---------------------------------------------------------------------------
 
 export interface Invoice {
-  id: string;
+  /** null while nothing has been paid on the bill (it has no stored row yet) */
+  id: string | null;
   creditCardId: string;
   billStartDate: string;
   billEndDate: string;
   paymentDueDate: string;
   totalAmount: number;
   paidAmount: number;
+  /** Unpaid balance carried over from the previous bill */
+  previousBalanceOwed: number;
   creditFromPreviousMonth: number;
+  /** What is still owed on the bill (0 once paid) */
+  remainingAmount: number;
   isPaid: boolean;
   paidAt: string | null;
   paidFromBankAccountId: string | null;
-  createdAt: string;
-  updatedAt: string;
-  creditCard?: { name: string; currency: string } | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  creditCard: { id?: string; name: string; currency: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -472,6 +481,8 @@ export const transactionSchema = z.object({
   bankAccountId: z.string().nullable(),
   isRecurring: z.boolean(),
   recurringFrequency: z.string().nullable(),
+  paidInvoiceId: z.string().nullable().optional(),
+  isBillPayment: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   creditCard: z
@@ -485,23 +496,28 @@ export const transactionSchema = z.object({
 });
 
 export const invoiceSchema = z.object({
-  id: z.string(),
+  // null while nothing has been paid on the bill (it has no stored row yet)
+  id: z.string().nullable(),
   creditCardId: z.string(),
   billStartDate: z.string(),
   billEndDate: z.string(),
   paymentDueDate: z.string(),
   totalAmount: z.number(),
   paidAmount: z.number(),
+  previousBalanceOwed: z.number(),
   creditFromPreviousMonth: z.number(),
+  // What is still owed on the bill (0 once paid)
+  remainingAmount: z.number(),
   isPaid: z.boolean(),
   paidAt: z.string().nullable(),
   paidFromBankAccountId: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  creditCard: z
-    .object({ name: z.string(), currency: z.string() })
-    .nullable()
-    .optional(),
+  createdAt: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+  creditCard: z.object({
+    id: z.string().optional(),
+    name: z.string(),
+    currency: z.string(),
+  }),
 });
 
 export const categorySchema = z.object({

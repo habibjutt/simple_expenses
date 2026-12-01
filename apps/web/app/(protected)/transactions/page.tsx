@@ -54,6 +54,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormCombobox } from "@/components/ui/form-combobox";
 
+const BILL_PAYMENT_HINT =
+  "This is a bill payment. To undo it, unpay the bill on the card's page.";
+
 type Transaction = {
   id: string;
   name: string;
@@ -72,6 +75,8 @@ type Transaction = {
   isRecurringActive: boolean;
   recurringFrequency: string | null;
   parentRecurringId: string | null;
+  paidInvoiceId: string | null;
+  isBillPayment: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -362,6 +367,9 @@ export default function TransactionsPage() {
 
   // Handle delete transaction
   const handleDeleteClick = (transaction: Transaction) => {
+    if (transaction.isBillPayment) {
+      return;
+    }
     setDeletingTransaction(transaction);
     setDeleteDialogOpen(true);
   };
@@ -752,7 +760,11 @@ export default function TransactionsPage() {
                                   handleEditTransaction(transaction)
                                 }
                                 className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
-                                title="Edit transaction"
+                                title={
+                                  transaction.isBillPayment
+                                    ? BILL_PAYMENT_HINT
+                                    : "Edit transaction"
+                                }
                                 disabled={transaction.category === "Transfer"}
                               >
                                 <Edit2 className="h-3 w-3 text-slate-400" />
@@ -760,9 +772,16 @@ export default function TransactionsPage() {
                               <button
                                 onClick={() => handleDeleteClick(transaction)}
                                 className="p-1.5 hover:bg-red-50 rounded-lg transition-colors"
-                                title="Delete transaction"
+                                title={
+                                  transaction.isBillPayment
+                                    ? BILL_PAYMENT_HINT
+                                    : "Delete transaction"
+                                }
+                                disabled={transaction.isBillPayment}
                               >
-                                <Trash2 className="h-3 w-3 text-red-400" />
+                                <Trash2
+                                  className={`h-3 w-3 ${transaction.isBillPayment ? "text-slate-300" : "text-red-400"}`}
+                                />
                               </button>
                             </div>
                           </div>
@@ -821,7 +840,8 @@ export default function TransactionsPage() {
             <AlertDialogDescription>
               Are you sure you want to delete &ldquo;{deletingTransaction?.name}
               &rdquo;?
-              {deletingTransaction?.category === "Transfer" && (
+              {deletingTransaction?.category === "Transfer" &&
+                !deletingTransaction.isBillPayment && (
                 <span className="block mt-2 text-yellow-600 font-medium">
                   Warning: This is a transfer transaction. Deleting it will
                   affect both accounts.

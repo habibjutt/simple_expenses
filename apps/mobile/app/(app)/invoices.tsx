@@ -1,7 +1,10 @@
-import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useState } from "react";
+import { FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { invoices, creditCards, bankAccounts } from "@simple-expenses/api";
+import { useQuery } from "@tanstack/react-query";
+import type { Invoice } from "@simple-expenses/types";
+import PayBillModal, { canUnpay, useUnpayBill } from "../../components/PayBillModal";
+import { invoices, creditCards } from "@simple-expenses/api";
 import { formatCurrency, formatMonthYear } from "@simple-expenses/utils";
 import { InvoiceSkeleton } from "../../components/ScreenLoader";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,10 +21,8 @@ function billMonth(date: string | Date): string {
 }
 
 export default function InvoicesScreen() {
-  const qc = useQueryClient();
   const preferredCurrency = useCurrency();
   const { data: cards = [], isLoading: cardsLoading } = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
-  const { data: accounts = [] } = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
 
   const { data: allInvoices = [], isLoading } = useQuery({
     queryKey: ["all-invoices"],
@@ -37,41 +38,18 @@ export default function InvoicesScreen() {
 
   const isInitialLoad = (isLoading || cardsLoading) && allInvoices.length === 0;
 
-  const payMutation = useMutation({
-    mutationFn: ({ invoiceId, bankAccountId }: { invoiceId: string; bankAccountId: string }) =>
-      invoices.pay(invoiceId, bankAccountId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["all-invoices"] });
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
-    },
-    onError: (e: Error) => Alert.alert("Error", e.message),
-  });
-
-  function handlePay(invoiceId: string, remaining: number, currency: string) {
-    if (!accounts.length) { Alert.alert("No Bank Accounts", "Add a bank account first."); return; }
-    if (accounts.length === 1) {
-      Alert.alert("Pay Invoice", `Pay ${formatCurrency(remaining, currency)} from ${accounts[0].name}?`, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Pay", onPress: () => payMutation.mutate({ invoiceId, bankAccountId: accounts[0].id }) },
-      ]);
-      return;
-    }
-    Alert.alert("Select Account", `Pay ${formatCurrency(remaining, currency)} from:`, [
-      ...accounts.map((a) => ({ text: `${a.name} (${formatCurrency(a.currentBalance, a.currency)})`, onPress: () => payMutation.mutate({ invoiceId, bankAccountId: a.id }) })),
-      { text: "Cancel", style: "cancel" as const },
-    ]);
-  }
+  const [paying, setPaying] = useState<Invoice | null>(null);
+  const { confirmUnpay, isPending: unpaying } = useUnpayBill();
 
   const unpaid = allInvoices.filter((i) => !i.isPaid);
   const currencyOf = (i: (typeof allInvoices)[number]) =>
-    i.creditCard?.currency ?? cards.find((c) => c.id === i.creditCardId)?.currency ?? preferredCurrency;
+    i.creditCard.currency ?? cards.find((c) => c.id === i.creditCardId)?.currency ?? preferredCurrency;
   // Amounts in different currencies are not added: one total per currency,
   // the preferred currency first.
   const totalsByCurrency = new Map<string, number>();
   for (const i of unpaid) {
     const cur = currencyOf(i);
-    totalsByCurrency.set(cur, (totalsByCurrency.get(cur) ?? 0) + (i.totalAmount - i.paidAmount));
+    totalsByCurrency.set(cur, (totalsByCurrency.get(cur) ?? 0) + i.remainingAmount);
   }
   const totalDueText = [...totalsByCurrency.entries()]
     .sort(([a], [b]) => (a === preferredCurrency ? -1 : b === preferredCurrency ? 1 : a.localeCompare(b)))
@@ -108,7 +86,7 @@ export default function InvoicesScreen() {
       {isInitialLoad ? <InvoiceSkeleton /> : (
       <FlatList
         data={allInvoices}
-        keyExtractor={(i) => i.id}
+        keyExtractor={(i) => i.id ?? `${i.creditCardId}:${i.billEndDate}`}
         contentContainerStyle={s.list}
         showsVerticalScrollIndicator={false}
         refreshing={false}
@@ -127,7 +105,7 @@ export default function InvoicesScreen() {
           </View>
         }
         renderItem={({ item: inv }) => {
-          const remaining = inv.totalAmount - inv.paidAmount;
+          const remaining = inv.remainingAmount;
           const currency = currencyOf(inv);
           const cardName = inv.creditCard?.name ?? cards.find((c) => c.id === inv.creditCardId)?.name ?? "Card";
           return (
@@ -167,10 +145,18 @@ export default function InvoicesScreen() {
               {!inv.isPaid && remaining > 0 && (
                 <TouchableOpacity
                   style={s.payBtn}
-                  onPress={() => handlePay(inv.id, remaining, currency)}
-                  disabled={payMutation.isPending}
+                  onPress={() => setPaying(inv)}
                 >
-                  <Text style={s.payBtnText}>{payMutation.isPending ? "Processing…" : `Pay ${formatCurrency(remaining, currency)}`}</Text>
+                  <Text style={s.payBtnText}>{`Pay ${formatCurrency(remaining, currency)}`}</Text>
+                </TouchableOpacity>
+              )}
+              {canUnpay(inv) && (
+                <TouchableOpacity
+                  style={[s.undoBtn, unpaying && { opacity: 0.6 }]}
+                  disabled={unpaying}
+                  onPress={() => confirmUnpay(inv)}
+                >
+                  <Text style={s.undoText}>Undo payment</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -178,6 +164,7 @@ export default function InvoicesScreen() {
         }}
       />
       )}
+      <PayBillModal bill={paying} onClose={() => setPaying(null)} />
     </View>
   );
 }
@@ -208,6 +195,8 @@ const s = StyleSheet.create({
   amtVal: { fontSize: 16, fontFamily: fonts.extrabold, color: colors.text },
   payBtn: { backgroundColor: colors.primary, borderRadius: 14, padding: 12, alignItems: "center" },
   payBtnText: { color: "#fff", fontSize: 14, fontFamily: fonts.bold },
+  undoBtn: { borderRadius: 14, padding: 12, alignItems: "center", marginTop: 10, borderWidth: 1, borderColor: colors.danger },
+  undoText: { color: colors.danger, fontSize: 14, fontFamily: fonts.bold },
   empty: { alignItems: "center", paddingTop: 80, gap: 12 },
   emptyText: { color: colors.textSub, fontSize: 14, fontFamily: fonts.regular },
 });

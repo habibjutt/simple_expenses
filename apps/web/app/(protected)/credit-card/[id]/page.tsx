@@ -83,6 +83,10 @@ type InvoiceData = {
   transactions: Transaction[];
   totalAmount: number;
   previousBalanceOwed: number;
+  /** What the server says is still owed on the bill (carried balance included) */
+  remainingAmount: number;
+  /** Paid according to the server's ledger, whether or not an invoice is stored */
+  isPaid: boolean;
   card: {
     id: string;
     name: string;
@@ -283,14 +287,7 @@ export default function CreditCardDetailsPage() {
       setPaymentError(null);
       setSelectedBankAccountId("");
       // Set default payment amount to the remaining balance owed
-      const creditFromPrevious =
-        invoiceData?.invoice?.creditFromPreviousMonth || 0;
-      const prevBalanceOwed = invoiceData?.previousBalanceOwed || 0;
-      const paidSoFar = invoiceData?.invoice?.paidAmount || 0;
-      const invoiceTotal = invoiceData?.totalAmount || 0;
-      const effectiveTotal = invoiceTotal + prevBalanceOwed - creditFromPrevious;
-      const remaining = Math.max(0, effectiveTotal - paidSoFar);
-      setPaymentAmount(remaining.toFixed(2));
+      setPaymentAmount((invoiceData?.remainingAmount ?? 0).toFixed(2));
     } catch (err: unknown) {
       setPaymentError(
         err instanceof Error ? err.message : "Failed to load bank accounts",
@@ -314,7 +311,7 @@ export default function CreditCardDetailsPage() {
       setPaymentLoading(true);
       setPaymentError(null);
 
-      await payInvoice(
+      const payResult = await payInvoice(
         cardId,
         selectedBankAccountId,
         invoiceData.billStartDate,
@@ -322,6 +319,10 @@ export default function CreditCardDetailsPage() {
         invoiceData.paymentDueDate,
         amount,
       );
+      if (payResult?.error) {
+        setPaymentError(payResult.error);
+        return;
+      }
 
       // Refresh invoice data
       const data = await getUpcomingInvoice(
@@ -366,7 +367,11 @@ export default function CreditCardDetailsPage() {
       setEditLoading(true);
       setEditError(null);
 
-      await unpayInvoice(invoiceData.invoice.id);
+      const unpayResult = await unpayInvoice(invoiceData.invoice.id);
+      if (unpayResult?.error) {
+        setEditError(unpayResult.error);
+        return;
+      }
 
       // Refresh invoice data
       const data = await getUpcomingInvoice(
@@ -393,7 +398,11 @@ export default function CreditCardDetailsPage() {
       setDeleteLoading(true);
       setDeleteError(null);
 
-      await deleteInvoice(invoiceData.invoice.id);
+      const deleteResult = await deleteInvoice(invoiceData.invoice.id);
+      if (deleteResult?.error) {
+        setDeleteError(deleteResult.error);
+        return;
+      }
 
       // Refresh invoice data
       const data = await getUpcomingInvoice(
@@ -624,12 +633,12 @@ export default function CreditCardDetailsPage() {
                   <h1 className="text-lg font-bold truncate">{card.name}</h1>
                   <div
                     className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
-                      invoiceData.invoice?.isPaid
+                      invoiceData.isPaid
                         ? "bg-white/20 text-white border border-white/30"
                         : "bg-amber-500/30 text-amber-100 border border-amber-400/40"
                     }`}
                   >
-                    {invoiceData.invoice?.isPaid ? "✓ Paid" : "Unpaid"}
+                    {invoiceData.isPaid ? "✓ Paid" : "Unpaid"}
                   </div>
                 </div>
                 <p className="text-white/60 text-sm mt-0.5">Invoice Details</p>
@@ -751,7 +760,7 @@ export default function CreditCardDetailsPage() {
           </div>
 
           {/* Pay Invoice Button */}
-          {!invoiceData.invoice?.isPaid && invoiceAmount > 0 && (
+          {!invoiceData.isPaid && invoiceData.remainingAmount > 0 && (
             <Button
               onClick={handleOpenPaymentModal}
               className="w-full h-14 text-base font-bold bg-[#1a9e5c] hover:bg-[#158a4f] text-white shadow-lg hover:shadow-xl transition-all mb-4"
@@ -788,7 +797,7 @@ export default function CreditCardDetailsPage() {
           )}
 
           {/* Credit Balance Banner - shown when invoice amount is negative (excess payment) */}
-          {invoiceAmount < 0 && !invoiceData.invoice?.isPaid && (
+          {invoiceAmount < 0 && !invoiceData.isPaid && (
             <div className="mb-4 p-4 bg-green-50 border-2 border-green-300 rounded-lg shadow-sm">
               <div className="flex items-center gap-3 text-green-800">
                 <CheckCircle className="h-6 w-6 text-green-600 shrink-0" />
@@ -812,39 +821,43 @@ export default function CreditCardDetailsPage() {
           )}
 
           {/* Payment Status Banner */}
-          {invoiceData.invoice?.isPaid && (
+          {invoiceData.isPaid && (
             <div className="mb-4 p-4 bg-green-50 border-2 border-green-300 rounded-lg shadow-sm">
               <div className="flex items-center justify-between flex-wrap gap-3">
                 <div className="flex items-center gap-2 text-green-800 font-bold text-base">
                   <CheckCircle className="h-6 w-6 text-green-600 shrink-0" />
                   <span>
                     Fully Paid
-                    {invoiceData.invoice.paidAt &&
+                    {invoiceData.invoice?.paidAt &&
                       ` on ${new Date(invoiceData.invoice.paidAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}
+                    {!invoiceData.invoice && " by earlier payments"}
                   </span>
                 </div>
-                <div className="flex gap-2">
-                  <Button
-                    onClick={handleOpenEditModal}
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-9 border-gray-300 hover:bg-gray-50 text-gray-700 font-medium"
-                    aria-label="Edit invoice"
-                  >
-                    <Pencil className="h-3.5 w-3.5 mr-1.5" />
-                    Edit
-                  </Button>
-                  <Button
-                    onClick={() => setIsDeleteConfirmOpen(true)}
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-9 text-red-700 border-red-300 hover:bg-red-50 hover:border-red-400 font-medium"
-                    aria-label="Delete invoice"
-                  >
-                    <Trash2 className="h-3.5 w-3.5 mr-1.5" />
-                    Delete
-                  </Button>
-                </div>
+                {/* Edit and delete act on a stored invoice; a bill settled by other payments has none */}
+                {invoiceData.invoice && (
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={handleOpenEditModal}
+                      variant="outline"
+                      size="sm"
+                      className="text-xs h-9 border-gray-300 hover:bg-gray-50 text-gray-700 font-medium"
+                      aria-label="Edit invoice"
+                    >
+                      <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                      Edit
+                    </Button>
+                    <Button
+                      onClick={() => setIsDeleteConfirmOpen(true)}
+                      variant="outline"
+                      size="sm"
+                      className="text-xs h-9 text-red-700 border-red-300 hover:bg-red-50 hover:border-red-400 font-medium"
+                      aria-label="Delete invoice"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                      Delete
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -867,10 +880,7 @@ export default function CreditCardDetailsPage() {
                     <span className="font-bold text-base">Remaining:</span>
                     <span className="font-bold text-red-700 text-base">
                       {formatCurrency(
-                        Math.max(
-                          0,
-                          invoiceAmount - invoiceData.invoice.paidAmount,
-                        ),
+                        invoiceData.remainingAmount,
                         invoiceData.card.currency,
                       )}
                     </span>
@@ -1151,8 +1161,7 @@ export default function CreditCardDetailsPage() {
                       </span>
                       <span className="font-bold text-red-700 text-base">
                         {formatCurrency(
-                          invoiceData.totalAmount -
-                            invoiceData.invoice.paidAmount,
+                          invoiceData.remainingAmount,
                           invoiceData.card.currency,
                         )}
                       </span>
@@ -1169,21 +1178,18 @@ export default function CreditCardDetailsPage() {
                   Payment Amount <span className="text-red-600">*</span>
                 </Label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-700 font-semibold text-lg">
-                    $
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-700 font-semibold text-sm">
+                    {invoiceData.card.currency}
                   </span>
                   <input
                     id="payment-amount"
                     type="number"
                     step="0.01"
                     min="0.01"
-                    max={
-                      invoiceData.totalAmount -
-                      (invoiceData.invoice?.paidAmount || 0)
-                    }
+                    max={invoiceData.remainingAmount}
                     value={paymentAmount}
                     onChange={(e) => setPaymentAmount(e.target.value)}
-                    className="w-full pl-9 pr-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-base font-medium"
+                    className="w-full pl-14 pr-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-base font-medium"
                     placeholder="0.00"
                     disabled={paymentLoading}
                     aria-label="Payment amount"
@@ -1195,12 +1201,7 @@ export default function CreditCardDetailsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() =>
-                      setPaymentAmount(
-                        (
-                          invoiceData.totalAmount -
-                          (invoiceData.invoice?.paidAmount || 0)
-                        ).toFixed(2),
-                      )
+                      setPaymentAmount(invoiceData.remainingAmount.toFixed(2))
                     }
                     disabled={paymentLoading}
                     className="text-sm font-medium border-gray-300 hover:bg-gray-50"
@@ -1213,11 +1214,7 @@ export default function CreditCardDetailsPage() {
                     size="sm"
                     onClick={() =>
                       setPaymentAmount(
-                        (
-                          (invoiceData.totalAmount -
-                            (invoiceData.invoice?.paidAmount || 0)) /
-                          2
-                        ).toFixed(2),
+                        (invoiceData.remainingAmount / 2).toFixed(2),
                       )
                     }
                     disabled={paymentLoading}
@@ -1254,9 +1251,7 @@ export default function CreditCardDetailsPage() {
               {parseFloat(paymentAmount) > 0 &&
                 parseFloat(
                   (
-                    invoiceData.totalAmount -
-                    (invoiceData.invoice?.paidAmount || 0) -
-                    parseFloat(paymentAmount)
+                    invoiceData.remainingAmount - parseFloat(paymentAmount)
                   ).toFixed(2),
                 ) > 0 && (
                   <div className="p-4 bg-blue-50 border-2 border-blue-300 rounded-lg">
@@ -1270,8 +1265,7 @@ export default function CreditCardDetailsPage() {
                       , you will still owe{" "}
                       <strong className="font-bold text-red-700">
                         {formatCurrency(
-                          invoiceData.totalAmount -
-                            (invoiceData.invoice?.paidAmount || 0) -
+                          invoiceData.remainingAmount -
                             parseFloat(paymentAmount),
                           invoiceData.card.currency,
                         )}
@@ -1547,7 +1541,10 @@ export default function CreditCardDetailsPage() {
               <FormCombobox
                 value={filterCategory}
                 onValueChange={setFilterCategory}
-                options={uniqueCategories.map((cat) => ({ value: cat, label: cat }))}
+                options={uniqueCategories.map((cat) => ({
+                  value: cat,
+                  label: cat,
+                }))}
                 placeholder="All categories"
                 searchPlaceholder="Search categories…"
                 emptyText="No categories found."

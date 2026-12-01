@@ -9,6 +9,7 @@ import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { colors, fonts, shadow } from "../../../lib/theme";
+import { BILL_PAYMENT_NOTE, isBillPayment } from "../../../lib/bill-payment";
 import { useCurrency } from "../../../hooks/useCurrency";
 
 const MONTH_NAMES = [
@@ -126,6 +127,10 @@ export default function TransactionsScreen() {
   }
 
   function confirmDelete(tx: (typeof visible)[0]) {
+    if (isBillPayment(tx)) {
+      Alert.alert("Bill payment", BILL_PAYMENT_NOTE);
+      return;
+    }
     // Deleting any installment deletes the whole plan
     const message = tx.parentTransactionId
       ? `Delete "${tx.name}"? All ${tx.installments} installments of this purchase will be deleted.`
@@ -251,16 +256,22 @@ export default function TransactionsScreen() {
                   <Text style={s.installment}>{tx.installmentNumber}/{tx.installments}</Text>
                 )}
               </View>
-              {isTransfer(tx) ? (
+              {isTransfer(tx) || isBillPayment(tx) ? (
                 <View style={s.actionSpacer} />
               ) : (
                 <TouchableOpacity onPress={() => handleEdit(tx)} style={s.action} hitSlop={8}>
                   <Ionicons name="create-outline" size={14} color={colors.textMuted} />
                 </TouchableOpacity>
               )}
-              <TouchableOpacity onPress={() => confirmDelete(tx)} style={s.action} hitSlop={8}>
-                <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
+              {isBillPayment(tx) ? (
+                <TouchableOpacity onPress={() => confirmDelete(tx)} style={s.action} hitSlop={8} accessibilityLabel="Bill payment info">
+                  <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity onPress={() => confirmDelete(tx)} style={s.action} hitSlop={8}>
+                  <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
             </View>
           );
         }}

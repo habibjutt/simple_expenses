@@ -523,18 +523,34 @@ export const transactions = {
 
 export const invoices = {
   async list(creditCardId?: string): Promise<Invoice[]> {
-    const qs = creditCardId ? `?creditCardId=${creditCardId}` : "";
+    const qs = creditCardId
+      ? `?creditCardId=${encodeURIComponent(creditCardId)}`
+      : "";
     return request<Invoice[]>(`/api/v1/invoices${qs}`, {
       schema: z.array(invoiceSchema),
     });
   },
 
-  async pay(invoiceId: string, bankAccountId: string): Promise<Invoice> {
-    return request<Invoice>(`/api/v1/invoices/${invoiceId}/pay`, {
-      method: "POST",
-      body: JSON.stringify({ bankAccountId }),
-      schema: invoiceSchema,
-    });
+  async pay(input: {
+    creditCardId: string;
+    /** The bill's billEndDate */
+    periodEnd: string;
+    bankAccountId: string;
+    /** Defaults to what is still owed */
+    amount?: number;
+  }): Promise<{ success: boolean; amount: number; invoice: Invoice }> {
+    return request<{ success: boolean; amount: number; invoice: Invoice }>(
+      `/api/v1/invoices/pay`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+        schema: z.object({
+          success: z.boolean(),
+          amount: z.number(),
+          invoice: invoiceSchema,
+        }),
+      },
+    );
   },
 
   async unpay(invoiceId: string): Promise<{ success: boolean }> {

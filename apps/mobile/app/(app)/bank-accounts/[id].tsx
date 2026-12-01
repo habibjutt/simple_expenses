@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { colors, fonts, shadow } from "../../../lib/theme";
+import { BILL_PAYMENT_NOTE, isBillPayment } from "../../../lib/bill-payment";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -75,7 +76,11 @@ export default function BankAccountDetailScreen() {
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
-  function confirmDelete(tx: { id: string; name: string; type: string; category?: string | null }) {
+  function confirmDelete(tx: { id: string; name: string; type: string; category?: string | null; paidInvoiceId?: string | null }) {
+    if (isBillPayment(tx)) {
+      Alert.alert("Bill payment", BILL_PAYMENT_NOTE);
+      return;
+    }
     // A transfer is two transactions; the API deletes only the one that was
     // asked for and refunds that account
     const message = isTransfer(tx)
@@ -287,13 +292,13 @@ export default function BankAccountDetailScreen() {
               {tx.type === "income" ? "+" : tx.type === "expense" ? "-" : ""}
               {formatCurrency(Math.abs(tx.amount), currency)}
             </Text>
-            {!isTransfer(tx) && (
+            {!isTransfer(tx) && !isBillPayment(tx) && (
               <TouchableOpacity onPress={() => handleEdit(tx)} style={s.action} hitSlop={8}>
                 <Ionicons name="create-outline" size={14} color={colors.textMuted} />
               </TouchableOpacity>
             )}
             <TouchableOpacity onPress={() => confirmDelete(tx)} style={s.action} hitSlop={8}>
-              <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
+              <Ionicons name={isBillPayment(tx) ? "information-circle-outline" : "trash-outline"} size={14} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
         )}

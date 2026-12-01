@@ -7,7 +7,15 @@ import { router } from "expo-router";
 /** Release builds must name their server (eas.json); only development falls back to localhost. */
 function apiUrl(): string {
   const url = process.env.EXPO_PUBLIC_API_URL;
-  if (url) return url;
+  if (url) {
+    // The preview profile still points at the placeholder staging server
+    if (!__DEV__ && url.includes("your-staging-domain")) {
+      throw new Error(
+        `EXPO_PUBLIC_API_URL is still the placeholder (${url}). Set the real server URL in eas.json before building.`,
+      );
+    }
+    return url;
+  }
   if (__DEV__) return "http://localhost:3000";
   throw new Error("EXPO_PUBLIC_API_URL is not set for this build (see eas.json)");
 }

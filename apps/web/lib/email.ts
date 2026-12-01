@@ -205,7 +205,7 @@ export async function sendTrialStartedEmail({
         <ul style="color:#3f3f46;line-height:1.8;">
           <li>Unlimited credit cards &amp; bank accounts</li>
           <li>Unlimited transactions</li>
-          <li>CSV &amp; PDF exports</li>
+          <li>CSV exports</li>
           <li>Goals, spending limits &amp; reports</li>
         </ul>
         <p>Your trial ends on <strong>${endDateStr}</strong>.</p>

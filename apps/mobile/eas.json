@@ -26,6 +26,10 @@
       "extends": "preview",
       "ios": {
         "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://localhost:3000",
+        "DATABASE_URL": "postgresql://build:build@localhost:5432/build"
       }
     },
     "production": {

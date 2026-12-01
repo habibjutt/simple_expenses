@@ -13,6 +13,7 @@
 
 import { db } from "@/lib/db";
 import { toUTCISODate } from "@simple-expenses/utils";
+import { getCurrentBills } from "./invoices";
 import { NotFoundError, ValidationError } from "./errors";
 
 /** Bills due from today up to this many days ahead are shown. */
@@ -85,40 +86,11 @@ export async function getUpcomingBills(
   });
   const dismissedSet = new Set(dismissed.map((d) => d.refKey));
 
-  const creditCards = await db.credit_card.findMany({ where: { userId } });
-
   const bills: UpcomingBill[] = [];
 
-  for (const card of creditCards) {
-    const currentDay = today.getUTCDate();
-    const currentMonth = today.getUTCMonth();
-    const currentYear = today.getUTCFullYear();
-
-    let billStartDate: Date;
-    let billEndDate: Date;
-    let paymentDueDate: Date;
-
-    if (currentDay >= card.billGenerationDate) {
-      billStartDate = new Date(
-        Date.UTC(currentYear, currentMonth, card.billGenerationDate),
-      );
-      billEndDate = new Date(
-        Date.UTC(currentYear, currentMonth + 1, card.billGenerationDate),
-      );
-      paymentDueDate = new Date(
-        Date.UTC(currentYear, currentMonth + 1, card.paymentDate),
-      );
-    } else {
-      billStartDate = new Date(
-        Date.UTC(currentYear, currentMonth - 1, card.billGenerationDate),
-      );
-      billEndDate = new Date(
-        Date.UTC(currentYear, currentMonth, card.billGenerationDate),
-      );
-      paymentDueDate = new Date(
-        Date.UTC(currentYear, currentMonth, card.paymentDate),
-      );
-    }
+  // The bill of each card's current period, by the same rule as the card page
+  for (const { card, current } of await getCurrentBills(userId, now)) {
+    const { paymentDueDate } = current;
 
     // Only show if due within 14 days (a bill due today is included)
     if (paymentDueDate < today || paymentDueDate > in14Days) continue;
@@ -128,39 +100,8 @@ export async function getUpcomingBills(
     // Skip if the user already dismissed this notification
     if (dismissedSet.has(notificationKey)) continue;
 
-    const invoice = await db.invoice.findUnique({
-      where: {
-        creditCardId_billStartDate_billEndDate: {
-          creditCardId: card.id,
-          billStartDate,
-          billEndDate,
-        },
-      },
-    });
-
-    if (invoice?.isPaid) continue;
-
-    let totalAmount = invoice?.totalAmount ?? 0;
-    if (!invoice) {
-      // Transactions for a bill are from the month BEFORE billStartDate up to
-      // and including billStartDate (the cut-off/statement date). This matches
-      // the window used by getUpcomingInvoice() in credit-card-action.ts.
-      const transactionWindowStart = new Date(billStartDate);
-      transactionWindowStart.setUTCMonth(
-        transactionWindowStart.getUTCMonth() - 1,
-      );
-
-      const transactions = await db.transaction.findMany({
-        where: {
-          creditCardId: card.id,
-          date: { gt: transactionWindowStart, lte: billStartDate },
-          OR: [{ installmentNumber: null }, { installmentNumber: { gt: 0 } }],
-        },
-      });
-      totalAmount = transactions.reduce((sum, t) => sum + t.amount, 0);
-    }
-
-    if (totalAmount <= 0) continue;
+    // The same rule and amount as the dashboard and the Pay button
+    if (current.isPaid || current.remainingAmount <= 0) continue;
 
     const daysUntilDue = Math.round(
       (paymentDueDate.getTime() - today.getTime()) / MS_PER_DAY,
@@ -169,11 +110,11 @@ export async function getUpcomingBills(
     bills.push({
       cardId: card.id,
       cardName: card.name,
-      invoiceId: invoice?.id ?? null,
+      invoiceId: current.id,
       paymentDueDate,
-      totalAmount,
+      totalAmount: current.remainingAmount,
       daysUntilDue,
-      isPaid: invoice?.isPaid ?? false,
+      isPaid: current.isPaid,
       currency: card.currency,
       notificationKey,
     });
