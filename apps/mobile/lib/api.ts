@@ -4,7 +4,15 @@ import { logoutRevenueCat } from "./revenuecat";
 import { queryClient } from "./query-client";
 import { router } from "expo-router";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+/** Release builds must name their server (eas.json); only development falls back to localhost. */
+function apiUrl(): string {
+  const url = process.env.EXPO_PUBLIC_API_URL;
+  if (url) return url;
+  if (__DEV__) return "http://localhost:3000";
+  throw new Error("EXPO_PUBLIC_API_URL is not set for this build (see eas.json)");
+}
+
+const API_URL = apiUrl();
 
 let ending: Promise<void> | null = null;
 

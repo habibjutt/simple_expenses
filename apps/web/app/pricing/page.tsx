@@ -94,7 +94,6 @@ const COMPARISON: Array<{
       { label: "Spending limits", cells: [true, true, true] },
       { label: "Savings goals", cells: [true, true, true] },
       limitRow("CSV export", "csvExport"),
-      limitRow("PDF export", "pdfExport"),
     ],
   },
   {
@@ -111,7 +110,7 @@ const COMPARISON: Array<{
 ];
 
 const TRIAL_TERMS = [
-  `Every new account starts on a ${TRIAL_DAYS}-day free trial with full Premium limits — unlimited cards, accounts and transactions, plus CSV and PDF export.`,
+  `Every new account starts on a ${TRIAL_DAYS}-day free trial with full Premium limits — unlimited cards, accounts and transactions, plus CSV export.`,
   "No credit card is required to sign up or to use the trial. We do not ask for card details until you choose a paid plan.",
   `When the ${TRIAL_DAYS} days end, your account moves to the Starter plan automatically. Nothing is charged and nothing is deleted.`,
   `On Starter you keep read access to everything you have already recorded. New entries are limited to ${PLAN_LIMITS.free.creditCards} credit card, ${PLAN_LIMITS.free.bankAccounts} bank account and ${PLAN_LIMITS.free.transactionsPerMonth} transactions per month.`,
@@ -137,7 +136,7 @@ const FAQ = [
   },
   {
     q: "What is the difference between Pro and Premium?",
-    a: "Pro removes every limit: unlimited credit cards, bank accounts and transactions. Premium adds data export — CSV and PDF downloads of your transactions and reports — along with a dedicated account manager and a 1-hour response SLA.",
+    a: "Pro removes every limit: unlimited credit cards, bank accounts and transactions. Premium adds data export — CSV downloads of your transactions and reports — along with a dedicated account manager and a 1-hour response SLA.",
   },
   {
     q: "Which currency am I charged in?",

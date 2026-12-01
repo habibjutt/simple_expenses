@@ -694,13 +694,13 @@ Tasks 3.1–3.7 are done and committed, along with fixes for the 13 bugs QA foun
 
 | # | Decision | Needed by | Recommendation |
 |---|---|---|---|
-| D1 | Which billing-period rule invoices use. This changes the web dashboard's numbers. | Task 2.5 | The card page's rule (bill the previous window, UTC). `payInvoice` already uses it. |
-| D2 | Whether Premium is sold in the App Store and Google Play | Tasks 2.9, 4.2 | Decide before the first store release. Until then, the paywall only lists Pro features. |
-| D3 | Staging and production API URLs for `eas.json` | Task 2.9 | Production at `https://fixpenses.com`, if that is where the web app is deployed. |
+| D1 | Which billing-period rule invoices use. This changes the web dashboard's numbers. | Task 2.5 | **Decided 2026-12-01:** the card page's rule (bill the previous window, UTC). The dashboard follows it. |
+| D2 | Whether Premium is sold in the App Store and Google Play | Tasks 2.9, 4.2 | **Decided 2026-12-01:** Pro only on mobile for now; the paywall lists Pro features only. Premium can be added later. |
+| D3 | Staging and production API URLs for `eas.json` | Task 2.9 | **Decided 2026-12-01:** production `https://fixpenses.com`; staging stays a placeholder until it is deployed. |
 | D4 | GitHub/Google sign-in on mobile | Task 5.8 | Ship the "set a password on the web" hint first, then add social sign-in. |
 | D5 | What editing an installment's amount should do | Task 3.7 | Block it, and let users delete and re-create the plan. |
 | D6 | Store each provider's subscription state separately | Task 4.1 | Do it after Task 4.1's guards. It needs a schema migration. |
-| D7 | Should paying a bill add a transaction to the bank account's history? Today neither platform does. | Task 2.5 | Yes. Otherwise the drop in the bank balance is unexplained. |
+| D7 | Should paying a bill add a transaction to the bank account's history? Today neither platform does. | Task 2.5 | **Decided 2026-12-01:** yes. |
 | D8 | Should web sessions see a ban immediately (QA-13)? | Before the next release | Keep the 5-minute cookie cache. Bans are rare and done by an admin. |
 | D9 | How to fix ESLint (the `brace-expansion` override) | Now, since CI lint is affected | Find which advisory the `>=5.0.5` pin addresses, then either scope the override so `minimatch@3` gets a patched 1.x, or upgrade ESLint's dependencies. |
 | D10 | The per-email limit window for resend-verification and forgot-password (P2-16) | Before the first store release | Shorten it to 15 minutes, so a blocked owner can try again soon while a flood stays capped. |

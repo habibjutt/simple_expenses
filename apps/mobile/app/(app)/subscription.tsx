@@ -220,9 +220,9 @@ export default function SubscriptionScreen() {
               { icon: "card-outline" as const, label: "Unlimited credit cards", pro: true },
               { icon: "wallet-outline" as const, label: "Unlimited bank accounts", pro: true },
               { icon: "swap-horizontal-outline" as const, label: "Unlimited transactions", pro: true },
-              { icon: "stats-chart-outline" as const, label: "Advanced reports & insights", pro: true },
-              { icon: "notifications-outline" as const, label: "Bill reminders", pro: true },
-              { icon: "download-outline" as const, label: "CSV & PDF exports", pro: true },
+              // Included on every plan. Exports are Premium, which the stores don't sell yet (D2).
+              { icon: "stats-chart-outline" as const, label: "Reports & insights", pro: false },
+              { icon: "notifications-outline" as const, label: "Bill reminders", pro: false },
             ].map((feature, idx) => (
               <View key={idx} style={[s.featureRow, idx > 0 && s.featureBorder]}>
                 <Ionicons
