@@ -1,4 +1,5 @@
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
+import { STORE_MANAGE_URLS } from "./subscription-state";
 import Purchases, { LOG_LEVEL } from "react-native-purchases";
 
 const API_KEY =
@@ -30,8 +31,13 @@ export async function initRevenueCat(): Promise<void> {
     Purchases.setLogLevel(LOG_LEVEL.DEBUG);
   }
 
-  Purchases.configure({ apiKey });
-  isConfigured = true;
+  try {
+    Purchases.configure({ apiKey });
+    isConfigured = true;
+  } catch (err) {
+    // Never block app start; purchases just stay unavailable.
+    console.error("RevenueCat configure failed:", err);
+  }
 }
 
 /**
@@ -103,4 +109,20 @@ export async function getOfferings() {
     console.error("RevenueCat getOfferings failed:", err);
     return null;
   }
+}
+
+/**
+ * Open the store's own subscription management screen. Falls back to the
+ * store's web page if the SDK can't (e.g. not configured).
+ */
+export async function openStoreManagement(provider: "apple" | "google"): Promise<void> {
+  if (isConfigured) {
+    try {
+      await Purchases.showManageSubscriptions();
+      return;
+    } catch (err) {
+      console.error("RevenueCat showManageSubscriptions failed:", err);
+    }
+  }
+  await Linking.openURL(STORE_MANAGE_URLS[provider]);
 }

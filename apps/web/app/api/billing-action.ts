@@ -4,7 +4,11 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { getStripe } from "@/lib/stripe";
 import { db } from "@/lib/db";
-import { getSubscriptionInfo } from "@/lib/subscription";
+import {
+  alreadySubscribedMessage,
+  getActivePaidProvider,
+  getSubscriptionInfo,
+} from "@/lib/subscription";
 import { env } from "@/lib/env";
 import { STRIPE_PRICE_TO_PLAN, type EffectivePlan } from "@/lib/plans";
 
@@ -56,9 +60,16 @@ function resolvePriceId(planKey: PlanKey): string {
   return priceId;
 }
 
-export async function createCheckoutSession(planKey: PlanKey) {
+export async function createCheckoutSession(
+  planKey: PlanKey,
+): Promise<{ url: string | null; error?: string }> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) throw new Error("Unauthorized");
+
+  const activeProvider = await getActivePaidProvider(session.user.id);
+  if (activeProvider) {
+    return { url: null, error: alreadySubscribedMessage(activeProvider) };
+  }
 
   const priceId = resolvePriceId(planKey);
   const planTier = planKey.startsWith("pro") ? "pro" : "premium";
@@ -127,6 +138,10 @@ export async function syncSubscriptionAfterCheckout() {
 
   // Already synced by webhook — nothing to do
   if (user.stripeSubscriptionId) return;
+
+  // A store subscription owns the account; don't take it over
+  const activeProvider = await getActivePaidProvider(session.user.id);
+  if (activeProvider === "apple" || activeProvider === "google") return;
 
   const subscriptions = await getStripe().subscriptions.list({
     customer: user.stripeCustomerId,

@@ -1,7 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,10 +15,33 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
-import RevenueCatUI from "react-native-purchases-ui";
+import { formatShortDateUTC } from "@simple-expenses/utils";
 
 import { colors, fonts, shadow } from "../../lib/theme";
-import { useSubscription, usePresentPaywall, useRestorePurchases } from "../../hooks/useSubscription";
+import { WEB_BILLING_URL } from "../../lib/api";
+import { openStoreManagement } from "../../lib/revenuecat";
+import {
+  canPurchase,
+  isStoreSubscriber,
+  isStoreTrial,
+  isStripeManaged,
+  isPastDue,
+  isEntitled,
+  showActiveBadge,
+  showPeriodLine,
+  isTrialEndingSoon,
+  paymentProblemText,
+  periodText,
+  storeNameWithArticle,
+  trialDaysText,
+} from "../../lib/subscription-state";
+import {
+  paywallCompleted,
+  useActivationPoll,
+  usePresentPaywall,
+  useRestorePurchases,
+  useSubscription,
+} from "../../hooks/useSubscription";
 
 const PLAN_DISPLAY: Record<string, { label: string; color: string; icon: keyof typeof Ionicons.glyphMap }> = {
   free: { label: "Free", color: colors.textMuted, icon: "lock-closed-outline" },
@@ -27,30 +52,40 @@ const PLAN_DISPLAY: Record<string, { label: string; color: string; icon: keyof t
 
 export default function SubscriptionScreen() {
   const insets = useSafeAreaInsets();
-  const { data: subscription, isLoading, refetch } = useSubscription();
+  const { data: subscription, isLoading, refetch, isRefetching } = useSubscription();
   const presentPaywall = usePresentPaywall();
   const restorePurchases = useRestorePurchases();
+  const activation = useActivationPoll();
 
   useFocusEffect(useCallback(() => { refetch(); }, [refetch]));
 
   const plan = PLAN_DISPLAY[subscription?.planTier ?? "free"] ?? PLAN_DISPLAY.free;
-  const isSubscribedViaStripe = subscription?.provider === "stripe";
-  const isSubscribedViaStore = subscription?.provider === "apple" || subscription?.provider === "google";
-  const hasActivePlan = subscription?.planTier === "pro" || subscription?.planTier === "premium";
+  const stripeManaged = isStripeManaged(subscription);
+  const storeSubscriber = isStoreSubscriber(subscription);
+  const storeTrial = isStoreTrial(subscription);
+  const pastDue = isPastDue(subscription);
+  const entitled = isEntitled(subscription);
+  const showPurchase = canPurchase(subscription);
+  const waiting = activation.state === "waiting";
+  const provider = subscription?.provider;
 
   async function handleSubscribe() {
+    // A Stripe subscriber must never start a store purchase.
+    if (!showPurchase) return;
     try {
-      await presentPaywall.mutateAsync();
-    } catch (err) {
-      Alert.alert("Error", "Something went wrong. Please try again.");
+      const result = await presentPaywall.mutateAsync();
+      if (paywallCompleted(result)) activation.start();
+    } catch {
+      Alert.alert("Couldn't complete the purchase", "Nothing was charged. Please try again.");
     }
   }
 
   async function handleRestore() {
+    if (stripeManaged) return;
     try {
       const restored = await restorePurchases.mutateAsync();
       if (restored) {
-        Alert.alert("Restored", "Your purchases have been restored successfully.");
+        activation.start();
       } else {
         Alert.alert("Nothing to Restore", "No previous purchases were found for this account.");
       }
@@ -60,10 +95,19 @@ export default function SubscriptionScreen() {
   }
 
   async function handleManageSubscription() {
+    if (provider !== "apple" && provider !== "google") return;
     try {
-      await RevenueCatUI.presentCustomerCenter();
+      await openStoreManagement(provider);
     } catch {
       Alert.alert("Error", "Could not open subscription management.");
+    }
+  }
+
+  async function handleOpenWeb() {
+    try {
+      await Linking.openURL(WEB_BILLING_URL);
+    } catch {
+      Alert.alert("Error", "Could not open the web billing page.");
     }
   }
 
@@ -98,7 +142,32 @@ export default function SubscriptionScreen() {
         style={s.scroll}
         contentContainerStyle={{ paddingBottom: 100 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isRefetching && !waiting} onRefresh={() => refetch()} tintColor={colors.primary} />}
       >
+        {/* Waiting for the server to learn about a purchase */}
+        {waiting && (
+          <View style={s.section}>
+            <View style={[s.card, s.noticeCard, shadow.sm]}>
+              <ActivityIndicator color={colors.primary} />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={s.noticeTitle}>Activating your subscription…</Text>
+              </View>
+            </View>
+          </View>
+        )}
+        {activation.state === "timeout" && (
+          <View style={s.section}>
+            <View style={[s.card, s.noticeCard, shadow.sm]}>
+              <Ionicons name="checkmark-circle-outline" size={22} color={colors.success} />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={s.noticeBody}>
+                  Your purchase went through. It can take a minute to show up. Pull to refresh.
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+
         {/* Current Plan Card */}
         <View style={s.section}>
           <View style={[s.card, shadow.md]}>
@@ -110,7 +179,7 @@ export default function SubscriptionScreen() {
                 <Text style={s.planLabel}>Current Plan</Text>
                 <Text style={[s.planValue, { color: plan.color }]}>{plan.label}</Text>
               </View>
-              {hasActivePlan && (
+              {showActiveBadge(subscription) && (
                 <View style={[s.badge, { backgroundColor: `${plan.color}18` }]}>
                   <Text style={[s.badgeText, { color: plan.color }]}>Active</Text>
                 </View>
@@ -118,28 +187,28 @@ export default function SubscriptionScreen() {
             </View>
 
             {/* Trial info */}
-            {subscription?.planTier === "trial" && subscription.trialDaysRemaining !== null && (
+            {(subscription?.planTier === "trial" || storeTrial) && subscription?.trialDaysRemaining != null && (
               <View style={s.infoRow}>
                 <Ionicons name="time-outline" size={16} color={colors.warning} />
                 <Text style={s.infoText}>
-                  {subscription.trialDaysRemaining} day{subscription.trialDaysRemaining !== 1 ? "s" : ""} remaining in your free trial
+                  {trialDaysText(subscription.trialDaysRemaining)}
+                  {isTrialEndingSoon(subscription.trialDaysRemaining) && subscription.trialDaysRemaining > 0 ? ". Ending soon" : ""}
                 </Text>
               </View>
             )}
 
-            {/* Renewal info */}
-            {hasActivePlan && subscription?.currentPeriodEnd && (
+            {/* Renewal / end date */}
+            {subscription && showPeriodLine(subscription) && (
               <View style={s.infoRow}>
                 <Ionicons name="calendar-outline" size={16} color={colors.textSub} />
                 <Text style={s.infoText}>
-                  {subscription.cancelAtPeriodEnd ? "Expires" : "Renews"} on{" "}
-                  {new Date(subscription.currentPeriodEnd).toLocaleDateString()}
+                  {periodText(subscription, formatShortDateUTC(subscription.currentPeriodEnd!))}
                 </Text>
               </View>
             )}
 
-            {/* Provider info */}
-            {subscription?.provider && (
+            {/* Provider info: only while that provider still holds the plan (not after it lapsed) */}
+            {subscription?.provider && (entitled || isPastDue(subscription)) && (
               <View style={s.infoRow}>
                 <Ionicons
                   name={subscription.provider === "apple" ? "logo-apple" : subscription.provider === "google" ? "logo-google" : "globe-outline"}
@@ -154,23 +223,45 @@ export default function SubscriptionScreen() {
           </View>
         </View>
 
-        {/* Managed on Web notice (Stripe subscribers) */}
-        {isSubscribedViaStripe && hasActivePlan && (
+        {/* Managed on the web (Stripe subscribers) */}
+        {stripeManaged && (
           <View style={s.section}>
             <View style={[s.card, s.noticeCard, shadow.sm]}>
               <Ionicons name="globe-outline" size={22} color={colors.primary} />
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={s.noticeTitle}>Managed on Web</Text>
+                <Text style={s.noticeTitle}>Managed on the web</Text>
                 <Text style={s.noticeBody}>
-                  Your subscription is managed through our website. Visit the web app to change or cancel your plan.
+                  Your {plan.label} plan is billed through our website. Change or cancel it there.
                 </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={[s.card, s.manageBtn, shadow.sm, { marginTop: 12 }]}
+              onPress={handleOpenWeb}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="open-outline" size={20} color={colors.primary} />
+              <Text style={s.manageBtnText}>Manage on the web</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Billing problem (store or Stripe) */}
+        {pastDue && subscription && (
+          <View style={s.section}>
+            <View style={[s.card, s.noticeCard, shadow.sm]}>
+              <Ionicons name="warning-outline" size={22} color={colors.warning} />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={s.noticeTitle}>Payment problem</Text>
+                <Text style={s.noticeBody}>{paymentProblemText(subscription)}</Text>
               </View>
             </View>
           </View>
         )}
 
-        {/* Subscribe button (only for non-subscribers) */}
-        {!hasActivePlan && (
+        {/* Subscribe button: only when nothing is bought and nothing is managed elsewhere */}
+        {showPurchase && !waiting && (
           <View style={s.section}>
             <TouchableOpacity
               style={s.subscribeBtn}
@@ -197,8 +288,8 @@ export default function SubscriptionScreen() {
           </View>
         )}
 
-        {/* Manage subscription (store subscribers) */}
-        {isSubscribedViaStore && hasActivePlan && (
+        {/* Manage subscription (store subscribers, including store trials) */}
+        {storeSubscriber && (
           <View style={s.section}>
             <TouchableOpacity
               style={[s.card, s.manageBtn, shadow.sm]}
@@ -206,7 +297,7 @@ export default function SubscriptionScreen() {
               activeOpacity={0.7}
             >
               <Ionicons name="settings-outline" size={20} color={colors.primary} />
-              <Text style={s.manageBtnText}>Manage Subscription</Text>
+              <Text style={s.manageBtnText}>Manage in {storeNameWithArticle(provider)}</Text>
               <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
@@ -226,9 +317,9 @@ export default function SubscriptionScreen() {
             ].map((feature, idx) => (
               <View key={idx} style={[s.featureRow, idx > 0 && s.featureBorder]}>
                 <Ionicons
-                  name={hasActivePlan || subscription?.planTier === "trial" ? "checkmark-circle" : feature.pro ? "lock-closed" : "checkmark-circle"}
+                  name={entitled ? "checkmark-circle" : feature.pro ? "lock-closed" : "checkmark-circle"}
                   size={18}
-                  color={hasActivePlan || subscription?.planTier === "trial" ? colors.success : colors.textMuted}
+                  color={entitled ? colors.success : colors.textMuted}
                 />
                 <Text style={s.featureLabel}>{feature.label}</Text>
               </View>
@@ -236,8 +327,8 @@ export default function SubscriptionScreen() {
           </View>
         </View>
 
-        {/* Restore Purchases */}
-        <View style={s.section}>
+        {/* Restore Purchases (not for Stripe subscribers) */}
+        {!stripeManaged && <View style={s.section}>
           <TouchableOpacity
             style={s.restoreBtn}
             onPress={handleRestore}
@@ -249,7 +340,7 @@ export default function SubscriptionScreen() {
               <Text style={s.restoreBtnText}>Restore Purchases</Text>
             )}
           </TouchableOpacity>
-        </View>
+        </View>}
 
         {/* Legal Links */}
         <View style={s.section}>

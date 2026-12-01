@@ -190,6 +190,7 @@ export async function sendTrialStartedEmail({
   trialEndsAt: Date;
 }) {
   const endDateStr = trialEndsAt.toLocaleDateString("en-US", {
+    timeZone: "UTC",
     weekday: "long",
     year: "numeric",
     month: "long",

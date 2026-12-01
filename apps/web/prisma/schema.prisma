@@ -43,6 +43,9 @@ model user {
   // Subscription provider: stripe | apple | google (null = no active paid subscription)
   subscriptionProvider String?
 
+  // True while a store subscription is cancelled but still running until currentPeriodEnd
+  subscriptionCancelAtPeriodEnd Boolean @default(false)
+
   preferredCurrency    String    @default("AED")
   onboardingCompleted  Boolean   @default(false)
   passwordChangedAt    DateTime?

@@ -22,6 +22,9 @@ function apiUrl(): string {
 
 const API_URL = apiUrl();
 
+/** The web billing page, where Stripe subscriptions are managed. */
+export const WEB_BILLING_URL = `${API_URL.replace(/\/+$/, "")}/billing`;
+
 let ending: Promise<void> | null = null;
 
 /**

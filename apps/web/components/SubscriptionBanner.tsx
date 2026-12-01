@@ -16,6 +16,29 @@ export default async function SubscriptionBanner() {
   ]);
   if (!info) return null;
 
+  const storeName =
+    info.provider === "apple"
+      ? "App Store"
+      : info.provider === "google"
+        ? "Google Play"
+        : null;
+
+  // Store subscription (App Store / Google Play): managed there, so no web CTA
+  if (storeName) {
+    if (info.status === "past_due") {
+      return (
+        <div className="bg-yellow-500 text-white px-4 py-2.5 flex items-center justify-center gap-3 text-sm font-medium">
+          <span>
+            There&apos;s a problem with your {storeName} payment. Update it in
+            the store to keep Pro.
+          </span>
+        </div>
+      );
+    }
+    // Trial in the store, or a lapsed one: the store handles it, nothing to sell here
+    if (info.status === "trialing" || info.status === "expired") return null;
+  }
+
   // Active paid subscription — check for over-limit issues (edge case: downgraded via portal)
   if (info.status === "active") {
     const overLimit = await getUserOverLimitStatus(session.user.id);
@@ -42,10 +65,10 @@ export default async function SubscriptionBanner() {
     );
   }
 
-  // Trial with plenty of time — only show banner in last 5 days
+  // Trial with plenty of time — only show banner in the last 3 days
   if (info.status === "trialing" && !info.hasStripeSubscription) {
     const days = info.daysLeftInTrial ?? 14;
-    if (days > 5) return null;
+    if (days > 3) return null;
 
     return (
       <div className="bg-blue-600 text-white px-4 py-2.5 flex items-center justify-center gap-3 text-sm font-medium">
@@ -69,7 +92,7 @@ export default async function SubscriptionBanner() {
     return null; // Stripe will handle trial end — no need to nag
   }
 
-  // Expired trial — show what's blocked if they're over limits
+  // Expired trial, or a paid plan that lapsed (the data can't tell them apart) — show what's blocked if they're over limits
   if (info.status === "expired") {
     const overLimit = await getUserOverLimitStatus(session.user.id);
     const isOverAnyLimit =
@@ -95,7 +118,7 @@ export default async function SubscriptionBanner() {
       return (
         <div className="bg-red-600 text-white px-4 py-2.5 flex items-center justify-center gap-3 text-sm font-medium flex-wrap">
           <span>
-            🚫 Your trial has ended. Adding transactions is blocked — you have{" "}
+            🚫 Your trial or subscription has ended. Adding transactions is blocked — you have{" "}
             {blockedItems.join(" and ")} on the Free plan. Delete excess data or
             upgrade to continue.
           </span>
@@ -112,7 +135,7 @@ export default async function SubscriptionBanner() {
     return (
       <div className="bg-red-600 text-white px-4 py-2.5 flex items-center justify-center gap-3 text-sm font-medium">
         <span>
-          Your free trial has ended. You are on the Free plan (1 card, 1
+          Your trial or subscription has ended. You are on the Free plan (1 card, 1
           account, 100 tx/mo).
         </span>
         <Link

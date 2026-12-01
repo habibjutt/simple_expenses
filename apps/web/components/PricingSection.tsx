@@ -187,8 +187,10 @@ export default function PricingSection() {
     }
     setLoadingPlan(planId);
     try {
-      const { url } = await createCheckoutSession(planKey);
-      if (url) window.location.href = url;
+      const { url, error } = await createCheckoutSession(planKey);
+      // Already subscribed (for example through a store): the billing page says where
+      if (error) router.push("/billing");
+      else if (url) window.location.href = url;
     } catch {
       router.push("/billing");
     } finally {

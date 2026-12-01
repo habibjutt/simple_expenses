@@ -19,7 +19,8 @@ export async function GET(request: Request) {
   });
 
   // Check if the Stripe subscription is set to cancel at period end
-  let cancelAtPeriodEnd = false;
+  // Store subscriptions keep this flag from RevenueCat's CANCELLATION event
+  let cancelAtPeriodEnd = subscription?.cancelAtPeriodEnd ?? false;
   if (dbUser?.stripeSubscriptionId && subscription?.provider === "stripe") {
     try {
       const { getStripe } = await import("@/lib/stripe");

@@ -38,6 +38,58 @@ test("GET says the password is needed and no store subscription is involved", as
   });
 });
 
+test("GET warns about a store subscription only while it is live, past_due included", async ({
+  request,
+}) => {
+  const day = 86_400_000;
+  const cases: Array<[Record<string, unknown>, string | null]> = [
+    // Live, and still billed in the store's retry period
+    [
+      {
+        subscriptionStatus: "active",
+        currentPeriodEnd: new Date(Date.now() + 20 * day).toISOString(),
+      },
+      "apple",
+    ],
+    [
+      {
+        subscriptionStatus: "past_due",
+        currentPeriodEnd: new Date(Date.now() - 3 * day).toISOString(),
+      },
+      "apple",
+    ],
+    // Lapsed: the expiry webhook was missed, the plan already counts as free
+    [
+      {
+        subscriptionStatus: "active",
+        currentPeriodEnd: new Date(Date.now() - 3 * day).toISOString(),
+      },
+      null,
+    ],
+    [{ subscriptionStatus: "canceled", currentPeriodEnd: null }, null],
+  ];
+
+  for (const [fields, expected] of cases) {
+    const user = await seedApiUser(request);
+    const set = await request.post("/api/test-utils/user-subscription", {
+      data: {
+        userId: user.userId,
+        set: { subscriptionProvider: "apple", ...fields },
+      },
+      headers: { "X-Forwarded-For": randomTestIp() },
+    });
+    expect(set.ok(), await set.text()).toBe(true);
+
+    const res = await request.get("/api/v1/user", {
+      headers: user.authHeaders,
+    });
+    expect(res.status()).toBe(200);
+    expect((await res.json()).storeSubscription, JSON.stringify(fields)).toBe(
+      expected,
+    );
+  }
+});
+
 test("a wrong or missing password is refused and nothing is deleted", async ({
   request,
 }) => {

@@ -189,7 +189,7 @@ function ChangePasswordModal({ visible, onClose }: { visible: boolean; onClose: 
 // ---------------------------------------------------------------------------
 
 const STORE_SUBSCRIPTION_URLS = {
-  apple: { name: "App Store", url: "https://apps.apple.com/account/subscriptions" },
+  apple: { name: "the App Store", url: "https://apps.apple.com/account/subscriptions" },
   google: { name: "Google Play", url: "https://play.google.com/store/account/subscriptions" },
 };
 
@@ -253,10 +253,10 @@ function DeleteAccountModal({
           {store && info?.storeSubscription && (
             <View style={s.warnBox}>
               <Text style={s.warnText}>
-                Your subscription is with the {store.name}. Deleting your account does not cancel it, so cancel it there first or you will keep being charged.
+                Your subscription is with {store.name}. Deleting your account does not cancel it, so cancel it there first or you will keep being charged.
               </Text>
               <TouchableOpacity onPress={() => Linking.openURL(store.url)}>
-                <Text style={s.warnLink}>Manage subscriptions in the {store.name}</Text>
+                <Text style={s.warnLink}>Manage subscriptions in {store.name}</Text>
               </TouchableOpacity>
             </View>
           )}

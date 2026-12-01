@@ -10,7 +10,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { getCurrentSubscription } from "@/app/api/billing-action";
 import type { GuardResult } from "@/lib/plan-guards";
 import { getPlanDisplayName } from "@/lib/plans";
 import type { PlanTier } from "@/lib/plans";
@@ -55,6 +57,30 @@ export default function PlanLimitAlert({
   const requiredPlanName = requiredPlan
     ? getPlanDisplayName(requiredPlan)
     : "a higher plan";
+
+  // A store subscriber can't upgrade on the web until the store one is cancelled
+  const [store, setStore] = useState<"the App Store" | "Google Play" | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    getCurrentSubscription()
+      .then((info) => {
+        if (cancelled) return;
+        setStore(
+          info?.provider === "apple"
+            ? "the App Store"
+            : info?.provider === "google"
+              ? "Google Play"
+              : null,
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const handleUpgrade = () => {
     onClose();
@@ -102,22 +128,35 @@ export default function PlanLimitAlert({
                   </div>
                 )}
 
-              <p className="text-muted-foreground">
-                Upgrade to{" "}
-                <span className="font-semibold text-foreground">
-                  {requiredPlanName}
-                </span>{" "}
-                to unlock this feature, or remove excess data to stay on the
-                Free plan.
-              </p>
+              {store && requiredPlan === "premium" ? (
+                <p className="text-muted-foreground">
+                  Premium is available on the web. Your Pro plan is managed in{" "}
+                  {store}; cancel it there first, then upgrade on the web.
+                </p>
+              ) : (
+                <p className="text-muted-foreground">
+                  Upgrade to{" "}
+                  <span className="font-semibold text-foreground">
+                    {requiredPlanName}
+                  </span>{" "}
+                  to unlock this feature, or remove excess data to stay on the
+                  Free plan.
+                </p>
+              )}
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={onClose}>Maybe later</AlertDialogCancel>
-          <AlertDialogAction onClick={handleUpgrade}>
-            Upgrade to {requiredPlanName}
-          </AlertDialogAction>
+          {store && requiredPlan === "premium" ? (
+            <AlertDialogAction onClick={handleUpgrade}>
+              View billing
+            </AlertDialogAction>
+          ) : (
+            <AlertDialogAction onClick={handleUpgrade}>
+              Upgrade to {requiredPlanName}
+            </AlertDialogAction>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

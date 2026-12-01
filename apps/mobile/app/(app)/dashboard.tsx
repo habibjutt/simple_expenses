@@ -10,6 +10,7 @@ import { DashboardBodySkeleton, Bone } from "../../components/ScreenLoader";
 import { router, useFocusEffect } from "expo-router";
 import { colors, fonts, shadow } from "../../lib/theme";
 import { useSubscription } from "../../hooks/useSubscription";
+import { canPurchase, trialBanner } from "../../lib/subscription-state";
 import { useCurrency } from "../../hooks/useCurrency";
 
 const CARD_COLORS = colors.cards;
@@ -146,7 +147,7 @@ export default function DashboardScreen() {
           )}
 
           {/* Trial banner — gentle nudge to upgrade */}
-          {subscription?.planTier === "trial" && (
+          {trialBanner(subscription) && (
             <TouchableOpacity
               onPress={() => router.push("/(app)/subscription")}
               style={s.trialBanner}
@@ -163,12 +164,8 @@ export default function DashboardScreen() {
                     <Ionicons name="sparkles" size={18} color="#fff" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.trialBannerTitle}>
-                      {subscription.trialDaysRemaining != null && subscription.trialDaysRemaining > 0
-                        ? `${subscription.trialDaysRemaining} day${subscription.trialDaysRemaining === 1 ? "" : "s"} left in your free trial`
-                        : "Your free trial is ending soon"}
-                    </Text>
-                    <Text style={s.trialBannerSub}>Upgrade to Pro for unlimited access</Text>
+                    <Text style={s.trialBannerTitle}>{trialBanner(subscription)!.title}</Text>
+                    <Text style={s.trialBannerSub}>{trialBanner(subscription)!.subtitle}</Text>
                   </View>
                 </View>
                 <View style={s.trialBannerArrow}>
@@ -178,8 +175,8 @@ export default function DashboardScreen() {
             </TouchableOpacity>
           )}
 
-          {/* Free plan nudge — trial expired */}
-          {subscription?.planTier === "free" && (
+          {/* Free plan nudge — trial expired (not for Stripe subscribers) */}
+          {subscription?.planTier === "free" && canPurchase(subscription) && (
             <TouchableOpacity
               onPress={() => router.push("/(app)/subscription")}
               style={s.freeBanner}

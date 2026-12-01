@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { getPlanDisplayName, type EffectivePlan } from "@/lib/plans";
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; className: string }> = {
@@ -155,7 +156,13 @@ export default function BillingContent() {
   const handleSubscribe = async (planKey: PlanKey) => {
     setCheckoutLoading(planKey);
     try {
-      const { url } = await createCheckoutSession(planKey);
+      const { url, error } = await createCheckoutSession(planKey);
+      if (error) {
+        toast.error(error);
+        // The page was out of date: reload the subscription so it shows the real state
+        setSubscription(await getCurrentSubscription());
+        return;
+      }
       if (url) window.location.href = url;
     } catch (err) {
       console.error(err);
@@ -179,6 +186,30 @@ export default function BillingContent() {
   };
 
   const hasStripeSubscription = subscription?.hasStripeSubscription;
+  const storeLive =
+    subscription?.status === "active" ||
+    subscription?.status === "trialing" ||
+    subscription?.status === "past_due";
+  const storeName =
+    !storeLive
+      ? null
+      : subscription?.provider === "apple"
+      ? "the App Store"
+      : subscription?.provider === "google"
+        ? "Google Play"
+        : null;
+  const isStoreSubscription = storeName !== null;
+  const planName = `Fixpenses ${
+    isStoreSubscription
+      ? getPlanDisplayName((subscription?.planTier ?? "pro") as EffectivePlan)
+      : "Pro"
+  }`;
+  const formatDate = (d: Date | string) =>
+    new Date(d).toLocaleDateString("en-AE", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
 
   return (
     <main className="min-h-screen bg-background">
@@ -220,7 +251,7 @@ export default function BillingContent() {
               <div>
                 <p className="text-sm text-muted-foreground mb-1">Current plan</p>
                 <div className="flex items-center gap-2">
-                  <span className="text-lg font-semibold">Fixpenses Pro</span>
+                  <span className="text-lg font-semibold">{planName}</span>
                   <StatusBadge status={subscription.status} />
                 </div>
               </div>
@@ -242,10 +273,38 @@ export default function BillingContent() {
               )}
             </div>
 
-            {subscription.status === "trialing" && !hasStripeSubscription && (
+            {isStoreSubscription && (
+              <div className="mt-4 p-3 rounded-lg bg-muted">
+                <p className="text-sm font-medium">
+                  Managed in {storeName === "the App Store" ? "the App Store" : "Google Play"}
+                </p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Change or cancel this subscription in {storeName} on the device you
+                  subscribed with.
+                  {subscription.currentPeriodEnd && (
+                    <>
+                      {" "}
+                      {subscription.cancelAtPeriodEnd
+                        ? "Access ends on "
+                        : subscription.status === "trialing"
+                          ? "Trial ends on "
+                          : "Renews on "}
+                      <span className="font-medium text-foreground">
+                        {formatDate(subscription.currentPeriodEnd)}
+                      </span>
+                      .
+                    </>
+                  )}
+                </p>
+              </div>
+            )}
+            {subscription.status === "trialing" && !hasStripeSubscription && !isStoreSubscription && (
               <div className="mt-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
                 <p className="text-sm text-blue-800 dark:text-blue-300">
-                  <span className="font-semibold">{subscription.daysLeftInTrial} days</span>{" "}
+                  <span className="font-semibold">
+                    {subscription.daysLeftInTrial}{" "}
+                    {subscription.daysLeftInTrial === 1 ? "day" : "days"}
+                  </span>{" "}
                   remaining in your free trial. Subscribe now to keep access after it ends.
                 </p>
               </div>
@@ -265,7 +324,7 @@ export default function BillingContent() {
                 </p>
               </div>
             )}
-            {subscription.status === "active" && subscription.currentPeriodEnd && (
+            {subscription.status === "active" && !isStoreSubscription && subscription.currentPeriodEnd && (
               <p className="mt-3 text-sm text-muted-foreground">
                 Next billing date:{" "}
                 <span className="font-medium text-foreground">
@@ -280,7 +339,9 @@ export default function BillingContent() {
             {subscription.status === "past_due" && (
               <div className="mt-4 p-3 rounded-lg bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800">
                 <p className="text-sm text-yellow-800 dark:text-yellow-300">
-                  Your last payment failed. Please update your payment method to keep access.
+                  {isStoreSubscription
+                    ? `${storeName === "the App Store" ? "The App Store" : "Google Play"} could not collect your last payment. Update your payment method there to keep access.`
+                    : "Your last payment failed. Please update your payment method to keep access."}
                 </p>
               </div>
             )}
@@ -294,7 +355,7 @@ export default function BillingContent() {
           </div>
         ) : null}
 
-        {!hasStripeSubscription && (
+        {!hasStripeSubscription && !isStoreSubscription && (
           <>
             <Separator className="mb-8" />
 

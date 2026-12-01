@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { isStoreSubscriptionLive } from "@/lib/subscription";
 
 // RevenueCat webhook event types
 // https://www.revenuecat.com/docs/integrations/webhooks/event-types-and-fields
@@ -11,6 +12,7 @@ type RevenueCatEventType =
   | "UNCANCELLATION"
   | "EXPIRATION"
   | "PRODUCT_CHANGE"
+  | "BILLING_ISSUE"
   | "BILLING_ISSUE_DETECTED"
   | "SUBSCRIBER_ALIAS"
   | "TRANSFER"
@@ -28,7 +30,18 @@ interface RevenueCatEvent {
   period_type: "TRIAL" | "INTRO" | "NORMAL";
   purchased_at_ms: number;
   expiration_at_ms: number | null;
-  store: "APP_STORE" | "PLAY_STORE" | "STRIPE" | "PROMOTIONAL" | "RC_BILLING";
+  store:
+    | "APP_STORE"
+    | "MAC_APP_STORE"
+    | "PLAY_STORE"
+    | "AMAZON"
+    | "STRIPE"
+    | "PROMOTIONAL"
+    | "RC_BILLING";
+  grace_period_expiration_at_ms?: number | null;
+  aliases?: string[];
+  transferred_from?: string[];
+  transferred_to?: string[];
   environment: "SANDBOX" | "PRODUCTION";
   is_family_share?: boolean;
   currency?: string;
@@ -47,38 +60,229 @@ interface RevenueCatWebhookPayload {
   event: RevenueCatEvent;
 }
 
-// Maps RevenueCat entitlement IDs to our plan tiers
-const ENTITLEMENT_TO_PLAN: Record<string, string> = {
+// Maps RevenueCat entitlement IDs to our plan tiers. Decision D2: the stores
+// sell Pro only, so nothing here maps to Premium. Premium is only ever granted
+// through Stripe on the web.
+const ENTITLEMENT_TO_PLAN: Record<string, "pro"> = {
   "Simple Expenses Pro": "pro",
   pro: "pro",
-  premium: "premium",
 };
 
-function resolveProvider(store: RevenueCatEvent["store"]): string {
+/**
+ * The provider a store event belongs to. Only the App Store and Google Play are
+ * sold; every other store (Stripe has its own webhook) maps to null and the
+ * event is ignored.
+ */
+function resolveProvider(store: string | undefined): "apple" | "google" | null {
   switch (store) {
     case "APP_STORE":
+    case "MAC_APP_STORE":
       return "apple";
     case "PLAY_STORE":
       return "google";
-    case "STRIPE":
-      return "stripe";
     default:
-      return "apple";
+      return null;
   }
 }
 
-function resolvePlanTier(entitlementIds: string[] | null): string {
-  if (!entitlementIds || entitlementIds.length === 0) return "pro";
-
-  // Check entitlements in priority order (premium > pro)
-  for (const id of entitlementIds) {
-    if (ENTITLEMENT_TO_PLAN[id] === "premium") return "premium";
-  }
-  for (const id of entitlementIds) {
+/** Always "pro": an unknown or missing entitlement can't grant Premium. */
+function resolvePlanTier(entitlementIds: string[] | null): "pro" {
+  for (const id of entitlementIds ?? []) {
     if (ENTITLEMENT_TO_PLAN[id]) return ENTITLEMENT_TO_PLAN[id];
   }
-
   return "pro";
+}
+
+function isStore(provider: string | null): boolean {
+  return provider === "apple" || provider === "google";
+}
+
+async function downgradeStoreUser(userId: string, periodEnd: Date | null) {
+  await db.user.update({
+    where: { id: userId },
+    data: {
+      subscriptionStatus: "canceled",
+      planTier: "free",
+      subscriptionProvider: null,
+      subscriptionCancelAtPeriodEnd: false,
+      ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
+    },
+  });
+}
+
+const ok = () => NextResponse.json({ received: true });
+const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function stringList(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
+/** A finite number of milliseconds as a Date, null when absent, undefined when invalid. */
+function parseMs(v: unknown): Date | null | undefined {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "number" || !Number.isFinite(v)) return undefined;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+const isAnonymous = (id: string) => id.startsWith("$RCAnonymousID");
+
+const SELECT = {
+  id: true,
+  subscriptionProvider: true,
+  subscriptionStatus: true,
+  stripeSubscriptionId: true,
+  planTier: true,
+  trialEndsAt: true,
+  currentPeriodEnd: true,
+  subscriptionCancelAtPeriodEnd: true,
+} as const;
+
+type SubUser = {
+  subscriptionProvider: string | null;
+  subscriptionStatus: string | null;
+  stripeSubscriptionId: string | null;
+};
+
+/** A Stripe subscription that is still running and not replaced by a store one. */
+function hasLiveStripe(user: SubUser): boolean {
+  return (
+    !isStore(user.subscriptionProvider) &&
+    !!user.stripeSubscriptionId &&
+    (user.subscriptionStatus === "active" ||
+      user.subscriptionStatus === "trialing" ||
+      user.subscriptionStatus === "past_due")
+  );
+}
+
+async function auditDoubleSubscription(
+  userId: string,
+  event: RevenueCatEvent,
+  note: string,
+) {
+  try {
+    await db.audit_log.create({
+      data: {
+        userId,
+        action: "billing.double_subscription",
+        entityType: "subscription",
+        entityId: event.product_id ?? null,
+        metadata: {
+          note,
+          store: event.store ?? null,
+          productId: event.product_id ?? null,
+          eventType: event.type,
+        },
+      },
+    });
+  } catch (err) {
+    console.error("RevenueCat webhook: audit log failed:", err);
+  }
+}
+
+/** The first of the ids that belongs to a real user. */
+async function findRealUser(ids: string[]) {
+  const real = ids.filter((id) => id && !isAnonymous(id));
+  for (const id of real) {
+    const user = await db.user.findUnique({ where: { id }, select: SELECT });
+    if (user) return user;
+  }
+  return null;
+}
+
+/** True when the user has a subscription of their own that is still running. */
+function hasLiveSubscription(user: {
+  subscriptionProvider: string | null;
+  subscriptionStatus: string | null;
+  stripeSubscriptionId: string | null;
+  currentPeriodEnd: Date | null;
+}): boolean {
+  if (isStore(user.subscriptionProvider)) return isStoreSubscriptionLive(user);
+  return hasLiveStripe(user);
+}
+
+async function handleTransfer(event: RevenueCatEvent) {
+  const fromIds = stringList(event.transferred_from).filter((id) => !isAnonymous(id));
+  const toUser = await findRealUser([
+    ...stringList(event.transferred_to),
+    event.app_user_id,
+    event.original_app_user_id,
+    ...stringList(event.aliases),
+  ]);
+  if (!toUser) {
+    console.warn("RevenueCat webhook: TRANSFER without a real destination user");
+    return;
+  }
+
+  for (const fromId of fromIds) {
+    if (fromId === toUser.id) continue;
+    await db.$transaction(async (tx) => {
+      // Lock both rows in a fixed order so opposite transfers (P to Q and Q
+      // to P) racing each other run one after the other, not interleaved.
+      const ids = [fromId, toUser.id].sort();
+      await tx.$queryRaw`SELECT id FROM "user" WHERE id IN (${ids[0]}, ${ids[1]}) ORDER BY id FOR UPDATE`;
+
+      const from = await tx.user.findUnique({ where: { id: fromId }, select: SELECT });
+      const to = await tx.user.findUnique({ where: { id: toUser.id }, select: SELECT });
+      if (!from || !to || !isStore(from.subscriptionProvider)) return;
+
+      const audit = (userId: string, action: string, note: string) =>
+        tx.audit_log.create({
+          data: {
+            userId,
+            action,
+            entityType: "subscription",
+            metadata: {
+              note,
+              from: from.id,
+              to: to.id,
+              store: event.store ?? null,
+              productId: event.product_id ?? null,
+            },
+          },
+        });
+
+      if (!isStoreSubscriptionLive(from)) {
+        // Nothing worth moving: the source subscription already ran out
+        await audit(from.id, "billing.transfer_skipped", `lapsed store subscription not transferred to ${to.id}`);
+        return;
+      }
+      if (hasLiveSubscription(to)) {
+        // Both sides have a subscription: leave both for support to resolve
+        const note = `transfer from ${from.id} to ${to.id} not applied: destination already has a live subscription`;
+        await audit(from.id, "billing.transfer_conflict", note);
+        await audit(to.id, "billing.transfer_conflict", note);
+        return;
+      }
+
+      await tx.user.update({
+        where: { id: to.id },
+        data: {
+          planTier: from.planTier,
+          subscriptionStatus: from.subscriptionStatus,
+          subscriptionProvider: from.subscriptionProvider,
+          currentPeriodEnd: from.currentPeriodEnd,
+          trialEndsAt: from.trialEndsAt,
+          subscriptionCancelAtPeriodEnd: from.subscriptionCancelAtPeriodEnd,
+        },
+      });
+      await tx.user.update({
+        where: { id: from.id },
+        data: {
+          subscriptionStatus: "canceled",
+          planTier: "free",
+          subscriptionProvider: null,
+          subscriptionCancelAtPeriodEnd: false,
+        },
+      });
+      await audit(from.id, "billing.subscription_transferred", `store subscription transferred to ${to.id}`);
+      await audit(to.id, "billing.subscription_transferred", `store subscription transferred from ${from.id}`);
+    });
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -88,178 +292,178 @@ export async function POST(req: NextRequest) {
 
   if (!expectedSecret) {
     console.error("RevenueCat webhook: REVENUECAT_WEBHOOK_SECRET not configured");
-    return NextResponse.json(
-      { error: "Webhook not configured" },
-      { status: 503 },
-    );
+    return NextResponse.json({ error: "Webhook not configured" }, { status: 503 });
   }
 
   if (authHeader !== `Bearer ${expectedSecret}`) {
-    return NextResponse.json(
-      { error: "Unauthorized" },
-      { status: 401 },
-    );
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let payload: RevenueCatWebhookPayload;
+  let raw: unknown;
   try {
-    payload = await req.json();
+    raw = await req.json();
   } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON body" },
-      { status: 400 },
-    );
+    return bad("Invalid JSON body");
   }
 
-  const { event } = payload;
-
-  // Use app_user_id which we set to our backend user.id
-  const userId = event.app_user_id;
-
-  // Skip anonymous RevenueCat users (prefixed with $RCAnonymousID)
-  if (!userId || userId.startsWith("$RCAnonymousID")) {
-    return NextResponse.json({ received: true });
+  // Validate the shape before anything reads it
+  if (!isRecord(raw) || !isRecord(raw.event)) return bad("event must be an object");
+  const e = raw.event;
+  if (typeof e.type !== "string") return bad("event.type must be a string");
+  if (e.type !== "TRANSFER" && typeof e.app_user_id !== "string") {
+    return bad("event.app_user_id must be a string");
+  }
+  if (e.app_user_id !== undefined && typeof e.app_user_id !== "string") {
+    return bad("event.app_user_id must be a string");
+  }
+  const expiresAt = parseMs(e.expiration_at_ms);
+  if (expiresAt === undefined) return bad("event.expiration_at_ms must be a number or null");
+  const graceEnd = parseMs(e.grace_period_expiration_at_ms);
+  if (graceEnd === undefined) {
+    return bad("event.grace_period_expiration_at_ms must be a number or null");
+  }
+  if (e.product_id !== undefined && typeof e.product_id !== "string") {
+    return bad("event.product_id must be a string");
   }
 
-  // Verify user exists
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { id: true },
-  });
-
-  if (!user) {
-    console.warn(`RevenueCat webhook: user ${userId} not found`);
-    return NextResponse.json({ received: true });
-  }
+  const event = {
+    ...e,
+    app_user_id: (e.app_user_id as string | undefined) ?? "",
+    original_app_user_id:
+      typeof e.original_app_user_id === "string" ? e.original_app_user_id : "",
+    entitlement_ids: Array.isArray(e.entitlement_ids)
+      ? stringList(e.entitlement_ids)
+      : null,
+  } as unknown as RevenueCatEvent;
 
   try {
-    switch (event.type) {
-      case "TEST": {
-        console.log("RevenueCat test webhook received");
-        break;
-      }
+    if (event.type === "TEST") {
+      console.log("RevenueCat test webhook received");
+      return ok();
+    }
+    if (event.type === "TRANSFER") {
+      await handleTransfer(event);
+      return ok();
+    }
 
+    // app_user_id is our user id. An anonymous or unknown id falls back to the
+    // original id and the aliases of the same RevenueCat customer.
+    const user = await findRealUser([
+      event.app_user_id,
+      event.original_app_user_id,
+      ...stringList(e.aliases),
+    ]);
+    if (!user) {
+      console.warn(`RevenueCat webhook: no user for ${event.app_user_id}`);
+      return ok();
+    }
+    const userId = user.id;
+    const provider = resolveProvider(event.store);
+
+    switch (event.type) {
       case "INITIAL_PURCHASE":
       case "RENEWAL":
       case "UNCANCELLATION":
       case "SUBSCRIPTION_EXTENDED":
-      case "NON_RENEWING_PURCHASE": {
-        const planTier = resolvePlanTier(event.entitlement_ids);
-        const provider = resolveProvider(event.store);
-        const expiresAt = event.expiration_at_ms
-          ? new Date(event.expiration_at_ms)
-          : null;
+      case "PRODUCT_CHANGE": {
+        if (!provider) {
+          console.warn(`RevenueCat webhook: ignoring ${event.type} from store ${event.store}`);
+          break;
+        }
+        // Never grant access without a future end: a past expiry is a late or
+        // replayed event, a missing one would be permanent access.
+        if (!expiresAt || expiresAt.getTime() <= Date.now()) {
+          console.warn(`RevenueCat webhook: ignoring ${event.type}, expiry missing or past`);
+          break;
+        }
+        // First active provider wins: a live Stripe subscription is not overwritten
+        if (hasLiveStripe(user)) {
+          await auditDoubleSubscription(
+            userId,
+            event,
+            "double subscription: store purchase while Stripe active",
+          );
+          break;
+        }
+        // Newest store purchase wins (iPhone to Android), but note the overlap
+        if (
+          isStore(user.subscriptionProvider) &&
+          user.subscriptionProvider !== provider &&
+          isStoreSubscriptionLive(user)
+        ) {
+          await auditDoubleSubscription(
+            userId,
+            event,
+            `double subscription: ${provider} purchase while ${user.subscriptionProvider} is still active`,
+          );
+        }
+        const isTrial = event.period_type === "TRIAL";
 
         await db.user.update({
           where: { id: userId },
           data: {
-            planTier,
-            subscriptionStatus: event.period_type === "TRIAL" ? "trialing" : "active",
+            planTier: resolvePlanTier(event.entitlement_ids),
+            subscriptionStatus: isTrial ? "trialing" : "active",
             subscriptionProvider: provider,
             currentPeriodEnd: expiresAt,
+            // A store trial ends when the period does
+            ...(isTrial ? { trialEndsAt: expiresAt } : {}),
+            // A purchase, renewal or uncancellation means it will renew
+            subscriptionCancelAtPeriodEnd: false,
           },
         });
         break;
       }
 
+      // The events below only change a store subscription, and only one from
+      // the same store. A Stripe subscriber, or one on the other store, keeps
+      // what they have.
       case "CANCELLATION": {
-        // User canceled but may still have access until period end
-        const planTier = resolvePlanTier(event.entitlement_ids);
-        const provider = resolveProvider(event.store);
-        const expiresAt = event.expiration_at_ms
-          ? new Date(event.expiration_at_ms)
-          : null;
-        const now = new Date();
-
-        if (expiresAt && expiresAt > now) {
-          // Still has access until expiration — preserve plan tier
+        if (!provider || user.subscriptionProvider !== provider) break;
+        if (expiresAt && expiresAt > new Date()) {
+          // Still has access until expiration: keep tier and status, flag it
           await db.user.update({
             where: { id: userId },
             data: {
-              planTier,
-              subscriptionStatus: "active",
-              subscriptionProvider: provider,
               currentPeriodEnd: expiresAt,
+              subscriptionCancelAtPeriodEnd: true,
             },
           });
         } else {
-          await db.user.update({
-            where: { id: userId },
-            data: {
-              subscriptionStatus: "canceled",
-              planTier: "free",
-              subscriptionProvider: null,
-              currentPeriodEnd: expiresAt,
-            },
-          });
+          await downgradeStoreUser(userId, expiresAt);
         }
         break;
       }
 
-      case "EXPIRATION": {
-        await db.user.update({
-          where: { id: userId },
-          data: {
-            subscriptionStatus: "canceled",
-            planTier: "free",
-            subscriptionProvider: null,
-          },
-        });
+      case "EXPIRATION":
+      case "SUBSCRIPTION_PAUSED": {
+        if (!provider || user.subscriptionProvider !== provider) break;
+        await downgradeStoreUser(userId, null);
         break;
       }
 
-      case "PRODUCT_CHANGE": {
-        const planTier = resolvePlanTier(event.entitlement_ids);
-        const provider = resolveProvider(event.store);
-        const expiresAt = event.expiration_at_ms
-          ? new Date(event.expiration_at_ms)
-          : null;
-
-        await db.user.update({
-          where: { id: userId },
-          data: {
-            planTier,
-            subscriptionStatus: "active",
-            subscriptionProvider: provider,
-            currentPeriodEnd: expiresAt,
-          },
-        });
-        break;
-      }
-
+      case "BILLING_ISSUE":
       case "BILLING_ISSUE_DETECTED": {
+        if (!provider || user.subscriptionProvider !== provider) break;
+        // Grace period: keep the tier (see getEffectivePlan) until EXPIRATION
         await db.user.update({
           where: { id: userId },
           data: {
             subscriptionStatus: "past_due",
-          },
-        });
-        break;
-      }
-
-      case "SUBSCRIPTION_PAUSED": {
-        await db.user.update({
-          where: { id: userId },
-          data: {
-            subscriptionStatus: "canceled",
-            planTier: "free",
-            subscriptionProvider: null,
+            ...(graceEnd ? { currentPeriodEnd: graceEnd } : {}),
           },
         });
         break;
       }
 
       default:
-        // Ignore unhandled event types
+        // NON_RENEWING_PURCHASE (not sold) and unhandled types are ignored
         break;
     }
   } catch (err) {
     console.error("RevenueCat webhook handler error:", err);
-    return NextResponse.json(
-      { error: "Webhook handler failed" },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Webhook handler failed" }, { status: 500 });
   }
 
-  return NextResponse.json({ received: true });
+  return ok();
 }

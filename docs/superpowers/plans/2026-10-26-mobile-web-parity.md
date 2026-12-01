@@ -707,6 +707,47 @@ Tasks 3.1–3.7 are done and committed, along with fixes for the 13 bugs QA foun
 | — | `credit-card-action.ts` and `invoice-action.ts` still build some invoice dates in server-local time (`getUpcomingInvoice`, local `setMonth`). | Task 2.5 |
 | — | The OpenAPI document is out of date for `/categories/seed`, `/categories/:id`, `/dashboard` and `/notifications/dismiss`, and for the 400, 409 and 503 responses. `docs/expense-income-calculations.md` doesn't mention installment parents. `ConflictError` lives in `category-crud.ts` instead of `errors.ts`. | Task 6.6 |
 
+## Phase 4 status (2026-12-01)
+
+Tasks 4.1–4.5 are done, together with fixes for the bugs QA found in them (P4-0 to P4-20). P4-15 is accepted as it is. QA re-tested everything:
+- The `api` project gives 230 passed. `billing-webhooks.spec.ts` has 43 tests, and its email tests assert in Mailpit.
+- `billing` passes, and web `tsc` and the mobile typecheck have 0 errors.
+- The web billing page and the new mobile subscription screens have not been tried in a browser, in the simulator, or with real store purchases.
+
+**How subscriptions work now.** Later tasks should rely on these:
+- **One provider at a time:** each webhook only acts on users whose stored provider it owns.
+  - RevenueCat events must come from the store that holds the subscription (APP_STORE or MAC_APP_STORE map to apple, PLAY_STORE to google). Events from STRIPE, RC_BILLING, PROMOTIONAL, AMAZON or an unknown store are ignored.
+  - Stripe `created`, `updated` and `deleted` events only apply to the stored subscription id, or to a replacement when the stored subscription has ended.
+- **First active subscription wins (part of D6):**
+  - Stripe against a store: a second purchase while the other subscription is live is ignored and logged as `billing.double_subscription` in `audit_log`, so support can refund it.
+  - Store to store: the newest store purchase wins (for example, moving from iPhone to Android), and the switch is logged.
+  - Checkout returns 409 `{ error, provider }` while any paid subscription is live.
+- **Store events:**
+  - Granting events need an expiry in the future. NON_RENEWING_PURCHASE is ignored.
+  - A TRIAL purchase sets `trialEndsAt`.
+  - BILLING_ISSUE sets `past_due` and keeps the tier, storing the grace end when the store sends one.
+  - CANCELLATION with a future expiry sets `subscriptionCancelAtPeriodEnd`.
+  - TRANSFER moves the subscription inside a transaction that locks both users, unless the destination already has a live subscription (`billing.transfer_conflict`).
+  - Bad payloads get 400.
+- **Missed expiry safety net:** a store subscription stops counting 2 days after `currentPeriodEnd`, or 16 days after it when `past_due`. It is then reported as `provider: null`, `status: "expired"`, `free`. The DB row is not changed on read. `isStoreSubscriptionLive` in `lib/subscription.ts` is the one rule; account deletion uses it too.
+- **Trial reminder cron:**
+  - It covers default-trial users (`trialEndsAt` or `createdAt` + 14 days).
+  - Each user is reminded once per trial (`lastTrialReminderAt`). It used to remind daily for 3 days.
+  - It skips store trials and Stripe trials that will convert on their own.
+- **Mobile:** the rules live in `apps/mobile/lib/subscription-state.ts`.
+  - Stripe subscribers see "Managed on the web".
+  - Store subscribers see Manage in the App Store or Google Play.
+  - After a purchase, the app re-checks every 2 s for up to 20 s.
+
+**Open items found in Phase 4**
+
+| ID | Item | Goes to |
+|---|---|---|
+| D6 | A store purchase made while Stripe is live, past_due or set to cancel is charged by the store but grants nothing until Stripe ends. It is only logged in `audit_log`, and mobile hides the purchase UI in those states. If a Stripe `deleted` webhook is lost, a stale live Stripe subscription blocks store purchases. Storing each provider's state separately would fix both. | Decision D6 |
+| — | A `past_due` store subscription always gets 16 days past `currentPeriodEnd`, even when the store sent its own grace end. If EXPIRATION is then missed, access can run up to 16 days past the grace end. Telling the two cases apart needs a column. | Accept, or do it with D6 |
+| — | Confirm that the RevenueCat dashboard's current offering holds only Pro products (D2). The code can't check it. | Owner, before the store release |
+| P4-15 | When a store purchase made during the default trial is refunded or ends early, the remaining default trial days come back. | Accepted |
+
 ## Release steps (run once per environment after deploying this branch)
 
 1. **Default categories for existing users:** from `apps/web`, run `npx tsx scripts/backfill-default-categories.ts`. It is safe to re-run.
@@ -721,7 +762,17 @@ Tasks 3.1–3.7 are done and committed, along with fixes for the 13 bugs QA foun
    - Dates picked in UTC+ time zones are no longer saved a day early.
    - Paying a card bill now adds a "Bill payment" row to the paying bank account's history. Bills include any unpaid amount carried from earlier bills, and a payment settles the oldest debt first.
    - Bills for cards with a bill day of 29–31 now end on the month's last day in short months.
-4. **Migrations:** `npx prisma migrate deploy` applies `add_transaction_paid_invoice_id` and `add_transaction_is_bill_payment`. The second one backfills existing rows.
+4. **Migrations:** `npx prisma migrate deploy` applies these. The second one backfills existing rows.
+   - `add_transaction_paid_invoice_id`
+   - `add_transaction_is_bill_payment`
+   - `add_subscription_cancel_at_period_end`
+5. **Billing env and dashboards:**
+   - Set `REVENUECAT_WEBHOOK_SECRET`, `STRIPE_WEBHOOK_SECRET` and `CRON_SECRET` in production.
+   - In RevenueCat, enable the webhook for all event types, including TRANSFER and BILLING_ISSUE.
+   - Check that the current offering holds only Pro.
+6. **More release notes:**
+   - Default-trial users now get one trial-ending email, 3 days before the end. Before, nobody got it, and Stripe trials got one every day for 3 days.
+   - App Store and Google Play subscribers are shown as store-managed on the web.
 
 ## Decisions needed
 
@@ -732,7 +783,7 @@ Tasks 3.1–3.7 are done and committed, along with fixes for the 13 bugs QA foun
 | D3 | Staging and production API URLs for `eas.json` | Task 2.9 | **Decided 2026-12-01:** production `https://fixpenses.com`; staging stays a placeholder until it is deployed. |
 | D4 | GitHub/Google sign-in on mobile | Task 5.8 | Ship the "set a password on the web" hint first, then add social sign-in. |
 | D5 | What editing an installment's amount should do | Task 3.7 | Block it, and let users delete and re-create the plan. |
-| D6 | Store each provider's subscription state separately | Task 4.1 | Do it after Task 4.1's guards. It needs a schema migration. |
+| D6 | Store each provider's subscription state separately | Task 4.1 | Do it after Task 4.1's guards. It needs a schema migration. **2026-12-01:** Phase 4 added a stopgap: the first active subscription wins, and overlaps are logged to `audit_log`. The remaining gaps are listed under Phase 4 status. |
 | D7 | Should paying a bill add a transaction to the bank account's history? Today neither platform does. | Task 2.5 | **Decided 2026-12-01:** yes. |
 | D8 | Should web sessions see a ban immediately (QA-13)? | Before the next release | Keep the 5-minute cookie cache. Bans are rare and done by an admin. |
 | D9 | How to fix ESLint (the `brace-expansion` override) | Now, since CI lint is affected | Find which advisory the `>=5.0.5` pin addresses, then either scope the override so `minimatch@3` gets a patched 1.x, or upgrade ESLint's dependencies. |

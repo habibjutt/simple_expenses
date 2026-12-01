@@ -9,6 +9,10 @@ import {
   type EffectivePlan,
 } from "@/lib/plans";
 import {
+  isStoreProvider,
+  isStoreSubscriptionLive,
+} from "@/lib/subscription";
+import {
   sendTrialStartedEmail,
   sendSubscriptionActivatedEmail,
   sendSubscriptionCancelledEmail,
@@ -48,10 +52,19 @@ function resolvePlanTier(subscription: Stripe.Subscription): EffectivePlan {
     : "pro";
 }
 
+const LIVE = ["active", "trialing"];
+
+/**
+ * Applies a Stripe subscription to its user. Returns false when it was ignored:
+ * - the user has a live store subscription (first active provider wins; a
+ *   Stripe subscription that went live next to it is logged for support), or
+ * - the event is for a different subscription than the stored one, and isn't
+ *   a live replacement for one that has ended.
+ */
 async function syncSubscription(
   subscription: Stripe.Subscription,
   overrideUserId?: string,
-) {
+): Promise<boolean> {
   const customerId =
     typeof subscription.customer === "string"
       ? subscription.customer
@@ -62,7 +75,50 @@ async function syncSubscription(
     subscription.metadata?.userId ??
     (await getUserIdByCustomerId(customerId));
 
-  if (!userId) return;
+  if (!userId) return false;
+
+  const existing = await db.user.findUnique({
+    where: { id: userId },
+    select: {
+      subscriptionProvider: true,
+      subscriptionStatus: true,
+      stripeSubscriptionId: true,
+      currentPeriodEnd: true,
+    },
+  });
+
+  // A live App Store / Google Play subscription owns the account
+  if (
+    existing &&
+    isStoreProvider(existing.subscriptionProvider) &&
+    isStoreSubscriptionLive(existing)
+  ) {
+    if (LIVE.includes(subscription.status)) {
+      await db.audit_log.create({
+        data: {
+          userId,
+          action: "billing.double_subscription",
+          entityType: "subscription",
+          entityId: subscription.id,
+          metadata: {
+            note: "double subscription: Stripe subscription while a store subscription is active",
+            store: existing.subscriptionProvider,
+            stripeSubscriptionId: subscription.id,
+            eventStatus: subscription.status,
+          },
+        },
+      });
+    }
+    return false;
+  }
+
+  // A different subscription than the stored one only applies as a live
+  // replacement for one that is no longer running
+  const storedId = existing?.stripeSubscriptionId ?? null;
+  if (storedId && storedId !== subscription.id) {
+    const storedLive = LIVE.includes(existing?.subscriptionStatus ?? "");
+    if (!LIVE.includes(subscription.status) || storedLive) return false;
+  }
 
   const trialEnd = subscription.trial_end
     ? new Date(subscription.trial_end * 1000)
@@ -86,9 +142,11 @@ async function syncSubscription(
       subscriptionProvider: "stripe",
       currentPeriodEnd: periodEnd,
       planTier,
+      subscriptionCancelAtPeriodEnd: subscription.cancel_at_period_end ?? false,
       ...(trialEnd ? { trialEndsAt: trialEnd } : {}),
     },
   });
+  return true;
 }
 
 export async function POST(req: NextRequest) {
@@ -120,7 +178,7 @@ export async function POST(req: NextRequest) {
     switch (event.type) {
       case "customer.subscription.created": {
         const subscription = event.data.object as Stripe.Subscription;
-        await syncSubscription(subscription);
+        const applied = await syncSubscription(subscription);
 
         // Send trial started or subscription activated email
         const customerId =
@@ -133,7 +191,7 @@ export async function POST(req: NextRequest) {
         const user = userId
           ? await getUserById(userId)
           : await getUserByCustomerId(customerId);
-        if (user?.email) {
+        if (applied && user?.email) {
           if (subscription.status === "trialing" && subscription.trial_end) {
             await sendTrialStartedEmail({
               to: user.email,
@@ -156,11 +214,15 @@ export async function POST(req: NextRequest) {
         const subscription = event.data.object as Stripe.Subscription;
         const previousAttributes = (event.data as Stripe.Event.Data)
           .previous_attributes as Record<string, unknown> | undefined;
-        await syncSubscription(subscription);
+        const applied = await syncSubscription(subscription);
 
         // Send activation email when transitioning from trialing → active
         const prevStatus = previousAttributes?.status as string | undefined;
-        if (prevStatus === "trialing" && subscription.status === "active") {
+        if (
+          applied &&
+          prevStatus === "trialing" &&
+          subscription.status === "active"
+        ) {
           const customerId =
             typeof subscription.customer === "string"
               ? subscription.customer
@@ -193,17 +255,37 @@ export async function POST(req: NextRequest) {
           ? await getUserById(userId)
           : await getUserByCustomerId(customerId);
 
+        // Only the user's Stripe subscription ends here: not a store one, and
+        // not a newer Stripe subscription that replaced this one.
+        let applied = false;
         if (userId) {
-          await db.user.update({
+          const current = await db.user.findUnique({
             where: { id: userId },
-            data: {
-              stripeSubscriptionId: null,
-              subscriptionStatus: "canceled",
+            select: {
+              subscriptionProvider: true,
+              stripeSubscriptionId: true,
             },
           });
+          const provider = current?.subscriptionProvider ?? null;
+          const storedSub = current?.stripeSubscriptionId ?? null;
+          const isOurs =
+            (provider === "stripe" &&
+              (storedSub === null || storedSub === subscription.id)) ||
+            (provider === null && storedSub === subscription.id);
+          if (isOurs) {
+            await db.user.update({
+              where: { id: userId },
+              data: {
+                stripeSubscriptionId: null,
+                subscriptionStatus: "canceled",
+                subscriptionCancelAtPeriodEnd: false,
+              },
+            });
+            applied = true;
+          }
         }
 
-        if (user?.email) {
+        if (applied && user?.email) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const rawPeriodEnd = (subscription as any).current_period_end as
             | number

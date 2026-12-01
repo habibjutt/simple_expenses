@@ -12,6 +12,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { getStripe } from "@/lib/stripe";
+import { isStoreSubscriptionLive } from "@/lib/subscription";
 import { NotFoundError, ServiceError, ValidationError } from "./errors";
 
 /** Wrong passwords allowed per user and window, so a stolen session can't guess one. */
@@ -63,13 +64,19 @@ export async function getDeleteAccountInfo(
     getPasswordHash(userId),
     db.user.findUnique({
       where: { id: userId },
-      select: { subscriptionProvider: true, subscriptionStatus: true },
+      select: {
+        subscriptionProvider: true,
+        subscriptionStatus: true,
+        currentPeriodEnd: true,
+      },
     }),
   ]);
   if (!user) throw new NotFoundError("Account not found");
 
-  const { subscriptionProvider: provider, subscriptionStatus: status } = user;
-  const isLive = status === "active" || status === "trialing";
+  const provider = user.subscriptionProvider;
+  // Same rule as the plan: active, trialing or past_due (the store is still
+  // retrying the charge), and not lapsed past its end
+  const isLive = isStoreSubscriptionLive(user);
   return {
     hasPassword: hash !== null,
     storeSubscription:
