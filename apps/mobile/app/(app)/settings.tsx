@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -15,12 +16,16 @@ import { useFocusEffect } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { tokenManager } from "../../lib/auth-token";
-import { logoutRevenueCat } from "../../lib/revenuecat";
+import { endSession, signOut } from "../../lib/api";
 import { colors, fonts, shadow } from "../../lib/theme";
-import { auth, categories as categoriesApi } from "@simple-expenses/api";
+import { qk } from "../../lib/query-keys";
+import { ErrorState } from "../../components/ErrorState";
+import { ApiError, auth } from "@simple-expenses/api";
+import type { DeleteAccountInfo } from "@simple-expenses/api";
 import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
-import type { User, Category } from "@simple-expenses/types";
+import type { User } from "@simple-expenses/types";
 
 // ---------------------------------------------------------------------------
 // Shared Components
@@ -115,7 +120,7 @@ function EditNameModal({
               <Text style={s.btnCancelText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.btnPrimary} onPress={handleSave} disabled={saving}>
-              {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.btnPrimaryText}>Save</Text>}
+              {saving ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <Text style={s.btnPrimaryText}>Save</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -142,10 +147,16 @@ function ChangePasswordModal({ visible, onClose }: { visible: boolean; onClose: 
     if (newPw !== confirm) return Alert.alert("Error", "Passwords don't match");
     setSaving(true);
     try {
-      await auth.changePassword({ currentPassword: current, newPassword: newPw });
-      Alert.alert("Success", "Password changed successfully");
+      const res = await auth.changePassword({ currentPassword: current, newPassword: newPw });
       reset();
       onClose();
+      // Every session was signed out, this one included; the response carries the new one
+      if (res.token) {
+        await tokenManager.setToken(res.token);
+        Alert.alert("Success", "Password changed successfully");
+      } else {
+        await endSession();
+      }
     } catch (e: unknown) {
       Alert.alert("Error", e instanceof Error ? e.message : "Failed to change password");
     } finally {
@@ -166,7 +177,112 @@ function ChangePasswordModal({ visible, onClose }: { visible: boolean; onClose: 
               <Text style={s.btnCancelText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.btnPrimary} onPress={handleSave} disabled={saving}>
-              {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.btnPrimaryText}>Change</Text>}
+              {saving ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <Text style={s.btnPrimaryText}>Change</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Delete Account Modal
+// ---------------------------------------------------------------------------
+
+const STORE_SUBSCRIPTION_URLS = {
+  apple: { name: "the App Store", url: "https://apps.apple.com/account/subscriptions" },
+  google: { name: "Google Play", url: "https://play.google.com/store/account/subscriptions" },
+};
+
+function DeleteAccountModal({
+  visible, email, onClose,
+}: {
+  visible: boolean;
+  email: string;
+  onClose: () => void;
+}) {
+  const [info, setInfo] = useState<DeleteAccountInfo | null>(null);
+  const [password, setPassword] = useState("");
+  const [typedEmail, setTypedEmail] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    setInfo(null); setError(null);
+    auth.deleteAccountInfo()
+      .then(setInfo)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load your account."));
+  }, [visible]);
+
+  function close() {
+    if (deleting) return;
+    setPassword(""); setTypedEmail(""); setError(null);
+    onClose();
+  }
+
+  const store = info?.storeSubscription ? STORE_SUBSCRIPTION_URLS[info.storeSubscription] : null;
+  const canDelete = !!info && !deleting && (info.hasPassword ? password.length > 0 : typedEmail.trim().length > 0);
+
+  async function handleDelete() {
+    if (!info) return;
+    setDeleting(true); setError(null);
+    try {
+      await auth.deleteAccount(info.hasPassword ? { password } : { email: typedEmail.trim() });
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not delete your account.");
+      // The session is gone if the server says so; endSession already ran then
+      if (!(e instanceof ApiError && e.status === 401)) setDeleting(false);
+      return;
+    }
+    // The account and its sessions are gone: clear this device and go to login
+    setPassword(""); setTypedEmail("");
+    onClose();
+    await endSession();
+    setDeleting(false);
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+      <View style={s.modalOverlay}>
+        <View style={[s.modalCard, shadow.md]}>
+          <Text style={[s.modalTitle, { color: colors.danger, marginBottom: 8 }]}>Delete Account</Text>
+          <Text style={s.rowSub}>
+            This permanently deletes your cards, accounts, transactions, bills, goals and every other piece of data. It cannot be undone.
+          </Text>
+
+          {store && info?.storeSubscription && (
+            <View style={s.warnBox}>
+              <Text style={s.warnText}>
+                Your subscription is with {store.name}. Deleting your account does not cancel it, so cancel it there first or you will keep being charged.
+              </Text>
+              <TouchableOpacity onPress={() => Linking.openURL(store.url)}>
+                <Text style={s.warnLink}>Manage subscriptions in {store.name}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {!info && !error && <ActivityIndicator style={{ marginTop: 20 }} color={colors.primary} />}
+
+          {info?.hasPassword && (
+            <TextInput style={[s.input, { marginTop: 16 }]} value={password} onChangeText={setPassword} placeholder="Enter your password to confirm" secureTextEntry autoCapitalize="none" editable={!deleting} />
+          )}
+          {info && !info.hasPassword && (
+            <>
+              <Text style={[s.rowSub, { marginTop: 16, marginBottom: 8 }]}>Type your email ({email}) to confirm.</Text>
+              <TextInput style={s.input} value={typedEmail} onChangeText={setTypedEmail} placeholder="Your email" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} editable={!deleting} />
+            </>
+          )}
+
+          {error && <Text style={s.deleteError}>{error}</Text>}
+
+          <View style={s.modalButtons}>
+            <TouchableOpacity style={s.btnCancel} onPress={close} disabled={deleting}>
+              <Text style={s.btnCancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.btnPrimary, { backgroundColor: colors.danger }, !canDelete && { opacity: 0.5 }]} onPress={handleDelete} disabled={!canDelete}>
+              {deleting ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <Text style={s.btnPrimaryText}>Delete</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -257,12 +373,14 @@ function ReminderDaysPickerModal({
   onSelect: (days: number) => void;
 }) {
   const [saving, setSaving] = useState<number | null>(null);
+  const qc = useQueryClient();
 
   async function handleSelect(days: number) {
     if (days === current) return onClose();
     setSaving(days);
     try {
       await auth.updateBillReminderDays(days);
+      qc.invalidateQueries({ queryKey: qk.notifications.all });
       onSelect(days);
       onClose();
     } catch (e: unknown) {
@@ -310,23 +428,24 @@ function ReminderDaysPickerModal({
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
 
+  const qc = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
-  const [userCategories, setUserCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   // Modal states
   const [nameModal, setNameModal] = useState(false);
   const [pwModal, setPwModal] = useState(false);
   const [currencyModal, setCurrencyModal] = useState(false);
   const [reminderModal, setReminderModal] = useState(false);
+  const [deleteModal, setDeleteModal] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
-      const [me, cats] = await Promise.all([auth.me(), categoriesApi.list()]);
-      setUser(me);
-      setUserCategories([...cats].sort((a, b) => a.name.localeCompare(b.name)));
+      setUser(await auth.me());
+      setLoadError(false);
     } catch {
-      // ignore — will show fallbacks
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -340,54 +459,18 @@ export default function SettingsScreen() {
       {
         text: "Sign Out",
         style: "destructive",
-        onPress: async () => {
-          await logoutRevenueCat();
-          await tokenManager.deleteToken();
-          router.replace("/(auth)/login");
-        },
+        onPress: () => signOut(),
       },
     ]);
   }
 
-  async function handleDeleteCategory(cat: Category) {
-    Alert.alert("Delete Category", `Delete "${cat.name}"?`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await categoriesApi.delete(cat.id);
-            setUserCategories((prev) => prev.filter((c) => c.id !== cat.id));
-          } catch (e: unknown) {
-            Alert.alert("Error", e instanceof Error ? e.message : "Failed to delete category");
-          }
-        },
-      },
-    ]);
-  }
-
-  const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-    food: "restaurant-outline", transport: "car-outline", shopping: "bag-outline",
-    housing: "home-outline", health: "medical-outline", entertainment: "film-outline",
-    education: "school-outline", salary: "cash-outline", transfer: "swap-horizontal-outline",
-  };
-
-  function getCategoryIcon(name: string): keyof typeof Ionicons.glyphMap {
-    const lower = name.toLowerCase();
-    for (const [key, icon] of Object.entries(CATEGORY_ICONS)) {
-      if (lower.includes(key)) return icon;
-    }
-    return "pricetag-outline";
-  }
-
-  const currencyLabel = SUPPORTED_CURRENCIES.find((c) => c.code === user?.preferredCurrency)?.name ?? user?.preferredCurrency ?? "AED";
+  const currencyLabel = SUPPORTED_CURRENCIES.find((c) => c.code === user?.preferredCurrency)?.name ?? user?.preferredCurrency ?? "";
 
   return (
     <View style={s.root}>
       {/* Header */}
       <LinearGradient
-        colors={["#34D399", colors.primary, "#15803D"]}
+        colors={[colors.primaryLight, colors.primary, colors.primaryDark]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[s.header, { paddingTop: insets.top + 20 }]}
@@ -398,6 +481,11 @@ export default function SettingsScreen() {
       </LinearGradient>
 
       <ScrollView style={s.scroll} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        {loadError && !user && (
+          <View style={{ height: 190 }}>
+            <ErrorState message="Couldn't load your profile." onRetry={loadData} />
+          </View>
+        )}
         {/* Profile */}
         <SectionCard title="PROFILE">
           <SettingsRow
@@ -412,8 +500,8 @@ export default function SettingsScreen() {
           <Divider />
           <SettingsRow
             icon="lock-closed-outline"
-            iconBg="rgba(99,102,241,0.10)"
-            iconColor="#6366f1"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
             label="Change Password"
             sublabel="Update your account password"
             onPress={() => setPwModal(true)}
@@ -436,9 +524,9 @@ export default function SettingsScreen() {
             iconBg={colors.successDim}
             iconColor={colors.success}
             label="Preferred Currency"
-            sublabel={`${user?.preferredCurrency ?? "AED"} — ${currencyLabel}`}
+            sublabel={`${user?.preferredCurrency ?? ""} — ${currencyLabel}`}
             onPress={() => setCurrencyModal(true)}
-            rightEl={<Text style={s.versionBadge}>{user?.preferredCurrency ?? "AED"}</Text>}
+            rightEl={<Text style={s.versionBadge}>{user?.preferredCurrency ?? ""}</Text>}
           />
         </SectionCard>
 
@@ -446,8 +534,8 @@ export default function SettingsScreen() {
         <SectionCard title="NOTIFICATIONS">
           <SettingsRow
             icon="notifications-outline"
-            iconBg="rgba(99,102,241,0.10)"
-            iconColor="#6366f1"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
             label="Bill Due Reminder"
             sublabel={`Email reminder: ${REMINDER_OPTIONS.find((o) => o.value === (user?.billReminderDays ?? 1))?.label ?? "1 day before"}`}
             onPress={() => setReminderModal(true)}
@@ -485,8 +573,8 @@ export default function SettingsScreen() {
           <Divider />
           <SettingsRow
             icon="swap-horizontal-outline"
-            iconBg="rgba(99,102,241,0.10)"
-            iconColor="#6366f1"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
             label="Transactions"
             sublabel="Browse all transactions"
             onPress={() => router.push("/(app)/transactions")}
@@ -495,38 +583,22 @@ export default function SettingsScreen() {
 
         {/* Categories */}
         <SectionCard title="CATEGORIES">
-          {loading ? (
-            <View style={{ padding: 20, alignItems: "center" }}>
-              <ActivityIndicator color={colors.primary} />
-            </View>
-          ) : userCategories.length === 0 ? (
-            <View style={{ padding: 20, alignItems: "center" }}>
-              <Text style={s.rowSub}>No categories yet</Text>
-            </View>
-          ) : (
-            userCategories.map((cat, idx) => (
-              <View key={cat.id}>
-                {idx > 0 && <Divider />}
-                <SettingsRow
-                  icon={getCategoryIcon(cat.name)}
-                  iconBg={`${cat.color}18`}
-                  iconColor={cat.color}
-                  label={cat.name}
-                  sublabel={cat.type}
-                  onPress={() => handleDeleteCategory(cat)}
-                  rightEl={<View style={[s.catDot, { backgroundColor: cat.color }]} />}
-                />
-              </View>
-            ))
-          )}
+          <SettingsRow
+            icon="pricetags-outline"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
+            label="Categories"
+            sublabel="Add, edit or delete your categories"
+            onPress={() => router.push("/(app)/categories")}
+          />
         </SectionCard>
 
         {/* App */}
         <SectionCard title="APP">
           <SettingsRow
             icon="information-circle-outline"
-            iconBg="rgba(99,102,241,0.10)"
-            iconColor="#6366f1"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
             label="About Fixpenses"
             sublabel="Version 1.0.0"
             rightEl={<Text style={s.versionBadge}>v1.0</Text>}
@@ -544,6 +616,16 @@ export default function SettingsScreen() {
             onPress={handleLogout}
             danger
           />
+          <Divider />
+          <SettingsRow
+            icon="trash-outline"
+            iconBg={colors.dangerDim}
+            iconColor={colors.danger}
+            label="Delete Account"
+            sublabel="Permanently delete your account and all data"
+            onPress={() => setDeleteModal(true)}
+            danger
+          />
         </SectionCard>
       </ScrollView>
 
@@ -555,11 +637,16 @@ export default function SettingsScreen() {
         onSave={(n) => setUser((prev) => prev ? { ...prev, name: n } : prev)}
       />
       <ChangePasswordModal visible={pwModal} onClose={() => setPwModal(false)} />
+      <DeleteAccountModal visible={deleteModal} email={user?.email ?? ""} onClose={() => setDeleteModal(false)} />
       <CurrencyPickerModal
         visible={currencyModal}
-        current={user?.preferredCurrency ?? "AED"}
+        current={user?.preferredCurrency ?? ""}
         onClose={() => setCurrencyModal(false)}
-        onSelect={(c) => setUser((prev) => prev ? { ...prev, preferredCurrency: c } : prev)}
+        onSelect={(c) => {
+          setUser((prev) => prev ? { ...prev, preferredCurrency: c } : prev);
+          // Every screen that formats money reads the currency from ["me"]
+          qc.invalidateQueries({ queryKey: qk.me });
+        }}
       />
       <ReminderDaysPickerModal
         visible={reminderModal}
@@ -585,9 +672,9 @@ const s = StyleSheet.create({
     borderBottomRightRadius: 38,
     overflow: "hidden",
   },
-  headerBubble: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(255,255,255,0.07)", top: -40, right: -30 },
-  headerTitle: { fontSize: 32, fontFamily: fonts.extrabold, color: "#fff", letterSpacing: -1, marginBottom: 4 },
-  headerSub: { fontSize: 13, color: "rgba(255,255,255,0.70)", fontFamily: fonts.medium },
+  headerBubble: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: colors.onPrimaryFaint, top: -40, right: -30 },
+  headerTitle: { fontSize: 32, fontFamily: fonts.extrabold, color: colors.onPrimary, letterSpacing: -1, marginBottom: 4 },
+  headerSub: { fontSize: 13, color: colors.onPrimaryDim, fontFamily: fonts.medium },
 
   scroll: { flex: 1 },
 
@@ -601,11 +688,10 @@ const s = StyleSheet.create({
   rowSub: { fontSize: 11, fontFamily: fonts.regular, color: colors.textSub, marginTop: 1 },
   divider: { height: 1, backgroundColor: colors.borderSubtle, marginLeft: 64 },
 
-  catDot: { width: 10, height: 10, borderRadius: 5 },
   versionBadge: { fontSize: 12, fontFamily: fonts.bold, color: colors.primary, backgroundColor: colors.primaryDim, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 },
 
   // Modals
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "center", alignItems: "center" },
+  modalOverlay: { flex: 1, backgroundColor: colors.scrim, justifyContent: "center", alignItems: "center" },
   modalCard: { backgroundColor: colors.surface, borderRadius: 26, padding: 24, width: "85%", maxWidth: 360 },
   modalTitle: { fontSize: 18, fontFamily: fonts.bold, color: colors.text, marginBottom: 16 },
   modalButtons: { flexDirection: "row", gap: 12, marginTop: 20 },
@@ -622,10 +708,15 @@ const s = StyleSheet.create({
     borderColor: colors.border,
   },
 
+  warnBox: { backgroundColor: colors.warningDim, borderRadius: 14, padding: 12, marginTop: 14, gap: 8 },
+  warnText: { fontSize: 12, fontFamily: fonts.medium, color: colors.text, lineHeight: 17 },
+  warnLink: { fontSize: 12, fontFamily: fonts.bold, color: colors.primary },
+  deleteError: { fontSize: 12, fontFamily: fonts.medium, color: colors.danger, marginTop: 12 },
+
   btnCancel: { flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: "center", backgroundColor: colors.bg },
   btnCancelText: { fontSize: 15, fontFamily: fonts.semibold, color: colors.textSub },
   btnPrimary: { flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: "center", backgroundColor: colors.primary },
-  btnPrimaryText: { fontSize: 15, fontFamily: fonts.semibold, color: "#fff" },
+  btnPrimaryText: { fontSize: 15, fontFamily: fonts.semibold, color: colors.onPrimary },
 
   // Currency picker
   currencyCard: { backgroundColor: colors.surface, borderRadius: 26, padding: 20, width: "90%", maxWidth: 400, maxHeight: "70%" },

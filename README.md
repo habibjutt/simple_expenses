@@ -68,6 +68,9 @@ GOOGLE_CLIENT_SECRET=...
 
 # ── Optional cron protection ───────────────────────────────────────────────────
 CRON_SECRET=...
+
+# ── Optional: your reverse proxies (see "Deploying behind a reverse proxy") ────
+# TRUSTED_PROXIES=172.18.0.0/16
 ```
 
 ### 2. Run with Docker Compose
@@ -84,7 +87,7 @@ docker compose down
 ```
 
 The app will be available at [http://localhost:3000](http://localhost:3000).  
-Health check endpoint: `GET /api/v1/health`
+Health check endpoint: `GET /api/health`
 
 ### 3. Run database migrations
 
@@ -128,6 +131,23 @@ docker rmi fixpenses-web:latest
 docker compose build --no-cache
 docker compose up -d
 ```
+
+---
+
+## Deploying behind a reverse proxy
+
+Better Auth rate-limits sign-in, sign-up and password-reset requests per client IP, and `apps/web/proxy.ts` rate-limits `/api/v1` per IP. Both read the IP from `X-Forwarded-For`, so the app must only receive that header from a proxy you control.
+
+- **Vercel:** nothing to do. Vercel overwrites `X-Forwarded-For` with the client's address.
+- **Self-hosted (Docker):** don't publish port 3000 to the internet. In `docker-compose.yml`, change `"3000:3000"` to `"127.0.0.1:3000:3000"` (or drop `ports` and put the proxy on the same Docker network). Then make the proxy do one of these:
+  - Overwrite `X-Forwarded-For` with the client's address. In nginx: `proxy_set_header X-Forwarded-For $remote_addr;` (not `$proxy_add_x_forwarded_for`, which appends to a value the client may have sent).
+  - Or list the proxy in `TRUSTED_PROXIES`, below.
+
+Better Auth only trusts an `X-Forwarded-For` that holds a single address. With anything else, for example a forged value that a proxy appended to, all such requests share one rate-limit bucket. In production that bucket allows 5 sign-in attempts per 15 minutes in total, so one client can lock everybody out of signing in.
+
+`TRUSTED_PROXIES` is a comma-separated list of the IP addresses or CIDR ranges of your proxies and load balancers, for example `TRUSTED_PROXIES=172.18.0.0/16`. Better Auth then reads the header from the right, skips those addresses, and takes the first other one as the client. That is only safe when clients can reach the app only through those proxies, otherwise they can forge the whole header. List the proxies' actual addresses, not a wide range that clients could also be in. Invalid entries are ignored with a warning in the log. When it is unset (the default), no proxy is trusted.
+
+`TRUSTED_PROXIES` doesn't affect `proxy.ts`. Its limiter uses the leftmost `X-Forwarded-For` entry, which a client can choose unless your proxy overwrites the header, so overwriting it is the safer option.
 
 ---
 
@@ -205,6 +225,25 @@ npx prisma generate
 # Open Prisma Studio
 npx prisma studio
 ```
+
+### End-to-end tests
+
+Playwright tests live in `apps/web/e2e/`. From `apps/web/`:
+
+```bash
+npx playwright test                 # everything
+npx playwright test --project=api   # only the REST API (v1) tests
+```
+
+Playwright starts `npm run dev` itself unless a server is already running. To test a server you started yourself, point the tests at it with `PLAYWRIGHT_BASE_URL=http://localhost:3002`.
+
+The tests create their own users through the `/api/test-utils/*` routes (`seed-user`, `ban-user`, `rate-limit`). Those routes can create admin users and ban accounts, so they answer 404 unless the server has `ENABLE_TEST_UTILS=1`, and 403 whenever `NODE_ENV=production`. A server that Playwright starts gets the flag from `playwright.config.ts`. For one you start yourself, add it to `apps/web/.env.local` (the root `.env` for `npm run dev:docker`):
+
+```env
+ENABLE_TEST_UTILS=1
+```
+
+Don't set it on a server other people can reach.
 
 ---
 

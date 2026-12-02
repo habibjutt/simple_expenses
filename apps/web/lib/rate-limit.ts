@@ -80,8 +80,71 @@ export function rateLimit(
 /** Read operations (GET): 120 req / 60 s per IP */
 export const READ_LIMIT: RateLimitConfig = { max: 120, windowSeconds: 60 };
 
-/** Write operations (POST/PUT/DELETE): 40 req / 60 s per IP */
+/** Write operations (POST/PUT/PATCH/DELETE): 40 req / 60 s per IP */
 export const WRITE_LIMIT: RateLimitConfig = { max: 40, windowSeconds: 60 };
 
 /** Expensive operations (exports, reports): 10 req / 60 s per IP */
 export const EXPENSIVE_LIMIT: RateLimitConfig = { max: 10, windowSeconds: 60 };
+
+// ── Per-email limit for routes that send mail ────────────────────────
+/** Emails of one kind (resend-verification, forgot-password) to one address: 3 per hour. */
+export const EMAIL_SEND_LIMIT: RateLimitConfig = {
+  max: 3,
+  windowSeconds: 3600,
+};
+
+/**
+ * Counts a request that may send mail to `email` against EMAIL_SEND_LIMIT, on
+ * top of the per-IP limits, so rotating the client IP can't flood one inbox.
+ *
+ * Stored in the same `rateLimit` table Better Auth uses (so it is shared by
+ * every server instance and survives restarts), under the key
+ * "email|<scope>|<sha-256 of the lowercased email>". The request counts whether
+ * or not the email is registered, so being limited says nothing about whether
+ * it is. The count is one atomic upsert; the window starts at the first
+ * request and the count starts again once it has passed.
+ *
+ * db is imported here, not at the top, because proxy.ts imports this module
+ * and shouldn't pull in the database client.
+ */
+export async function rateLimitByEmail(
+  scope: string,
+  email: string,
+  config: RateLimitConfig = EMAIL_SEND_LIMIT,
+): Promise<RateLimitResult> {
+  const [{ db }, { createHash, randomUUID }] = await Promise.all([
+    import("@/lib/db"),
+    import("node:crypto"),
+  ]);
+  const key = `email|${scope}|${createHash("sha256").update(email.trim().toLowerCase()).digest("hex")}`;
+  const now = Date.now();
+  const windowMs = config.windowSeconds * 1000;
+
+  const [row] = await db.$queryRaw<{ count: number; lastRequest: bigint }[]>`
+    INSERT INTO "rateLimit" ("id", "key", "count", "lastRequest")
+    VALUES (${randomUUID()}, ${key}, 1, ${now}::bigint)
+    ON CONFLICT ("key") DO UPDATE SET
+      "count" = CASE WHEN ${now}::bigint - "rateLimit"."lastRequest" >= ${windowMs}::bigint
+        THEN 1 ELSE "rateLimit"."count" + 1 END,
+      "lastRequest" = CASE WHEN ${now}::bigint - "rateLimit"."lastRequest" >= ${windowMs}::bigint
+        THEN ${now}::bigint ELSE "rateLimit"."lastRequest" END
+    RETURNING "count", "lastRequest"`;
+
+  if (row.count <= config.max) {
+    return {
+      allowed: true,
+      remaining: config.max - row.count,
+      limit: config.max,
+      retryAfterSeconds: 0,
+    };
+  }
+  return {
+    allowed: false,
+    remaining: 0,
+    limit: config.max,
+    retryAfterSeconds: Math.max(
+      1,
+      Math.ceil((Number(row.lastRequest) + windowMs - now) / 1000),
+    ),
+  };
+}

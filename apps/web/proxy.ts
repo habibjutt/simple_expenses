@@ -8,7 +8,7 @@ import {
   EXPENSIVE_LIMIT,
 } from "@/lib/rate-limit";
 
-const ALLOWED_METHODS = "GET, POST, PUT, DELETE, OPTIONS";
+const ALLOWED_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 const ALLOWED_HEADERS = "Content-Type, Authorization";
 
 // Build the whitelist once at startup from env vars.
@@ -86,7 +86,7 @@ export function proxy(request: NextRequest) {
       "unknown";
 
     const isExpensive = expensivePaths.some((p) => pathname.startsWith(p));
-    const isWrite = ["POST", "PUT", "DELETE"].includes(request.method);
+    const isWrite = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method);
 
     const tier = isExpensive
       ? EXPENSIVE_LIMIT

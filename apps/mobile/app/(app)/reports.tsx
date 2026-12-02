@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { reports } from "@simple-expenses/api";
 import { formatCurrency } from "@simple-expenses/utils";
@@ -19,6 +20,10 @@ import type {
   ReportBudget,
 } from "@simple-expenses/types";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { ErrorState } from "../../components/ErrorState";
+import { qk } from "../../lib/query-keys";
+import { useCurrency } from "../../hooks/useCurrency";
+import { ExportPlanError, exportTransactionsCsv } from "../../lib/export-csv";
 
 const monthNames = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -36,24 +41,22 @@ export default function ReportsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["reports-summary"] });
-      qc.invalidateQueries({ queryKey: ["reports-trend"] });
-      qc.invalidateQueries({ queryKey: ["reports-budget"] });
+      qc.invalidateQueries({ queryKey: qk.reports.all });
     }, [qc]),
   );
 
-  const { data: summaryData, isLoading: summaryLoading } = useQuery({
-    queryKey: ["reports-summary", month, year],
+  const { data: summaryData, isLoading: summaryLoading, isError: summaryError, refetch: refetchSummary } = useQuery({
+    queryKey: qk.reports.summary(month, year),
     queryFn: () => reports.summary(month, year),
   });
 
-  const { data: trendData, isLoading: trendLoading } = useQuery({
-    queryKey: ["reports-trend", year],
+  const { data: trendData, isLoading: trendLoading, isError: trendError, refetch: refetchTrend } = useQuery({
+    queryKey: qk.reports.trend(year),
     queryFn: () => reports.trend(year),
   });
 
-  const { data: budgetData, isLoading: budgetLoading } = useQuery({
-    queryKey: ["reports-budget", month, year],
+  const { data: budgetData, isLoading: budgetLoading, isError: budgetError, refetch: refetchBudget } = useQuery({
+    queryKey: qk.reports.budget(month, year),
     queryFn: () => reports.budget(month, year),
   });
 
@@ -79,15 +82,64 @@ export default function ReportsScreen() {
     }
   };
 
+  const [exporting, setExporting] = useState(false);
+  async function runExport(period?: { month: number; year: number }) {
+    setExporting(true);
+    try {
+      await exportTransactionsCsv(period);
+    } catch (e) {
+      if (e instanceof ExportPlanError) {
+        // Mobile only sells Pro; CSV export is a Premium feature, bought on the web
+        Alert.alert(
+          "CSV export is part of Premium",
+          "CSV export is part of Premium on the web. Sign in at the Fixpenses website to upgrade; your plan then applies here too.",
+          [
+            { text: "Not now", style: "cancel" },
+            { text: "View my plan", onPress: () => router.push("/(app)/subscription") },
+          ],
+        );
+      } else {
+        Alert.alert("Couldn't export", e instanceof Error ? e.message : "Something went wrong.");
+      }
+    } finally {
+      setExporting(false);
+    }
+  }
+  function chooseExport() {
+    Alert.alert("Export CSV", "Which transactions do you want to export?", [
+      { text: "Cancel", style: "cancel" },
+      { text: `${monthNames[month - 1]} ${year}`, onPress: () => runExport({ month, year }) },
+      { text: "All transactions", onPress: () => runExport() },
+    ]);
+  }
+
   const isLoading =
     (activeTab === "summary" && summaryLoading) ||
     (activeTab === "trend" && trendLoading) ||
     (activeTab === "budget" && budgetLoading);
 
+  const failed =
+    (activeTab === "summary" && summaryError && !summaryData) ||
+    (activeTab === "trend" && trendError && !trendData) ||
+    (activeTab === "budget" && budgetError && !budgetData);
+  function retry() {
+    if (activeTab === "summary") void refetchSummary();
+    else if (activeTab === "trend") void refetchTrend();
+    else void refetchBudget();
+  }
+
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
       <View style={s.header}>
         <Text style={s.title}>Reports</Text>
+        <TouchableOpacity style={[s.exportBtn, exporting && { opacity: 0.6 }]} disabled={exporting} onPress={chooseExport}>
+          {exporting ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Ionicons name="download-outline" size={16} color={colors.primary} />
+          )}
+          <Text style={s.exportText}>Export CSV</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Tab selector */}
@@ -136,6 +188,8 @@ export default function ReportsScreen() {
           <View style={s.center}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
+        ) : failed ? (
+          <ErrorState message="Couldn't load this report." onRetry={retry} />
         ) : activeTab === "summary" ? (
           <SummaryTab data={summaryData} />
         ) : activeTab === "trend" ? (
@@ -151,14 +205,17 @@ export default function ReportsScreen() {
 /* ── Summary Tab ──────────────────────────────────────────── */
 
 function SummaryTab({ data }: { data?: ReportSummary }) {
-  if (!data || data.summary.length === 0) {
+  const currency = useCurrency();
+  // Spending only: income-only categories (expense 0) don't belong here
+  const rows = data?.summary.filter((c) => c.expense > 0) ?? [];
+  if (!data || rows.length === 0) {
     return (
       <EmptyState icon="bar-chart-outline" message="No data for this period" />
     );
   }
 
   const maxAmount = Math.max(
-    ...data.summary.map((c) => Math.max(c.expense, c.income)),
+    ...rows.map((c) => Math.max(c.expense, c.income)),
     1,
   );
 
@@ -171,7 +228,7 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
             Expenses
           </Text>
           <Text style={[s.totalAmount, { color: colors.danger }]}>
-            {formatCurrency(data.totalExpense)}
+            {formatCurrency(data.totalExpense, currency)}
           </Text>
         </View>
         <View style={[s.totalCard, { backgroundColor: colors.successDim }]}>
@@ -179,7 +236,7 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
             Income
           </Text>
           <Text style={[s.totalAmount, { color: colors.success }]}>
-            {formatCurrency(data.totalIncome)}
+            {formatCurrency(data.totalIncome, currency)}
           </Text>
         </View>
       </View>
@@ -187,12 +244,12 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
       {/* Category breakdown */}
       <View style={[s.card, shadow.card]}>
         <Text style={s.sectionTitle}>By Category</Text>
-        {data.summary.map((item, i) => (
+        {rows.map((item, i) => (
           <View
             key={item.category}
             style={[
               s.catRow,
-              i < data.summary.length - 1 && s.catRowBorder,
+              i < rows.length - 1 && s.catRowBorder,
             ]}
           >
             <Text style={s.catName} numberOfLines={1}>
@@ -209,7 +266,7 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
                 ]}
               />
             </View>
-            <Text style={s.catAmount}>{formatCurrency(item.expense)}</Text>
+            <Text style={s.catAmount}>{formatCurrency(item.expense, currency)}</Text>
           </View>
         ))}
       </View>
@@ -220,6 +277,7 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
 /* ── Trend Tab ────────────────────────────────────────────── */
 
 function TrendTab({ data }: { data?: ReportTrend }) {
+  const currency = useCurrency();
   if (!data || data.trend.length === 0) {
     return (
       <EmptyState
@@ -269,10 +327,10 @@ function TrendTab({ data }: { data?: ReportTrend }) {
           </View>
           <View style={s.trendAmounts}>
             <Text style={[s.trendAmt, { color: colors.danger }]}>
-              {formatCurrency(item.expense)}
+              {formatCurrency(item.expense, currency)}
             </Text>
             <Text style={[s.trendAmt, { color: colors.success }]}>
-              {formatCurrency(item.income)}
+              {formatCurrency(item.income, currency)}
             </Text>
           </View>
         </View>
@@ -284,6 +342,7 @@ function TrendTab({ data }: { data?: ReportTrend }) {
 /* ── Budget Tab ───────────────────────────────────────────── */
 
 function BudgetTab({ data }: { data?: ReportBudget }) {
+  const currency = useCurrency();
   if (!data || data.budget.length === 0) {
     return (
       <EmptyState
@@ -331,7 +390,7 @@ function BudgetTab({ data }: { data?: ReportBudget }) {
             </View>
             <View style={s.budgetFooter}>
               <Text style={s.budgetSub}>
-                {formatCurrency(item.actual)} / {formatCurrency(item.limit)}
+                {formatCurrency(item.actual, currency)} / {formatCurrency(item.limit, currency)}
               </Text>
               <Text
                 style={[
@@ -343,7 +402,7 @@ function BudgetTab({ data }: { data?: ReportBudget }) {
                 ]}
               >
                 {item.remaining >= 0 ? "Remaining: " : "Over by: "}
-                {formatCurrency(Math.abs(item.remaining))}
+                {formatCurrency(Math.abs(item.remaining), currency)}
               </Text>
             </View>
           </View>
@@ -372,6 +431,9 @@ const s = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 24,
     paddingTop: 8,
     paddingBottom: 12,
@@ -382,6 +444,18 @@ const s = StyleSheet.create({
     color: colors.text,
     letterSpacing: -0.5,
   },
+
+  exportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  exportText: { fontSize: 13, fontFamily: fonts.bold, color: colors.primary },
 
   /* Tabs */
   tabs: {
@@ -406,7 +480,7 @@ const s = StyleSheet.create({
     color: colors.textSub,
   },
   tabTextActive: {
-    color: "#fff",
+    color: colors.onPrimary,
   },
 
   /* Date Nav */

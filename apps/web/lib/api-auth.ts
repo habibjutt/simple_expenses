@@ -1,8 +1,23 @@
 import { auth } from "@/lib/auth";
+import type { GuardResult } from "@/lib/plan-guards";
 
 export async function getApiUser(request: Request) {
-  const session = await auth.api.getSession({ headers: request.headers });
-  return session?.user ?? null;
+  // A valid session_data cookie would otherwise be trusted for up to 5 minutes
+  // (session.cookieCache in lib/auth.ts) without reading the database, so a
+  // user banned or signed out in the meantime would still get through.
+  const session = await auth.api.getSession({
+    headers: request.headers,
+    query: { disableCookieCache: true },
+  });
+  const user = session?.user;
+  if (!user) return null;
+
+  // The admin plugin only stops banned users signing in; a session they
+  // already have stays valid, so check the ban (and its expiry) here.
+  const banned =
+    user.banned &&
+    (!user.banExpires || new Date(user.banExpires).getTime() > Date.now());
+  return banned ? null : user;
 }
 
 const MAX_FUTURE_YEARS = 1;
@@ -34,6 +49,16 @@ export const api = {
     Response.json({ error: message }, { status: 400 }),
   ok: (data: unknown) => Response.json(data),
   created: (data: unknown) => Response.json(data, { status: 201 }),
+  /** 403 in the same shape the server actions and export routes return. */
+  planLimit: (guard: GuardResult) =>
+    Response.json(
+      {
+        error: guard.reason ?? "Plan limit reached.",
+        planLimitReached: true,
+        requiredPlan: guard.requiredPlan,
+      },
+      { status: 403 },
+    ),
   noContent: () => new Response(null, { status: 204 }),
   internalError: (message = "Internal server error") =>
     Response.json({ error: message }, { status: 500 }),

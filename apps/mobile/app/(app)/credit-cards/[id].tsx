@@ -4,16 +4,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { creditCards, invoices, transactions as txApi } from "@simple-expenses/api";
 import type { Invoice, Transaction } from "@simple-expenses/types";
-import { formatCurrency, formatDate, formatShortDate } from "@simple-expenses/utils";
+import { formatCurrency, formatDate, formatShortDateUTC, toUTCISODate } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBillModal";
+import { billHref } from "../../../lib/bill-route";
+import { BILL_PAYMENT_NOTE, isBillPayment, billStatus } from "../../../lib/bill-payment";
 import { LinearGradient } from "expo-linear-gradient";
-import { colors, fonts, shadow } from "../../../lib/theme";
-
-const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
+import { ErrorState } from "../../../components/ErrorState";
+import { colors, fonts, shadow, gradients } from "../../../lib/theme";
+import { invalidateMoney, qk } from "../../../lib/query-keys";
 
 function getOrdinal(n: number) {
   const s = ["th", "st", "nd", "rd"];
@@ -21,69 +21,155 @@ function getOrdinal(n: number) {
   return s[(v - 20) % 10] || s[v] || s[0];
 }
 
+// Bill dates are stored as UTC midnight, so show their UTC day (as local
+// midnight, like formatShortDateUTC) instead of the day before west of UTC
+function formatDateUTC(date: string) {
+  const d = new Date(date);
+  return formatDate(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+// Either leg of a transfer, which the server refuses to edit (same rule as the transactions list)
+function isTransfer(tx: { type: string; category?: string | null }) {
+  return tx.type === "transfer" || tx.category === "Transfer";
+}
+
 export default function CreditCardDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
 
-  const now = new Date();
-  const [month, setMonth] = useState(now.getMonth() + 1);
-  const [year, setYear] = useState(now.getFullYear());
-
-  const isCurrentMonth = month === now.getMonth() + 1 && year === now.getFullYear();
-
-  function goPrev() {
-    if (month === 1) { setMonth(12); setYear(year - 1); }
-    else setMonth(month - 1);
-  }
-  function goNext() {
-    if (isCurrentMonth) return;
-    if (month === 12) { setMonth(1); setYear(year + 1); }
-    else setMonth(month + 1);
-  }
+  // Bills are navigated by period, not calendar month: a bill spans two months
+  const [selectedEnd, setSelectedEnd] = useState<string | null>(null);
 
   /* ── Data queries ── */
-  const { data: card } = useQuery({
-    queryKey: ["credit-cards", id],
+  const { data: card, isError: cardError, refetch: refetchCard } = useQuery({
+    queryKey: qk.creditCards.detail(id),
     queryFn: () => creditCards.get(id),
     enabled: !!id,
   });
 
-  const { data: allInvoices = [] } = useQuery({
-    queryKey: ["invoices", id],
+  const { data: allInvoices = [], isLoading: allInvoicesLoading, isError: invoicesError, refetch: refetchInvoices } = useQuery({
+    queryKey: qk.invoices.list(id),
     queryFn: () => invoices.list(id),
     enabled: !!id,
   });
 
-  const { data: monthTx = [] } = useQuery<Transaction[]>({
-    queryKey: ["transactions", "cc", id, month, year],
-    queryFn: () => txApi.list({ creditCardId: id, month, year }),
-    enabled: !!id,
-  });
-
   /* ── Derived data ── */
-  const activeInvoice = useMemo<Invoice | null>(() => {
-    return allInvoices.find((inv) => {
-      const start = new Date(inv.billStartDate);
-      const end = new Date(inv.billEndDate);
-      const probe = new Date(year, month - 1, 15);
-      return probe >= start && probe <= end;
-    }) ?? null;
-  }, [allInvoices, month, year]);
+  const bills = useMemo(
+    () => [...allInvoices].sort((x, y) => new Date(x.billStartDate).getTime() - new Date(y.billStartDate).getTime()),
+    [allInvoices],
+  );
+  const todayISO = toUTCISODate(new Date());
+  // What web shows by default: the earliest bill still owing, else the
+  // current period's bill, else the latest
+  const defaultIndex = useMemo(() => {
+    if (bills.length === 0) return -1;
+    const owing = bills.findIndex((b) => b.remainingAmount > 0);
+    if (owing >= 0) return owing;
+    const current = bills.findIndex(
+      (b) => toUTCISODate(b.billStartDate) <= todayISO && todayISO <= toUTCISODate(b.billEndDate),
+    );
+    return current >= 0 ? current : bills.length - 1;
+  }, [bills, todayISO]);
+  const selectedIndex = useMemo(() => {
+    const i = selectedEnd ? bills.findIndex((b) => b.billEndDate === selectedEnd) : -1;
+    return i >= 0 ? i : defaultIndex;
+  }, [bills, selectedEnd, defaultIndex]);
+  const activeInvoice: Invoice | null = selectedIndex >= 0 ? bills[selectedIndex] : null;
+  const hasPrev = selectedIndex > 0;
+  const hasNext = selectedIndex >= 0 && selectedIndex < bills.length - 1;
+  function goPrev() { if (hasPrev) setSelectedEnd(bills[selectedIndex - 1].billEndDate); }
+  function goNext() { if (hasNext) setSelectedEnd(bills[selectedIndex + 1].billEndDate); }
+
+  // A bill's purchases are the previous window (decision D1, as the server's
+  // getCardBill): dates after the previous period's start, up to and including
+  // this bill's start day. A bill day a month lacks (29-31) is that month's last day.
+  const billWindow = useMemo(() => {
+    if (!activeInvoice || !card) return null;
+    const start = new Date(activeInvoice.billStartDate);
+    const y = start.getUTCFullYear();
+    const m = start.getUTCMonth();
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate(); // days in the previous month
+    const after = new Date(Date.UTC(y, m - 1, Math.min(card.billGenerationDate, last)));
+    return { after: toUTCISODate(after), upTo: toUTCISODate(start), firstDay: toUTCISODate(new Date(after.getTime() + 86400000)) };
+  }, [activeInvoice, card]);
+
+  // The transactions list is per calendar month, so fetch the one or two
+  // months the window spans and keep what falls inside it
+  const { data: periodTx = [] } = useQuery<Transaction[]>({
+    queryKey: qk.transactions.cardWindow(id, billWindow?.after ?? null, billWindow?.upTo ?? null),
+    queryFn: async () => {
+      if (!billWindow) {
+        const n = new Date();
+        return txApi.list({ creditCardId: id, month: n.getMonth() + 1, year: n.getFullYear() });
+      }
+      const months = new Map<string, { month: number; year: number }>();
+      for (const iso of [billWindow.firstDay, billWindow.upTo]) {
+        const [y, m] = iso.split("-").map(Number);
+        months.set(`${y}-${m}`, { month: m, year: y });
+      }
+      const lists = await Promise.all(
+        [...months.values()].map(({ month, year }) => txApi.list({ creditCardId: id, month, year })),
+      );
+      return lists.flat().filter((t) => {
+        const d = toUTCISODate(t.date);
+        // Installment parents (number 0) are the plan, not a purchase
+        return d > billWindow.after && d <= billWindow.upTo && t.installmentNumber !== 0;
+      });
+    },
+    enabled: !!id && !allInvoicesLoading && !!card,
+  });
+  const monthTx = periodTx;
+  const [paying, setPaying] = useState<Invoice | null>(null);
+  const { confirmUnpay, isPending: unpaying } = useUnpayBill();
+
 
   const monthExpenses = useMemo(() => monthTx.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0), [monthTx]);
   const monthPayments = useMemo(() => monthTx.filter((t) => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0), [monthTx]);
 
   const deleteMutation = useMutation({
     mutationFn: (txId: string) => txApi.delete(txId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions"] }),
+    onSuccess: () => {
+      invalidateMoney(qc);
+    },
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
-  function confirmDelete(txId: string, txName: string) {
-    Alert.alert("Delete", `Delete "${txName}"?`, [
+  function confirmDelete(tx: { id: string; name: string; type: string; category?: string | null; paidInvoiceId?: string | null }) {
+    if (isBillPayment(tx)) {
+      Alert.alert("Bill payment", BILL_PAYMENT_NOTE);
+      return;
+    }
+    // A transfer is two transactions; the API deletes only the one that was
+    // asked for and refunds that account
+    const message = isTransfer(tx)
+      ? `Delete "${tx.name}"? This is one side of a transfer. Only this side is deleted and this account's balance is refunded; the other account keeps its side.`
+      : `Delete "${tx.name}"?`;
+    Alert.alert("Delete", message, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteMutation.mutate(txId) },
+      { text: "Delete", style: "destructive", onPress: () => deleteMutation.mutate(tx.id) },
     ]);
+  }
+
+  const deleteParentMutation = useMutation({
+    mutationFn: () => creditCards.delete(id),
+    onSuccess: () => {
+      router.canGoBack() ? router.back() : router.replace("/(app)/credit-cards");
+      // Its transactions and bills went with it
+      qc.removeQueries({ queryKey: qk.creditCards.detail(id) });
+      invalidateMoney(qc);
+    },
+    onError: (e: Error) => Alert.alert("Error", e.message),
+  });
+
+  function confirmDeleteParent() {
+    Alert.alert(
+      "Delete card",
+      `Delete "${card?.name}"? All of its transactions and bills are deleted too, and this can't be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete", style: "destructive", onPress: () => deleteParentMutation.mutate() },
+      ],
+    );
   }
 
   function handleEdit(tx: Transaction) {
@@ -101,7 +187,17 @@ export default function CreditCardDetailScreen() {
     });
   }
 
-  if (!card) return null;
+  if (!card || (invoicesError && allInvoices.length === 0)) {
+    if (!cardError && !invoicesError) return null;
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <ErrorState
+          message="Couldn't load this card."
+          onRetry={() => { if (cardError) refetchCard(); if (invoicesError) refetchInvoices(); }}
+        />
+      </View>
+    );
+  }
 
   const usedPercent = Math.min(100, ((card.cardLimit - card.availableBalance) / card.cardLimit) * 100);
   const availPercent = Math.max(0, 100 - usedPercent);
@@ -111,7 +207,7 @@ export default function CreditCardDetailScreen() {
     <>
       {/* Card summary hero */}
       <LinearGradient
-        colors={["#34D399", "#1A9E5C", "#15803D"]}
+        colors={gradients.hero}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={st.hero}
@@ -146,26 +242,37 @@ export default function CreditCardDetailScreen() {
         </View>
       </LinearGradient>
 
-      {/* ── Month navigator ── */}
-      <View style={st.monthNav}>
-        <TouchableOpacity onPress={goPrev} style={st.monthBtn} activeOpacity={0.6}>
-          <Ionicons name="chevron-back" size={20} color={colors.primary} />
-        </TouchableOpacity>
-        <View style={st.monthCenter}>
-          <Text style={st.monthText}>{MONTH_NAMES[month - 1]} {year}</Text>
-          {isCurrentMonth && <View style={st.currentDot} />}
+      {/* ── Bill navigator ── */}
+      {activeInvoice && (
+        <View style={st.monthNav}>
+          <TouchableOpacity
+            onPress={goPrev}
+            style={[st.monthBtn, !hasPrev && { opacity: 0.3 }]}
+            disabled={!hasPrev}
+            activeOpacity={0.6}
+            accessibilityLabel="Previous bill"
+          >
+            <Ionicons name="chevron-back" size={20} color={colors.primary} />
+          </TouchableOpacity>
+          <View style={st.monthCenter}>
+            <Text style={st.monthText}>
+              {formatShortDateUTC(activeInvoice.billStartDate)} – {formatShortDateUTC(activeInvoice.billEndDate)}
+            </Text>
+            {selectedIndex === defaultIndex && <View style={st.currentDot} />}
+          </View>
+          <TouchableOpacity
+            onPress={goNext}
+            style={[st.monthBtn, !hasNext && { opacity: 0.3 }]}
+            disabled={!hasNext}
+            activeOpacity={0.6}
+            accessibilityLabel="Next bill"
+          >
+            <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          onPress={goNext}
-          style={[st.monthBtn, isCurrentMonth && { opacity: 0.3 }]}
-          disabled={isCurrentMonth}
-          activeOpacity={0.6}
-        >
-          <Ionicons name="chevron-forward" size={20} color={colors.primary} />
-        </TouchableOpacity>
-      </View>
+      )}
 
-      {/* ── Invoice card for selected month ── */}
+      {/* ── Selected bill ── */}
       {activeInvoice ? (
         <View style={[st.invoiceCard, shadow.card]}>
           <View style={st.invoiceHeader}>
@@ -177,11 +284,11 @@ export default function CreditCardDetailScreen() {
               />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={st.invoiceTitle}>
-                {activeInvoice.isPaid ? "Paid" : "Current Invoice"}
-              </Text>
+              <View style={[st.statusPill, { backgroundColor: billStatus(activeInvoice, todayISO).bg }]}>
+                <Text style={[st.statusText, { color: billStatus(activeInvoice, todayISO).color }]}>{billStatus(activeInvoice, todayISO).label}</Text>
+              </View>
               <Text style={st.invoicePeriod}>
-                {formatShortDate(activeInvoice.billStartDate)} – {formatShortDate(activeInvoice.billEndDate)}
+                {formatShortDateUTC(activeInvoice.billStartDate)} – {formatShortDateUTC(activeInvoice.billEndDate)}
               </Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
@@ -198,7 +305,7 @@ export default function CreditCardDetailScreen() {
             <InvoiceStat
               icon="calendar-outline"
               label="Due Date"
-              value={formatDate(activeInvoice.paymentDueDate)}
+              value={formatDateUTC(activeInvoice.paymentDueDate)}
               color={!activeInvoice.isPaid && new Date(activeInvoice.paymentDueDate) < new Date() ? colors.danger : colors.textSub}
             />
             <InvoiceStat
@@ -210,9 +317,17 @@ export default function CreditCardDetailScreen() {
             <InvoiceStat
               icon="receipt-outline"
               label="Remaining"
-              value={formatCurrency(Math.max(0, activeInvoice.totalAmount - activeInvoice.paidAmount), card.currency)}
+              value={formatCurrency(activeInvoice.remainingAmount, card.currency)}
               color={activeInvoice.isPaid ? colors.textMuted : colors.warning}
             />
+            {activeInvoice.previousBalanceOwed > 0 && (
+              <InvoiceStat
+                icon="return-down-forward-outline"
+                label="Carried from previous bill"
+                value={formatCurrency(activeInvoice.previousBalanceOwed, card.currency)}
+                color={colors.warning}
+              />
+            )}
             {activeInvoice.creditFromPreviousMonth > 0 && (
               <InvoiceStat
                 icon="arrow-undo-outline"
@@ -222,11 +337,36 @@ export default function CreditCardDetailScreen() {
               />
             )}
           </View>
+          <TouchableOpacity
+            style={{ alignItems: "center", paddingTop: 14 }}
+            onPress={() => router.push(billHref(activeInvoice))}
+          >
+            <Text style={{ color: colors.primary, fontSize: 13, fontFamily: fonts.bold }}>Bill details</Text>
+          </TouchableOpacity>
+          {!activeInvoice.isPaid && activeInvoice.remainingAmount > 0 && (
+            <TouchableOpacity
+              style={{ backgroundColor: colors.primary, borderRadius: 14, padding: 12, alignItems: "center", marginTop: 16 }}
+              onPress={() => setPaying(activeInvoice)}
+            >
+              <Text style={{ color: colors.onPrimary, fontSize: 14, fontFamily: fonts.bold }}>
+                Pay {formatCurrency(activeInvoice.remainingAmount, card.currency)}
+              </Text>
+            </TouchableOpacity>
+          )}
+          {canUnpay(activeInvoice) && (
+            <TouchableOpacity
+              style={[st.undoBtn, unpaying && { opacity: 0.6 }]}
+              disabled={unpaying}
+              onPress={() => confirmUnpay(activeInvoice)}
+            >
+              <Text style={st.undoText}>Undo payment</Text>
+            </TouchableOpacity>
+          )}
         </View>
       ) : (
         <View style={st.noInvoice}>
           <Ionicons name="document-outline" size={24} color={colors.textMuted} />
-          <Text style={st.noInvoiceText}>No invoice for this month</Text>
+          <Text style={st.noInvoiceText}>No bills yet</Text>
         </View>
       )}
 
@@ -258,6 +398,12 @@ export default function CreditCardDetailScreen() {
           <Ionicons name="arrow-back" size={18} color={colors.primary} />
         </TouchableOpacity>
         <Text style={st.headerTitle} numberOfLines={1}>{card.name}</Text>
+        <TouchableOpacity onPress={() => router.push({ pathname: "/(app)/credit-cards/form" as never, params: { id } })} style={st.headerBtn} activeOpacity={0.7} accessibilityLabel="Edit card">
+          <Ionicons name="create-outline" size={18} color={colors.primary} />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={confirmDeleteParent} style={[st.headerBtn, { backgroundColor: colors.dangerDim }]} activeOpacity={0.7} accessibilityLabel="Delete card">
+          <Ionicons name="trash-outline" size={18} color={colors.danger} />
+        </TouchableOpacity>
       </View>
 
       <FlatList
@@ -271,44 +417,50 @@ export default function CreditCardDetailScreen() {
             <Ionicons name="card-outline" size={40} color={colors.textMuted} />
             <Text style={st.emptyTitle}>No transactions</Text>
             <Text style={st.emptyText}>
-              No charges or payments for {MONTH_NAMES[month - 1]} {year}
+              No charges or payments in this bill period
             </Text>
           </View>
         }
         renderItem={({ item: tx }) => {
           const isPayment = tx.amount < 0;
+          // A transfer moves money between accounts: neutral, not a gain or a spend
+          const tone = isTransfer(tx) ? colors.textSub : isPayment ? colors.success : colors.danger;
+          const toneBg = isTransfer(tx) ? colors.surface2 : isPayment ? colors.successDim : colors.dangerDim;
           return (
             <View style={[st.txRow, shadow.card]}>
-              <View style={[st.txIcon, { backgroundColor: isPayment ? colors.successDim : colors.dangerDim }]}>
+              <View style={[st.txIcon, { backgroundColor: toneBg }]}>
                 <Ionicons
                   name={isPayment ? "arrow-down-circle" : "arrow-up-circle"}
                   size={18}
-                  color={isPayment ? colors.success : colors.danger}
+                  color={tone}
                 />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={st.txName} numberOfLines={1}>{tx.name}</Text>
                 <Text style={st.txDate}>
-                  {formatShortDate(tx.date)}
+                  {formatShortDateUTC(tx.date)}
                   {tx.category ? ` · ${tx.category}` : ""}
                   {tx.installmentNumber && tx.installments && tx.installments > 1
                     ? ` · ${tx.installmentNumber}/${tx.installments}`
                     : ""}
                 </Text>
               </View>
-              <Text style={[st.txAmount, { color: isPayment ? colors.success : colors.danger }]}>
+              <Text style={[st.txAmount, { color: tone }]}>
                 {isPayment ? "+" : "−"}{formatCurrency(Math.abs(tx.amount), card.currency)}
               </Text>
-              <TouchableOpacity onPress={() => handleEdit(tx)} style={st.action} hitSlop={8}>
-                <Ionicons name="create-outline" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => confirmDelete(tx.id, tx.name)} style={st.action} hitSlop={8}>
-                <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
+              {!isTransfer(tx) && !isBillPayment(tx) && (
+                <TouchableOpacity onPress={() => handleEdit(tx)} style={st.action} hitSlop={8}>
+                  <Ionicons name="create-outline" size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity onPress={() => confirmDelete(tx)} style={st.action} hitSlop={8}>
+                <Ionicons name={isBillPayment(tx) ? "information-circle-outline" : "trash-outline"} size={14} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
           );
         }}
       />
+      <PayBillModal bill={paying} onClose={() => setPaying(null)} />
     </SafeAreaView>
   );
 }
@@ -340,21 +492,22 @@ const st = StyleSheet.create({
     backgroundColor: colors.primaryDim, alignItems: "center", justifyContent: "center", marginRight: 12,
   },
   headerTitle: { flex: 1, fontSize: 22, fontFamily: fonts.bold, color: colors.text },
+  headerBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryDim, alignItems: "center", justifyContent: "center", marginLeft: 8 },
 
   /* Hero */
   hero: { marginHorizontal: 20, marginBottom: 20, borderRadius: 28, padding: 28 },
-  heroLabel: { color: "rgba(255,255,255,0.75)", fontSize: 14, fontFamily: fonts.medium, marginBottom: 6 },
-  heroBalance: { color: "#fff", fontFamily: fonts.extrabold, fontSize: 36, letterSpacing: -0.5, marginBottom: 20 },
+  heroLabel: { color: colors.onPrimaryAlpha.a75, fontSize: 14, fontFamily: fonts.medium, marginBottom: 6 },
+  heroBalance: { color: colors.onPrimary, fontFamily: fonts.extrabold, fontSize: 36, letterSpacing: -0.5, marginBottom: 20 },
   progressRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 6 },
-  progressBg: { flex: 1, backgroundColor: "rgba(255,255,255,0.25)", borderRadius: 99, height: 8 },
-  progressFill: { backgroundColor: "#fff", borderRadius: 99, height: 8 },
-  progressPct: { fontSize: 13, fontFamily: fonts.bold, color: "rgba(255,255,255,0.85)", minWidth: 36, textAlign: "right" },
+  progressBg: { flex: 1, backgroundColor: colors.onPrimaryAlpha.a25, borderRadius: 99, height: 8 },
+  progressFill: { backgroundColor: colors.onPrimary, borderRadius: 99, height: 8 },
+  progressPct: { fontSize: 13, fontFamily: fonts.bold, color: colors.onPrimaryAlpha.a85, minWidth: 36, textAlign: "right" },
   heroRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 20 },
-  heroMeta: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontFamily: fonts.medium },
+  heroMeta: { color: colors.onPrimaryAlpha.a75, fontSize: 13, fontFamily: fonts.medium },
   heroStats: { flexDirection: "row", gap: 10 },
-  heroPill: { flex: 1, backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 16, paddingVertical: 12, paddingHorizontal: 10, alignItems: "center" },
-  heroStatLabel: { color: "rgba(255,255,255,0.65)", fontSize: 11, fontFamily: fonts.medium, marginBottom: 4 },
-  heroStatValue: { color: "#fff", fontFamily: fonts.bold, fontSize: 15 },
+  heroPill: { flex: 1, backgroundColor: colors.onPrimaryAlpha.a15, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 10, alignItems: "center" },
+  heroStatLabel: { color: colors.onPrimaryAlpha.a65, fontSize: 11, fontFamily: fonts.medium, marginBottom: 4 },
+  heroStatValue: { color: colors.onPrimary, fontFamily: fonts.bold, fontSize: 15 },
 
   /* Month navigator */
   monthNav: {
@@ -391,6 +544,10 @@ const st = StyleSheet.create({
   invStat: { flexDirection: "row", alignItems: "center", width: "46%" as any },
   invStatLabel: { fontSize: 11, fontFamily: fonts.medium, color: colors.textMuted },
   invStatValue: { fontSize: 13, fontFamily: fonts.bold, marginTop: 1 },
+  statusPill: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 },
+  statusText: { fontSize: 12, fontFamily: fonts.bold },
+  undoBtn: { borderRadius: 14, padding: 12, alignItems: "center", marginTop: 12, borderWidth: 1, borderColor: colors.danger },
+  undoText: { color: colors.danger, fontSize: 14, fontFamily: fonts.bold },
   noInvoice: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
     marginHorizontal: 20, marginBottom: 16, paddingVertical: 20,

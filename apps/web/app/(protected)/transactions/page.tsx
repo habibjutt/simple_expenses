@@ -6,12 +6,14 @@ import { useSession } from "@/lib/auth-client";
 import {
   getTransactions,
   deleteTransaction,
+  toggleRecurringStatus,
 } from "@/app/api/transaction-action";
 import { getCategories } from "@/app/api/category-action";
 import { getUserProfile } from "@/app/api/user-action";
 import { type Category as CategoryType } from "@/lib/category-data";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { formatCurrency } from "@/lib/utils";
+import { toUTCISODate } from "@simple-expenses/utils";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import TransactionModal from "@/components/transaction-modal";
@@ -29,6 +31,8 @@ import {
   Search,
   Download,
   RefreshCw,
+  Pause,
+  Play,
   Receipt,
 } from "lucide-react";
 import EmptyState from "@/components/EmptyState";
@@ -53,6 +57,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormCombobox } from "@/components/ui/form-combobox";
 
+const BILL_PAYMENT_HINT =
+  "This is a bill payment. To undo it, unpay the bill on the card's page.";
+
 type Transaction = {
   id: string;
   name: string;
@@ -71,6 +78,8 @@ type Transaction = {
   isRecurringActive: boolean;
   recurringFrequency: string | null;
   parentRecurringId: string | null;
+  paidInvoiceId: string | null;
+  isBillPayment: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -214,10 +223,12 @@ export default function TransactionsPage() {
   // Filter transactions by selected month and filters
   const filteredTransactions = transactions
     .filter((transaction) => {
+      // Dates are stored as UTC midnight, so the UTC fields hold the day the
+      // user picked in any time zone
       const txDate = new Date(transaction.date);
       return (
-        txDate.getMonth() === currentMonth &&
-        txDate.getFullYear() === currentYear
+        txDate.getUTCMonth() === currentMonth &&
+        txDate.getUTCFullYear() === currentYear
       );
     })
     .filter((transaction) => {
@@ -255,8 +266,10 @@ export default function TransactionsPage() {
     });
 
   // Calculate total of filtered transactions
+  // (transfers only move money between accounts, so they are left out)
   const filteredTotal = filteredTransactions.reduce(
-    (sum, transaction) => sum + transaction.amount,
+    (sum, transaction) =>
+      transaction.category === "Transfer" ? sum : sum + transaction.amount,
     0,
   );
 
@@ -359,8 +372,20 @@ export default function TransactionsPage() {
 
   // Handle delete transaction
   const handleDeleteClick = (transaction: Transaction) => {
+    if (transaction.isBillPayment) {
+      return;
+    }
     setDeletingTransaction(transaction);
     setDeleteDialogOpen(true);
+  };
+
+  const handleToggleRecurring = async (transaction: Transaction) => {
+    const result = await toggleRecurringStatus(transaction.id);
+    if (result.error) {
+      alert(result.error);
+      return;
+    }
+    await fetchTransactions();
   };
 
   const confirmDelete = async () => {
@@ -379,19 +404,18 @@ export default function TransactionsPage() {
     }
   };
 
-  // Group filtered transactions by date (Organizze-style)
+  // Group filtered transactions by date (Organizze-style). The key is the UTC
+  // day, "YYYY-MM-DD", so it sorts chronologically.
   const groupedByDate = filteredTransactions.reduce(
     (groups, t) => {
-      const dateKey = new Date(t.date).toDateString();
+      const dateKey = toUTCISODate(t.date);
       if (!groups[dateKey]) groups[dateKey] = [];
       groups[dateKey].push(t);
       return groups;
     },
     {} as Record<string, Transaction[]>,
   );
-  const groupedDates = Object.keys(groupedByDate).sort(
-    (a, b) => new Date(b).getTime() - new Date(a).getTime(),
-  );
+  const groupedDates = Object.keys(groupedByDate).sort().reverse();
 
   // Exclude transfers from header totals (consistent with dashboard)
   const nonTransferTransactions = filteredTransactions.filter(
@@ -623,9 +647,12 @@ export default function TransactionsPage() {
             <div>
               {groupedDates.map((dateKey) => {
                 const dayTransactions = groupedByDate[dateKey];
-                const date = new Date(dateKey);
+                // Local midnight on that day, so the label shows the same day
+                // in any time zone
+                const date = new Date(`${dateKey}T00:00:00`);
+                // Transfers aren't spending or income: left out of the day's total
                 const dayTotal = dayTransactions.reduce(
-                  (s, t) => s + t.amount,
+                  (s, t) => (t.category === "Transfer" ? s : s + t.amount),
                   0,
                 );
 
@@ -711,6 +738,15 @@ export default function TransactionsPage() {
                                   {transaction.recurringFrequency}
                                 </span>
                               )}
+                              {transaction.parentRecurringId && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500"
+                                  title="Created by a recurring transaction"
+                                >
+                                  <RefreshCw className="h-2 w-2" />
+                                  auto
+                                </span>
+                              )}
                               {(transaction.creditCard ||
                                 transaction.bankAccount) && (
                                 <span className="text-[10px] bg-[#1a9e5c]/10 text-[#1a9e5c] px-1.5 py-0.5 rounded-full truncate max-w-[120px]">
@@ -733,22 +769,54 @@ export default function TransactionsPage() {
                             <span
                               className={`text-sm font-bold whitespace-nowrap ${
                                 transaction.category === "Transfer"
-                                  ? "text-blue-600"
+                                  ? "text-slate-500"
                                   : transaction.amount < 0
                                     ? "text-emerald-600"
                                     : "text-red-600"
                               }`}
                             >
-                              {transaction.amount < 0 ? "+" : ""}
+                              {transaction.amount < 0
+                                ? "+"
+                                : transaction.category === "Transfer"
+                                  ? "−"
+                                  : ""}
                               {formatCurrency(Math.abs(transaction.amount), transaction.creditCard?.currency || transaction.bankAccount?.currency || preferredCurrency)}
                             </span>
                             <div className="hidden sm:flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                              {transaction.isRecurring && (
+                                <button
+                                  onClick={() =>
+                                    handleToggleRecurring(transaction)
+                                  }
+                                  className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
+                                  title={
+                                    transaction.isRecurringActive
+                                      ? "Pause recurring"
+                                      : "Resume recurring"
+                                  }
+                                  aria-label={
+                                    transaction.isRecurringActive
+                                      ? "Pause recurring"
+                                      : "Resume recurring"
+                                  }
+                                >
+                                  {transaction.isRecurringActive ? (
+                                    <Pause className="h-3 w-3 text-slate-400" />
+                                  ) : (
+                                    <Play className="h-3 w-3 text-slate-400" />
+                                  )}
+                                </button>
+                              )}
                               <button
                                 onClick={() =>
                                   handleEditTransaction(transaction)
                                 }
                                 className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
-                                title="Edit transaction"
+                                title={
+                                  transaction.isBillPayment
+                                    ? BILL_PAYMENT_HINT
+                                    : "Edit transaction"
+                                }
                                 disabled={transaction.category === "Transfer"}
                               >
                                 <Edit2 className="h-3 w-3 text-slate-400" />
@@ -756,9 +824,16 @@ export default function TransactionsPage() {
                               <button
                                 onClick={() => handleDeleteClick(transaction)}
                                 className="p-1.5 hover:bg-red-50 rounded-lg transition-colors"
-                                title="Delete transaction"
+                                title={
+                                  transaction.isBillPayment
+                                    ? BILL_PAYMENT_HINT
+                                    : "Delete transaction"
+                                }
+                                disabled={transaction.isBillPayment}
                               >
-                                <Trash2 className="h-3 w-3 text-red-400" />
+                                <Trash2
+                                  className={`h-3 w-3 ${transaction.isBillPayment ? "text-slate-300" : "text-red-400"}`}
+                                />
                               </button>
                             </div>
                           </div>
@@ -817,7 +892,8 @@ export default function TransactionsPage() {
             <AlertDialogDescription>
               Are you sure you want to delete &ldquo;{deletingTransaction?.name}
               &rdquo;?
-              {deletingTransaction?.category === "Transfer" && (
+              {deletingTransaction?.category === "Transfer" &&
+                !deletingTransaction.isBillPayment && (
                 <span className="block mt-2 text-yellow-600 font-medium">
                   Warning: This is a transfer transaction. Deleting it will
                   affect both accounts.

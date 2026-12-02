@@ -117,13 +117,34 @@ export interface Transaction {
   parentTransactionId: string | null;
   creditCardId: string | null;
   bankAccountId: string | null;
+  /** True on the original of a recurring series (not on the repeats it makes) */
   isRecurring: boolean;
   recurringFrequency: string | null;
+  recurringEndDate?: string | null;
+  /** False while a recurring original is paused */
+  isRecurringActive?: boolean;
+  /** Set on a repeat the server created: the id of the original */
+  parentRecurringId?: string | null;
+  /** Set on the account-side row of a credit card bill payment (undo it on the bill) */
+  paidInvoiceId?: string | null;
+  /** True on every bill payment row, also after its card was deleted (paidInvoiceId is then null) */
+  isBillPayment?: boolean;
   createdAt: string;
   updatedAt: string;
-  creditCard?: { name: string } | null;
-  bankAccount?: { name: string } | null;
+  // The list endpoint sends the account's name and currency; create and update
+  // return the bare row.
+  creditCard?: { name: string; currency: string } | null;
+  bankAccount?: { name: string; currency: string } | null;
 }
+
+/** The repeat intervals the server supports for a recurring transaction. */
+export const RECURRING_FREQUENCIES = [
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+] as const;
+export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
 
 export const createTransactionSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -135,30 +156,44 @@ export const createTransactionSchema = z.object({
   installments: z.number().int().min(1).default(1),
   creditCardId: z.string().optional(),
   bankAccountId: z.string().optional(),
+  isRecurring: z.boolean().optional(),
+  recurringFrequency: z.enum(RECURRING_FREQUENCIES).optional(),
+  /** YYYY-MM-DD; null clears it on an update */
+  recurringEndDate: z.string().nullable().optional(),
 });
 
 export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
-export type UpdateTransactionInput = Partial<Omit<CreateTransactionInput, "creditCardId" | "bankAccountId">>;
+export type UpdateTransactionInput = Partial<
+  Omit<CreateTransactionInput, "creditCardId" | "bankAccountId" | "type">
+> & {
+  /** Must agree with the amount's sign (expense positive, income negative). Transfers can't be edited. */
+  type?: Exclude<TransactionType, "transfer">;
+};
 
 // ---------------------------------------------------------------------------
 // Invoice
 // ---------------------------------------------------------------------------
 
 export interface Invoice {
-  id: string;
+  /** null while nothing has been paid on the bill (it has no stored row yet) */
+  id: string | null;
   creditCardId: string;
   billStartDate: string;
   billEndDate: string;
   paymentDueDate: string;
   totalAmount: number;
   paidAmount: number;
+  /** Unpaid balance carried over from the previous bill */
+  previousBalanceOwed: number;
   creditFromPreviousMonth: number;
+  /** What is still owed on the bill (0 once paid) */
+  remainingAmount: number;
   isPaid: boolean;
   paidAt: string | null;
   paidFromBankAccountId: string | null;
-  createdAt: string;
-  updatedAt: string;
-  creditCard?: { name: string; currency: string } | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  creditCard: { id?: string; name: string; currency: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -226,7 +261,9 @@ export const createSpendingLimitSchema = z.object({
   year: z.number().int().min(2020).max(2100),
 });
 
-export type CreateSpendingLimitInput = z.infer<typeof createSpendingLimitSchema>;
+export type CreateSpendingLimitInput = z.infer<
+  typeof createSpendingLimitSchema
+>;
 
 // ---------------------------------------------------------------------------
 // Savings Goal
@@ -310,16 +347,68 @@ export interface ReportBudget {
 }
 
 // ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+export interface DashboardInvoice {
+  cardId: string;
+  cardName: string;
+  billStartDate: string;
+  billEndDate: string;
+  paymentDueDate: string;
+  totalAmount: number;
+  invoice: { id: string; isPaid: boolean; paidAmount: number } | null;
+}
+
+export interface DashboardNextBill {
+  cardId: string;
+  nextBillStartDate: string;
+  nextBillEndDate: string;
+  nextPaymentDueDate: string;
+  totalAmount: number;
+}
+
+export interface DashboardTotals {
+  /** The user's preferred currency; every figure below is in it. */
+  currency: string;
+  bankBalance: number;
+  creditAvailable: number;
+  /** Card limits minus available balances. */
+  cardDebt: number;
+  /** bankBalance - cardDebt */
+  netWorth: number;
+  /** Currencies of cards/accounts left out of the totals above. */
+  excludedCurrencies: string[];
+}
+
+export interface Dashboard {
+  creditCards: CreditCard[];
+  bankAccounts: BankAccount[];
+  /** Bills due this month that aren't paid yet. */
+  invoices: DashboardInvoice[];
+  /** The next bill of each card. */
+  nextBills: DashboardNextBill[];
+  hasTransactions: boolean;
+  preferredCurrency: string;
+  totals: DashboardTotals;
+}
+
+// ---------------------------------------------------------------------------
 // Bill Notifications
 // ---------------------------------------------------------------------------
 
 export interface BillNotification {
-  invoiceId: string;
+  /** Null for a bill that has no invoice row yet. */
+  invoiceId: string | null;
   creditCardId: string;
   creditCardName: string;
   totalAmount: number;
+  /** ISO date, UTC midnight */
   paymentDueDate: string;
   daysUntilDue: number;
+  isPaid: boolean;
+  currency: string;
+  notificationKey: string;
 }
 
 export interface BillNotifications {
@@ -411,27 +500,46 @@ export const transactionSchema = z.object({
   bankAccountId: z.string().nullable(),
   isRecurring: z.boolean(),
   recurringFrequency: z.string().nullable(),
+  recurringEndDate: z.string().nullable().optional(),
+  isRecurringActive: z.boolean().optional(),
+  parentRecurringId: z.string().nullable().optional(),
+  paidInvoiceId: z.string().nullable().optional(),
+  isBillPayment: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
-  creditCard: z.object({ name: z.string() }).nullable().optional(),
-  bankAccount: z.object({ name: z.string() }).nullable().optional(),
+  creditCard: z
+    .object({ name: z.string(), currency: z.string() })
+    .nullable()
+    .optional(),
+  bankAccount: z
+    .object({ name: z.string(), currency: z.string() })
+    .nullable()
+    .optional(),
 });
 
 export const invoiceSchema = z.object({
-  id: z.string(),
+  // null while nothing has been paid on the bill (it has no stored row yet)
+  id: z.string().nullable(),
   creditCardId: z.string(),
   billStartDate: z.string(),
   billEndDate: z.string(),
   paymentDueDate: z.string(),
   totalAmount: z.number(),
   paidAmount: z.number(),
+  previousBalanceOwed: z.number(),
   creditFromPreviousMonth: z.number(),
+  // What is still owed on the bill (0 once paid)
+  remainingAmount: z.number(),
   isPaid: z.boolean(),
   paidAt: z.string().nullable(),
   paidFromBankAccountId: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  creditCard: z.object({ name: z.string(), currency: z.string() }).nullable().optional(),
+  createdAt: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+  creditCard: z.object({
+    id: z.string().optional(),
+    name: z.string(),
+    currency: z.string(),
+  }),
 });
 
 export const categorySchema = z.object({
@@ -472,48 +580,100 @@ export const savingsGoalSchema = z.object({
 export const reportSummarySchema = z.object({
   month: z.number(),
   year: z.number(),
-  summary: z.array(z.object({
-    category: z.string(),
-    expense: z.number(),
-    income: z.number(),
-    net: z.number(),
-  })),
+  summary: z.array(
+    z.object({
+      category: z.string(),
+      expense: z.number(),
+      income: z.number(),
+      net: z.number(),
+    }),
+  ),
   totalExpense: z.number(),
   totalIncome: z.number(),
 });
 
 export const reportTrendSchema = z.object({
   year: z.number(),
-  trend: z.array(z.object({
-    month: z.number(),
-    year: z.number(),
-    expense: z.number(),
-    income: z.number(),
-  })),
+  trend: z.array(
+    z.object({
+      month: z.number(),
+      year: z.number(),
+      expense: z.number(),
+      income: z.number(),
+    }),
+  ),
 });
 
 export const reportBudgetSchema = z.object({
   month: z.number(),
   year: z.number(),
-  budget: z.array(z.object({
-    category: z.string(),
-    limit: z.number(),
-    actual: z.number(),
-    remaining: z.number(),
-    percentage: z.number(),
-  })),
+  budget: z.array(
+    z.object({
+      category: z.string(),
+      limit: z.number(),
+      actual: z.number(),
+      remaining: z.number(),
+      percentage: z.number(),
+    }),
+  ),
+});
+
+export const dashboardSchema = z.object({
+  creditCards: z.array(creditCardSchema),
+  bankAccounts: z.array(bankAccountSchema),
+  invoices: z.array(
+    z.object({
+      cardId: z.string(),
+      cardName: z.string(),
+      billStartDate: z.string(),
+      billEndDate: z.string(),
+      paymentDueDate: z.string(),
+      totalAmount: z.number(),
+      invoice: z
+        .object({
+          id: z.string(),
+          isPaid: z.boolean(),
+          paidAmount: z.number(),
+        })
+        .nullable(),
+    }),
+  ),
+  nextBills: z.array(
+    z.object({
+      cardId: z.string(),
+      nextBillStartDate: z.string(),
+      nextBillEndDate: z.string(),
+      nextPaymentDueDate: z.string(),
+      totalAmount: z.number(),
+    }),
+  ),
+  hasTransactions: z.boolean(),
+  preferredCurrency: z.string(),
+  totals: z.object({
+    currency: z.string(),
+    bankBalance: z.number(),
+    creditAvailable: z.number(),
+    cardDebt: z.number(),
+    netWorth: z.number(),
+    excludedCurrencies: z.array(z.string()),
+  }),
 });
 
 export const billNotificationsSchema = z.object({
   count: z.number(),
-  bills: z.array(z.object({
-    invoiceId: z.string(),
-    creditCardId: z.string(),
-    creditCardName: z.string(),
-    totalAmount: z.number(),
-    paymentDueDate: z.string(),
-    daysUntilDue: z.number(),
-  })),
+  bills: z.array(
+    z.object({
+      invoiceId: z.string().nullable(),
+      creditCardId: z.string(),
+      creditCardName: z.string(),
+      totalAmount: z.number(),
+      paymentDueDate: z.string(),
+      daysUntilDue: z.number(),
+      isPaid: z.boolean(),
+      currency: z.string(),
+      notificationKey: z.string(),
+    }),
+  ),
 });
 
 export const subscriptionSchema = z.object({

@@ -80,6 +80,24 @@ async function sendEmail({
   return info.messageId as string;
 }
 
+// ─── HTML escaping ────────────────────────────────────────────────────────────
+
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+/**
+ * Escape text (names, card names) before it goes into an HTML template.
+ * Subjects are plain text and don't need it.
+ */
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+}
+
 // ─── Email template wrapper ───────────────────────────────────────────────────
 
 const emailWrapper = (content: string) => `
@@ -172,6 +190,7 @@ export async function sendTrialStartedEmail({
   trialEndsAt: Date;
 }) {
   const endDateStr = trialEndsAt.toLocaleDateString("en-US", {
+    timeZone: "UTC",
     weekday: "long",
     year: "numeric",
     month: "long",
@@ -182,12 +201,12 @@ export async function sendTrialStartedEmail({
       to,
       subject: "Welcome to Fixpenses — Your free trial has started!",
       html: emailWrapper(`
-        <h2 style="margin-top:0;">Welcome, ${name}! 🎉</h2>
+        <h2 style="margin-top:0;">Welcome, ${escapeHtml(name)}! 🎉</h2>
         <p>Your <strong>14-day free trial</strong> is now active. You have full access to all Premium features, including:</p>
         <ul style="color:#3f3f46;line-height:1.8;">
           <li>Unlimited credit cards &amp; bank accounts</li>
           <li>Unlimited transactions</li>
-          <li>CSV &amp; PDF exports</li>
+          <li>CSV exports</li>
           <li>Goals, spending limits &amp; reports</li>
         </ul>
         <p>Your trial ends on <strong>${endDateStr}</strong>.</p>
@@ -228,7 +247,7 @@ export async function sendTrialExpiringEmail({
       subject: `Your free trial ends in ${daysWord}`,
       html: emailWrapper(`
         <h2 style="margin-top:0;">Your trial is ending soon ⏰</h2>
-        <p>Hi ${name},</p>
+        <p>Hi ${escapeHtml(name)},</p>
         <p>Your Fixpenses free trial expires on <strong>${endDateStr}</strong> — that's only <strong>${daysWord}</strong> away.</p>
         <p>After the trial ends, your account will revert to the Free plan with limited features. Upgrade now to keep your premium access.</p>
         <p style="margin: 24px 0;">
@@ -264,8 +283,8 @@ export async function sendSubscriptionActivatedEmail({
       subject: `You're now on the ${planName} plan!`,
       html: emailWrapper(`
         <h2 style="margin-top:0;">Subscription confirmed ✅</h2>
-        <p>Hi ${name},</p>
-        <p>Your <strong>${planName}</strong> subscription is now active. Thank you for supporting Fixpenses!</p>
+        <p>Hi ${escapeHtml(name)},</p>
+        <p>Your <strong>${escapeHtml(planName)}</strong> subscription is now active. Thank you for supporting Fixpenses!</p>
         <p>You can manage your subscription, update your payment method, or download invoices anytime from the billing page.</p>
         <p style="margin: 24px 0;">
           <a href="${appUrl}/billing" style="background:#18181b;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">
@@ -303,7 +322,7 @@ export async function sendSubscriptionCancelledEmail({
       subject: "Your subscription has been cancelled",
       html: emailWrapper(`
         <h2 style="margin-top:0;">Subscription cancelled</h2>
-        <p>Hi ${name},</p>
+        <p>Hi ${escapeHtml(name)},</p>
         <p>We're sorry to see you go. Your Fixpenses subscription has been cancelled.</p>
         <p>${endInfo}</p>
         <p>You can resubscribe anytime to regain full access.</p>
@@ -338,7 +357,7 @@ export async function sendPaymentFailedEmail({
       subject: "⚠️ Payment failed — action required",
       html: emailWrapper(`
         <h2 style="margin-top:0;">Payment failed</h2>
-        <p>Hi ${name},</p>
+        <p>Hi ${escapeHtml(name)},</p>
         <p>We were unable to process your latest subscription payment. Please update your payment method to avoid interruption to your service.</p>
         <p>Stripe will automatically retry the charge, but if the issue persists your subscription may be cancelled.</p>
         <p style="margin: 24px 0;">
@@ -399,12 +418,12 @@ export async function sendBillDueReminderEmail({
       subject: `💳 Bill payment due ${daysLabel} — ${cardName}`,
       html: emailWrapper(`
         <h2 style="margin-top:0;">Bill payment reminder 💳</h2>
-        <p>Hi ${userName},</p>
-        <p>Your credit card bill for <strong>${cardName}</strong> is due <strong style="color:${urgencyColor};">${daysLabel}</strong> on <strong>${dueDateStr}</strong>.</p>
+        <p>Hi ${escapeHtml(userName)},</p>
+        <p>Your credit card bill for <strong>${escapeHtml(cardName)}</strong> is due <strong style="color:${urgencyColor};">${daysLabel}</strong> on <strong>${dueDateStr}</strong>.</p>
         <table style="width:100%;border-collapse:collapse;margin:20px 0;background:#f9fafb;border-radius:10px;overflow:hidden;">
           <tr>
             <td style="padding:14px 18px;font-size:13px;color:#71717a;border-bottom:1px solid #e4e4e7;">Card</td>
-            <td style="padding:14px 18px;font-size:13px;font-weight:600;color:#18181b;border-bottom:1px solid #e4e4e7;text-align:right;">${cardName}</td>
+            <td style="padding:14px 18px;font-size:13px;font-weight:600;color:#18181b;border-bottom:1px solid #e4e4e7;text-align:right;">${escapeHtml(cardName)}</td>
           </tr>
           <tr>
             <td style="padding:14px 18px;font-size:13px;color:#71717a;">Amount due</td>
@@ -453,8 +472,8 @@ export async function sendSubscriptionRenewedEmail({
       subject: `Payment received — ${planName} subscription renewed`,
       html: emailWrapper(`
         <h2 style="margin-top:0;">Payment received 🧾</h2>
-        <p>Hi ${name},</p>
-        <p>Your <strong>${planName}</strong> subscription has been successfully renewed. Thank you for your continued support!</p>
+        <p>Hi ${escapeHtml(name)},</p>
+        <p>Your <strong>${escapeHtml(planName)}</strong> subscription has been successfully renewed. Thank you for your continued support!</p>
         <p>Next billing date: <strong>${nextDateStr}</strong>.</p>
         <p style="margin: 24px 0;">
           <a href="${appUrl}/billing" style="background:#18181b;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">

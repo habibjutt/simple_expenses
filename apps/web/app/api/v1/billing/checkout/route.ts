@@ -3,7 +3,11 @@ import { getStripe } from "@/lib/stripe";
 import { STRIPE_PRICES, ALL_VALID_PRICE_IDS } from "@/lib/stripe-config";
 import { STRIPE_PRICE_TO_PLAN } from "@/lib/plans";
 import { db } from "@/lib/db";
-import { getSubscriptionInfo } from "@/lib/subscription";
+import {
+  alreadySubscribedMessage,
+  getActivePaidProvider,
+  getSubscriptionInfo,
+} from "@/lib/subscription";
 import { env } from "@/lib/env";
 
 const BASE_URL = env.BETTER_AUTH_URL;
@@ -48,6 +52,14 @@ export async function POST(request: Request) {
 
   if (!ALL_VALID_PRICE_IDS.has(String(priceId)))
     return api.badRequest("Invalid priceId");
+
+  const activeProvider = await getActivePaidProvider(user.id);
+  if (activeProvider) {
+    return Response.json(
+      { error: alreadySubscribedMessage(activeProvider), provider: activeProvider },
+      { status: 409 },
+    );
+  }
 
   const customerId = await getOrCreateStripeCustomer(user.id);
 

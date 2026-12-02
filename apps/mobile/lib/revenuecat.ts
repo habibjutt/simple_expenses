@@ -1,4 +1,5 @@
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
+import { STORE_MANAGE_URLS } from "./subscription-state";
 import Purchases, { LOG_LEVEL } from "react-native-purchases";
 
 const API_KEY =
@@ -11,27 +12,45 @@ const ANDROID_API_KEY =
 export const ENTITLEMENT_ID = "Simple Expenses Pro";
 
 let isConfigured = false;
+let starting: Promise<void> | null = null;
 
 /**
- * Initialize the RevenueCat SDK. Call once on app startup.
- * Must be called before any other RevenueCat method.
+ * Initialize the RevenueCat SDK. Call once on app startup; calls that overlap
+ * or repeat share one run, so the SDK is configured at most once. Never throws
+ * and never blocks app start: without an API key, or if configuring fails,
+ * purchases just stay unavailable.
  */
-export async function initRevenueCat(): Promise<void> {
-  if (isConfigured) return;
+export function initRevenueCat(): Promise<void> {
+  starting ??= (async () => {
+    if (isConfigured) return;
 
-  const apiKey = Platform.OS === "ios" ? IOS_API_KEY : ANDROID_API_KEY;
+    const apiKey = Platform.OS === "ios" ? IOS_API_KEY : ANDROID_API_KEY;
+    if (!apiKey) {
+      console.warn("RevenueCat API key not configured — skipping init");
+      starting = null; // let a later call retry
+      return;
+    }
 
-  if (!apiKey) {
-    console.warn("RevenueCat API key not configured — skipping init");
-    return;
-  }
+    try {
+      if (__DEV__) await Purchases.setLogLevel(LOG_LEVEL.DEBUG);
+      Purchases.configure({ apiKey });
+      isConfigured = true;
+    } catch (err) {
+      console.error("RevenueCat configure failed:", err);
+      starting = null; // let a later call retry
+    }
+  })();
+  return starting;
+}
 
-  if (__DEV__) {
-    Purchases.setLogLevel(LOG_LEVEL.DEBUG);
-  }
-
-  Purchases.configure({ apiKey });
-  isConfigured = true;
+/**
+ * Whether in-app purchases can run in this build: an API key is set and the
+ * SDK configured. False in Expo Go without a key, so screens can say so
+ * instead of offering a purchase that can only fail.
+ */
+export async function purchasesAvailable(): Promise<boolean> {
+  await initRevenueCat();
+  return isConfigured;
 }
 
 /**
@@ -39,6 +58,8 @@ export async function initRevenueCat(): Promise<void> {
  * Uses the backend user ID so store purchases link to the correct account.
  */
 export async function loginRevenueCat(userId: string): Promise<void> {
+  // Wait for startup's configure, so a quick sign-in can't race it
+  await initRevenueCat();
   if (!isConfigured) return;
   try {
     await Purchases.logIn(userId);
@@ -103,4 +124,20 @@ export async function getOfferings() {
     console.error("RevenueCat getOfferings failed:", err);
     return null;
   }
+}
+
+/**
+ * Open the store's own subscription management screen. Falls back to the
+ * store's web page if the SDK can't (e.g. not configured).
+ */
+export async function openStoreManagement(provider: "apple" | "google"): Promise<void> {
+  if (isConfigured) {
+    try {
+      await Purchases.showManageSubscriptions();
+      return;
+    } catch (err) {
+      console.error("RevenueCat showManageSubscriptions failed:", err);
+    }
+  }
+  await Linking.openURL(STORE_MANAGE_URLS[provider]);
 }

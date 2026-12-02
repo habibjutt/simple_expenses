@@ -10,6 +10,7 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
+  getCategoryUsage,
   seedDefaultCategories,
   type Category,
 } from "@/app/api/category-action";
@@ -235,6 +236,11 @@ export default function CategoriesPage() {
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  // What the category being deleted is used by; null while it loads
+  const [deleteUsage, setDeleteUsage] = useState<{
+    transactions: number;
+    spendingLimits: number;
+  } | null>(null);
   const [filterType, setFilterType] = useState<"all" | "expense" | "income">(
     "all",
   );
@@ -284,10 +290,28 @@ export default function CategoriesPage() {
     load();
   };
 
+  useEffect(() => {
+    if (!deleteId) return;
+    let cancelled = false;
+    getCategoryUsage(deleteId)
+      .then((usage) => {
+        if (!cancelled) setDeleteUsage(usage);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [deleteId]);
+
   const handleDelete = async () => {
     if (!deleteId) return;
     try {
-      await deleteCategory(deleteId);
+      const result = await deleteCategory(deleteId);
+      if (result?.error) {
+        alert(result.error);
+        setDeleteId(null);
+        return;
+      }
       setDeleteId(null);
       load();
     } catch (err) {
@@ -430,12 +454,18 @@ export default function CategoriesPage() {
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      <button
-                        onClick={() => setDeleteId(cat.id)}
-                        className="p-2 rounded-lg hover:bg-red-50 transition-colors text-slate-400 hover:text-red-500"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {/* Transfers between accounts are filed under it */}
+                      {cat.name !== "Transfer" && (
+                        <button
+                          onClick={() => {
+                            setDeleteUsage(null);
+                            setDeleteId(cat.id);
+                          }}
+                          className="p-2 rounded-lg hover:bg-red-50 transition-colors text-slate-400 hover:text-red-500"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -454,8 +484,12 @@ export default function CategoriesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete category?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will delete the category. Existing transactions using this
-              name will not be affected.
+              {deleteUsage === null
+                ? "Checking where this category is used…"
+                : deleteUsage.transactions === 0 &&
+                    deleteUsage.spendingLimits === 0
+                  ? "No transactions or spending limits use this category."
+                  : `${deleteUsage.transactions} transaction${deleteUsage.transactions === 1 ? "" : "s"}${deleteUsage.spendingLimits > 0 ? ` and ${deleteUsage.spendingLimits} spending limit${deleteUsage.spendingLimits === 1 ? "" : "s"}` : ""} use this category. They keep its name, but it will no longer be in your category list.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -37,7 +37,7 @@ export function Bone({
           width: width as number,
           height,
           borderRadius,
-          backgroundColor: "rgba(120,110,100,0.12)",
+          backgroundColor: colors.skeleton,
           opacity,
         },
         style,

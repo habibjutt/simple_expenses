@@ -4,9 +4,9 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { BankAccountSchema } from "@/lib/validations/bank-account";
 import type { ActionResult } from "@/lib/validations";
-import { checkCanAddBankAccount } from "@/lib/plan-guards";
+import * as bankAccountService from "@/lib/services/bank-accounts";
+import { toActionError } from "@/lib/services/errors";
 
 export async function createBankAccount(
   formData: FormData,
@@ -19,35 +19,15 @@ export async function createBankAccount(
     throw new Error("Unauthorized");
   }
 
-  // Plan limit check
-  const guard = await checkCanAddBankAccount(session.user.id);
-  if (!guard.allowed) {
-    return {
-      error: guard.reason ?? "Plan limit reached.",
-      planLimitReached: true,
-      requiredPlan: guard.requiredPlan,
-    };
+  try {
+    await bankAccountService.createBankAccount(session.user.id, {
+      name: formData.get("name"),
+      initialBalance: formData.get("initialBalance"),
+      currency: formData.get("currency"),
+    });
+  } catch (error) {
+    return toActionError(error);
   }
-
-  const parse = BankAccountSchema.safeParse({
-    name: formData.get("name"),
-    initialBalance: formData.get("initialBalance"),
-    currency: formData.get("currency"),
-  });
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
-  }
-  const { name, initialBalance, currency } = parse.data;
-
-  await db.bank_account.create({
-    data: {
-      name,
-      initialBalance,
-      currentBalance: initialBalance,
-      currency,
-      userId: session.user.id,
-    },
-  });
 
   revalidatePath("/");
 }
@@ -64,37 +44,15 @@ export async function updateBankAccount(
     throw new Error("Unauthorized");
   }
 
-  const account = await db.bank_account.findFirst({
-    where: { id: accountId, userId: session.user.id },
-  });
-
-  if (!account) {
-    throw new Error("Bank account not found or unauthorized");
+  try {
+    await bankAccountService.updateBankAccount(session.user.id, accountId, {
+      name: formData.get("name"),
+      initialBalance: formData.get("initialBalance"),
+      currency: formData.get("currency"),
+    });
+  } catch (error) {
+    return toActionError(error);
   }
-
-  const parse = BankAccountSchema.safeParse({
-    name: formData.get("name"),
-    initialBalance: formData.get("initialBalance"),
-    currency: formData.get("currency"),
-  });
-  if (!parse.success) {
-    return { error: parse.error.issues[0].message };
-  }
-  const { name, initialBalance, currency } = parse.data;
-
-  // Calculate the difference in initial balance to adjust current balance
-  const balanceDifference = initialBalance - account.initialBalance;
-  const newCurrentBalance = account.currentBalance + balanceDifference;
-
-  await db.bank_account.update({
-    where: { id: accountId },
-    data: {
-      name,
-      initialBalance,
-      currentBalance: newCurrentBalance,
-      currency,
-    },
-  });
 
   revalidatePath("/");
 }
@@ -129,17 +87,7 @@ export async function deleteBankAccount(accountId: string) {
     throw new Error("Unauthorized");
   }
 
-  const account = await db.bank_account.findFirst({
-    where: { id: accountId, userId: session.user.id },
-  });
-
-  if (!account) {
-    throw new Error("Bank account not found or unauthorized");
-  }
-
-  await db.bank_account.delete({
-    where: { id: accountId },
-  });
+  await bankAccountService.deleteBankAccount(session.user.id, accountId);
 
   revalidatePath("/");
 }

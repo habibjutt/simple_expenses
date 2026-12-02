@@ -51,7 +51,7 @@ export default function BackupDownloadButton() {
       onClick={handleDownload}
       disabled={downloading}
       variant="outline"
-      className="flex items-center gap-2 border-[#1a2d4a] bg-[#0f1e38] text-[#94a3b8] hover:border-[#4f6ef7] hover:text-white"
+      className="flex items-center gap-2"
     >
       <Download className="w-4 h-4" />
       {downloading ? "Downloading…" : "Download Backup"}

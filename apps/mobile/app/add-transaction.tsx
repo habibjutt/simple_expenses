@@ -23,20 +23,25 @@ import {
   type TransferInput,
   type TransactionSuggestion,
 } from "@simple-expenses/api";
-import type { BankAccount, CreditCard, Category, CreateTransactionInput } from "@simple-expenses/types";
-import { formatCurrency } from "@simple-expenses/utils";
+import type { BankAccount, CreditCard, Category, CreateTransactionInput, RecurringFrequency } from "@simple-expenses/types";
+import { formatCurrency, toLocalISODate } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import AuthButton from "../components/AuthButton";
+import RecurringFields from "../components/RecurringFields";
 import { colors, fonts, shadow } from "../lib/theme";
+import { invalidateMoney, qk } from "../lib/query-keys";
 
 type TxType = "expense" | "income" | "transfer";
+
+/** Same cap as the server (MAX_INSTALLMENTS in the transactions service). */
+const MAX_INSTALLMENTS = 60;
 
 const TYPE_CONFIG: Record<TxType, { label: string; icon: keyof typeof Ionicons.glyphMap; color: string; dim: string }> = {
   expense:  { label: "Expense",  icon: "arrow-up-circle",   color: colors.danger,  dim: colors.dangerDim },
   income:   { label: "Income",   icon: "arrow-down-circle",  color: colors.success, dim: colors.successDim },
-  transfer: { label: "Transfer", icon: "swap-horizontal-outline", color: "#0ea5e9", dim: "rgba(14,165,233,0.10)" },
+  transfer: { label: "Transfer", icon: "swap-horizontal-outline", color: colors.info, dim: colors.infoDim },
 };
 
 /* ── Dropdown Selector Component ─────────────────────────────── */
@@ -148,6 +153,9 @@ export default function AddTransactionScreen() {
   const [selectedCardId, setSelectedCardId] = useState("");
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [installments, setInstallments] = useState("1");
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [frequency, setFrequency] = useState<RecurringFrequency>("monthly");
+  const [endDate, setEndDate] = useState<Date | null>(null);
   const [fromAccountId, setFromAccountId] = useState("");
   const [toAccountId, setToAccountId] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -157,31 +165,31 @@ export default function AddTransactionScreen() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const suggestDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { data: cards = [] } = useQuery<CreditCard[]>({
-    queryKey: ["credit-cards"],
+  const { data: cards = [], isError: cardsError, refetch: refetchCards } = useQuery<CreditCard[]>({
+    queryKey: qk.creditCards.all,
     queryFn: () => creditCards.list(),
     select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)),
   });
 
-  const { data: accounts = [] } = useQuery<BankAccount[]>({
-    queryKey: ["bank-accounts"],
+  const { data: accounts = [], isError: accountsError, refetch: refetchAccounts } = useQuery<BankAccount[]>({
+    queryKey: qk.bankAccounts.all,
     queryFn: () => bankAccounts.list(),
     select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)),
   });
 
-  const { data: categoriesList = [], isLoading: catsLoading } = useQuery<Category[]>({
-    queryKey: ["categories", txType],
+  const { data: categoriesList = [], isLoading: catsLoading, isError: catsError, refetch: refetchCats } = useQuery<Category[]>({
+    queryKey: qk.categories.byType(txType),
     queryFn: () => categoriesApi.list(txType),
     enabled: txType !== "transfer",
-    select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)),
+    // "Transfer" is only for the Transfer tab; the server refuses it here
+    select: (d) =>
+      d.filter((c) => c.name !== "Transfer").sort((a, b) => a.name.localeCompare(b.name)),
   });
 
   const txMutation = useMutation({
     mutationFn: (payload: CreateTransactionInput) => txApi.create(payload),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+      invalidateMoney(qc);
       Alert.alert("Success", "Transaction added!", [{ text: "OK", onPress: () => router.back() }]);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
@@ -190,8 +198,7 @@ export default function AddTransactionScreen() {
   const transferMutation = useMutation({
     mutationFn: (payload: TransferInput) => txApi.transfer(payload),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
+      invalidateMoney(qc);
       Alert.alert("Success", "Transfer completed!", [{ text: "OK", onPress: () => router.back() }]);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
@@ -264,7 +271,11 @@ export default function AddTransactionScreen() {
     }
   }
 
-  const dateStr = date.toISOString().slice(0, 10);
+  const dateStr = toLocalISODate(date);
+  // Installments can't repeat and transfers aren't recurring
+  const wantsInstallments = txType === "expense" && accountType === "card" && (parseInt(installments) || 1) > 1;
+  const showRecurring = txType !== "transfer" && !wantsInstallments;
+  const repeats = showRecurring && isRecurring;
 
   function validate(): string | null {
     const amt = parseFloat(amount);
@@ -277,6 +288,7 @@ export default function AddTransactionScreen() {
       if (!selectedCategoryId) return "Please select a category";
       if (accountType === "card" && !selectedCardId) return "Please select a credit card";
       if (accountType === "bank" && !selectedAccountId) return "Please select a bank account";
+      if (repeats && endDate && toLocalISODate(endDate) < dateStr) return "The end date can't be before the start date";
     }
     return null;
   }
@@ -288,17 +300,19 @@ export default function AddTransactionScreen() {
     const amt = parseFloat(amount);
 
     if (txType === "transfer") {
-      transferMutation.mutate({
+      // The description names both legs of the transfer, as on web.
+      const payload: TransferInput = {
         fromBankAccountId: fromAccountId,
         toBankAccountId: toAccountId,
         amount: amt,
         date: dateStr,
-        notes: notes || undefined,
-      });
+        description: name.trim() || undefined,
+      };
+      transferMutation.mutate(payload);
     } else {
       const signedAmount = txType === "income" ? -amt : amt;
       const numInstallments =
-        txType === "expense" && accountType === "card" ? Math.max(1, parseInt(installments) || 1) : 1;
+        txType === "expense" && accountType === "card" ? Math.min(MAX_INSTALLMENTS, Math.max(1, parseInt(installments) || 1)) : 1;
 
       const payload: CreateTransactionInput = {
         name: name.trim() || (txType === "income" ? "Income" : "Expense"),
@@ -308,6 +322,13 @@ export default function AddTransactionScreen() {
         type: txType,
         notes: notes || undefined,
         installments: numInstallments,
+        ...(repeats
+          ? {
+              isRecurring: true,
+              recurringFrequency: frequency,
+              ...(endDate ? { recurringEndDate: toLocalISODate(endDate) } : {}),
+            }
+          : {}),
         ...(accountType === "card"
           ? { creditCardId: selectedCardId }
           : { bankAccountId: selectedAccountId }),
@@ -336,6 +357,19 @@ export default function AddTransactionScreen() {
             </TouchableOpacity>
             <Text style={s.headerTitle}>Add Transaction</Text>
           </View>
+
+          {(cardsError || accountsError || catsError) && (
+            <TouchableOpacity
+              onPress={() => { if (cardsError) refetchCards(); if (accountsError) refetchAccounts(); if (catsError) refetchCats(); }}
+              activeOpacity={0.8}
+              style={{ marginHorizontal: 20, marginBottom: 12, padding: 12, borderRadius: 14, backgroundColor: colors.dangerDim }}
+              accessibilityLabel="Retry"
+            >
+              <Text style={{ color: colors.danger, fontFamily: fonts.semibold, fontSize: 13 }}>
+                Couldn't load your accounts or categories. Tap to retry.
+              </Text>
+            </TouchableOpacity>
+          )}
 
           {/* Type selector */}
           <View style={s.typeSelector}>
@@ -442,7 +476,7 @@ export default function AddTransactionScreen() {
                       }}
                       style={{
                         fontSize: 18, padding: 12, borderRadius: 12,
-                        border: `1px solid ${colors.border}`, marginVertical: 16,
+                        border: `1px solid ${colors.border}`, marginTop: 16, marginBottom: 16,
                         fontFamily: "Nunito", width: "90%",
                       }}
                     />
@@ -466,7 +500,7 @@ export default function AddTransactionScreen() {
                   style={s.inputField}
                   value={name}
                   onChangeText={handleNameChange}
-                  placeholder={txType === "transfer" ? "Transfer note…" : "What was this for?"}
+                  placeholder={txType === "transfer" ? "What is this transfer for?" : "What was this for?"}
                   placeholderTextColor={colors.textMuted}
                 />
               </View>
@@ -560,7 +594,7 @@ export default function AddTransactionScreen() {
                         <Ionicons
                           name={key === "card" ? "card-outline" : "wallet-outline"}
                           size={16}
-                          color={accountType === key ? "#fff" : colors.textSub}
+                          color={accountType === key ? colors.onPrimary : colors.textSub}
                           style={{ marginRight: 6 }}
                         />
                         <Text style={[s.accountTabText, accountType === key && s.accountTabTextActive]}>
@@ -610,7 +644,7 @@ export default function AddTransactionScreen() {
 
             {showAdvanced && (
               <View style={s.advancedBody}>
-                {showInstallments && (
+                {showInstallments && !repeats && (
                   <View style={s.fieldWrap}>
                     <Text style={s.fieldLabel}>Installments</Text>
                     <View style={s.inputRow}>
@@ -618,12 +652,36 @@ export default function AddTransactionScreen() {
                       <TextInput
                         style={s.inputField}
                         value={installments}
-                        onChangeText={setInstallments}
+                        onChangeText={(text) => {
+                          const digits = text.replace(/\D/g, "").slice(0, 3);
+                          setInstallments(
+                            digits !== "" && Number(digits) > MAX_INSTALLMENTS
+                              ? String(MAX_INSTALLMENTS)
+                              : digits,
+                          );
+                        }}
+                        maxLength={3}
                         placeholder="1"
                         placeholderTextColor={colors.textMuted}
                         keyboardType="number-pad"
                       />
                     </View>
+                    <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 6 }}>
+                      Up to {MAX_INSTALLMENTS} installments
+                    </Text>
+                  </View>
+                )}
+
+                {showRecurring && (
+                  <View style={s.fieldWrap}>
+                    <RecurringFields
+                      enabled={isRecurring}
+                      onEnabledChange={setIsRecurring}
+                      frequency={frequency}
+                      onFrequencyChange={setFrequency}
+                      endDate={endDate}
+                      onEndDateChange={setEndDate}
+                    />
                   </View>
                 )}
 
@@ -741,7 +799,7 @@ const s = StyleSheet.create({
   },
   accountTabActive: { backgroundColor: colors.primary },
   accountTabText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.textSub },
-  accountTabTextActive: { color: "#fff" },
+  accountTabTextActive: { color: colors.onPrimary },
 
   /* Advanced toggle */
   advancedToggle: {
@@ -755,7 +813,7 @@ const s = StyleSheet.create({
 
   /* Modal / Bottom sheet */
   modalOverlay: {
-    flex: 1, backgroundColor: "rgba(0,0,0,0.35)",
+    flex: 1, backgroundColor: colors.scrimLight,
     justifyContent: "flex-end",
   },
   modalSheet: {
@@ -794,7 +852,7 @@ const s = StyleSheet.create({
     backgroundColor: colors.primary, borderRadius: 14,
     paddingVertical: 12, paddingHorizontal: 32, marginBottom: 8,
   },
-  webDateDoneText: { color: "#fff", fontSize: 15, fontFamily: fonts.bold },
+  webDateDoneText: { color: colors.onPrimary, fontSize: 15, fontFamily: fonts.bold },
 
   emptyText: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.regular, paddingVertical: 12, textAlign: "center" },
 

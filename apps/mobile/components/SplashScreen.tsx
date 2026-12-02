@@ -82,7 +82,7 @@ export default function SplashScreenView({ onFinish }: Props) {
       {/* Subtle radial glow behind logo */}
       <View style={s.glowWrap}>
         <LinearGradient
-          colors={["rgba(26,158,92,0.12)", "rgba(26,158,92,0.03)", "transparent"]}
+          colors={[colors.primaryGlow, colors.primaryGlowFaint, colors.transparent]}
           style={s.glow}
           start={{ x: 0.5, y: 0.5 }}
           end={{ x: 1, y: 1 }}
@@ -100,12 +100,12 @@ export default function SplashScreenView({ onFinish }: Props) {
         ]}
       >
         <LinearGradient
-          colors={["#34D399", colors.primary, "#15803D"]}
+          colors={[colors.primaryLight, colors.primary, colors.primaryDark]}
           style={s.logoGrad}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         >
-          <Ionicons name="wallet" size={40} color="#fff" />
+          <Ionicons name="wallet" size={40} color={colors.onPrimary} />
         </LinearGradient>
       </Animated.View>
 

@@ -1,163 +1,75 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Mail, MapPin, Linkedin } from "lucide-react";
+import ThemeModeButton from "@/components/home/ThemeModeButton";
 import { COMPANY_LINKEDIN, OPERATOR_NAME } from "@/lib/seo";
 
-const FOOTER_LINKS = {
-  product: [
-    { href: "/#features", label: "Features" },
-    { href: "/pricing", label: "Pricing" },
-    { href: "/blog", label: "Blog" },
-    { href: "/#how-it-works", label: "How It Works" },
-    { href: "/#faq", label: "FAQ" },
-    { href: "/#testimonials", label: "Testimonials" },
-  ],
-  account: [
-    { href: "/login", label: "Sign In" },
-    { href: "/signup", label: "Create Free Account" },
-    { href: "/dashboard", label: "Dashboard" },
-  ],
-  company: [
-    { href: "/about", label: "About Us" },
-    { href: "/contact", label: "Contact Us" },
-    { href: "/request-feature", label: "Request a Feature" },
-    { href: "/privacy", label: "Privacy Policy" },
-    { href: "/terms", label: "Terms of Service" },
-  ],
-};
+const COLUMNS = [
+  {
+    title: "Product",
+    links: [
+      { href: "/#features", label: "Features" },
+      { href: "/#app", label: "Mobile app" },
+      { href: "/#pricing", label: "Pricing" },
+      { href: "/features", label: "All features" },
+      { href: "/request-feature", label: "Request a Feature" },
+    ],
+  },
+  {
+    title: "Account",
+    links: [
+      { href: "/login", label: "Sign in" },
+      { href: "/signup", label: "Create a free account" },
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      { href: "/about", label: "About" },
+      { href: "/blog", label: "Blog" },
+      { href: "/contact", label: "Contact" },
+      { href: "/privacy", label: "Privacy policy" },
+      { href: "/terms", label: "Terms" },
+    ],
+  },
+];
+
+const link =
+  "inline-flex min-h-[33px] items-center text-[13px] text-[#bcd1c2] hover:underline hover:underline-offset-[3px] max-[690px]:min-h-11";
 
 export default function LandingFooter() {
   return (
-    <footer className="bg-[#0f1f17] text-white">
-      <div className="max-w-7xl mx-auto px-6 pt-16 pb-8">
-        {/* Top grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
-          {/* Brand */}
-          <div className="space-y-5 sm:col-span-2 lg:col-span-1">
-            <Link href="/" className="inline-block">
-              <img src="/fixpenses-logo-white.svg" alt="Fixpenses" width={131} height={32} className="h-9 w-auto" />
-</Link>
-            <p className="text-sm text-white/55 leading-relaxed max-w-xs">
-              The smartest way for UAE residents to track every dirham across
-              credit cards, bank accounts, and invoices.
-            </p>
-            <div className="flex items-center gap-3">
-              <a
-                href="mailto:hello@fixpenses.com"
-                className="flex items-center gap-2 text-xs text-white/50 hover:text-white transition-colors"
-              >
-                <Mail className="w-3.5 h-3.5" />
-                hello@fixpenses.com
-              </a>
-            </div>
-            <div className="flex items-center gap-2 text-xs text-white/50">
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span>Dubai, United Arab Emirates 🇦🇪</span>
-            </div>
-            {/* Social icons */}
-            <div className="flex items-center gap-3 pt-1">
-              <a
-                href={COMPANY_LINKEDIN}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Fixpenses on LinkedIn"
-                className="w-8 h-8 rounded-full bg-white/8 flex items-center justify-center text-white/50 hover:bg-[#1a9e5c] hover:text-white transition-all"
-              >
-                <Linkedin className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </div>
-
-          {/* Product */}
-          <div>
-            <h4 className="text-xs font-semibold tracking-widest uppercase text-white/40 mb-5">
-              Product
-            </h4>
-            <ul className="space-y-3">
-              {FOOTER_LINKS.product.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="text-sm text-white/60 hover:text-white transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Account */}
-          <div>
-            <h4 className="text-xs font-semibold tracking-widest uppercase text-white/40 mb-5">
-              Account
-            </h4>
-            <ul className="space-y-3">
-              {FOOTER_LINKS.account.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="text-sm text-white/60 hover:text-white transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Company & Legal */}
-          <div>
-            <h4 className="text-xs font-semibold tracking-widest uppercase text-white/40 mb-5">
-              Company &amp; Legal
-            </h4>
-            <ul className="space-y-3">
-              {FOOTER_LINKS.company.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="text-sm text-white/60 hover:text-white transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+    <footer className="hp-focus hp-focus-night bg-hp-night text-[#f0f7ef]">
+      <div className="hp-shell grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-5 pt-[39px] pb-7 max-[690px]:grid-cols-2 max-[690px]:gap-3.5 max-[690px]:pt-[26px] max-[690px]:pb-[19px]">
+        <div className="flex flex-col items-start gap-0.5 max-[690px]:col-span-full">
+          <Link href="/" aria-label="Fixpenses home" className="inline-flex min-h-11 w-max items-center">
+            <Image src="/fixpenses-logo-white.svg" alt="" width={147} height={36} unoptimized className="h-auto w-[147px]" />
+          </Link>
+          <p className="text-[13px] text-[#bcd1c2]">Personal finance in dirhams.</p>
+          <p className="mt-[7px] text-[13px] text-[#bcd1c2]">Operated by {OPERATOR_NAME}</p>
+          <a
+            href="mailto:hello@fixpenses.com"
+            className={`${link} font-bold text-[#e3f3e6] underline underline-offset-[3px]`}
+          >
+            hello@fixpenses.com
+          </a>
+          <a href={COMPANY_LINKEDIN} target="_blank" rel="noopener noreferrer" className={link}>
+            LinkedIn
+          </a>
         </div>
-
-        {/* Bottom bar */}
-        <div className="border-t border-white/10 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-xs text-white/35">
-            © {new Date().getFullYear()} Fixpenses, operated by {OPERATOR_NAME}.
-            All rights reserved. Made with ❤️ in UAE.
-          </p>
-          <div className="flex items-center gap-6">
-            <Link
-              href="/privacy"
-              className="text-xs text-white/35 hover:text-white/70 transition-colors"
-            >
-              Privacy
-            </Link>
-            <Link
-              href="/terms"
-              className="text-xs text-white/35 hover:text-white/70 transition-colors"
-            >
-              Terms
-            </Link>
-            <Link
-              href="/contact"
-              className="text-xs text-white/35 hover:text-white/70 transition-colors"
-            >
-              Contact
-            </Link>
-            <Link
-              href="/request-feature"
-              className="text-xs text-white/35 hover:text-white/70 transition-colors"
-            >
-              Request a Feature
-            </Link>
+        {COLUMNS.map((col) => (
+          <div key={col.title} className="flex flex-col items-start gap-0.5">
+            <strong className="mb-1 text-[14px]">{col.title}</strong>
+            {col.links.map((l) => (
+              <Link key={l.href + l.label} href={l.href} className={link}>
+                {l.label}
+              </Link>
+            ))}
           </div>
-        </div>
+        ))}
+      </div>
+      <div className="hp-shell flex items-center justify-between border-t border-[#375046] py-2 text-[13px] text-[#bcd1c2]">
+        <span>© {new Date().getFullYear()} Fixpenses</span>
+        <ThemeModeButton />
       </div>
     </footer>
   );

@@ -3,11 +3,16 @@ import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { transactions } from "@simple-expenses/api";
+import type { Transaction } from "@simple-expenses/types";
 import { ListSkeleton } from "../../../components/ScreenLoader";
-import { formatCurrency, formatShortDate } from "@simple-expenses/utils";
+import { ErrorState } from "../../../components/ErrorState";
+import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { colors, fonts, shadow } from "../../../lib/theme";
+import { invalidateMoney, qk } from "../../../lib/query-keys";
+import { BILL_PAYMENT_NOTE, isBillPayment } from "../../../lib/bill-payment";
+import { useCurrency } from "../../../hooks/useCurrency";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -17,8 +22,25 @@ const MONTH_NAMES = [
 const TYPE_CFG = {
   income:   { color: colors.success, icon: "arrow-down"        as const, bg: colors.successDim },
   expense:  { color: colors.danger,  icon: "arrow-up"          as const, bg: colors.dangerDim },
-  transfer: { color: colors.primary, icon: "swap-horizontal"   as const, bg: colors.primaryDim },
+  transfer: { color: colors.textSub, icon: "swap-horizontal"   as const, bg: colors.surface2 },
 };
+
+function currencyOf(tx: Transaction) {
+  return tx.creditCard?.currency ?? tx.bankAccount?.currency;
+}
+
+// What a row is, from its amount's sign (expense positive, income negative),
+// as on web; a stored type can disagree (recurring income used to be saved as
+// "expense"). Both legs of a transfer are their own kind.
+function kindOf(tx: Transaction): "income" | "expense" | "transfer" {
+  if (isTransfer(tx)) return "transfer";
+  return tx.amount < 0 ? "income" : "expense";
+}
+
+// Either leg of a transfer, which the server refuses to edit
+function isTransfer(tx: Transaction) {
+  return tx.type === "transfer" || tx.category === "Transfer";
+}
 
 export default function TransactionsScreen() {
   const qc = useQueryClient();
@@ -39,18 +61,32 @@ export default function TransactionsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
+      qc.invalidateQueries({ queryKey: qk.transactions.all });
     }, [qc])
   );
 
-  const { data = [], isLoading } = useQuery({
-    queryKey: ["transactions", month, year],
+  const { data = [], isLoading, isError, refetch } = useQuery({
+    queryKey: qk.transactions.month(month, year),
     queryFn: () => transactions.list({ month, year }),
+  });
+
+  // The currency for the totals when the rows don't agree on one
+  const preferredCurrency = useCurrency();
+
+  const pauseMutation = useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) => transactions.setRecurringActive(id, active),
+    // Pausing or resuming moves no money
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.transactions.all }),
+    onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => transactions.delete(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions"] }),
+    onSuccess: () => {
+      // Deleting restores a card or account balance
+      invalidateMoney(qc);
+    },
+    onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
   const visible = useMemo(() =>
@@ -64,11 +100,20 @@ export default function TransactionsScreen() {
   const totals = useMemo(() => {
     let income = 0, expense = 0;
     for (const t of visible) {
-      if (t.type === "income") income += Math.abs(t.amount);
-      else if (t.type === "expense") expense += Math.abs(t.amount);
+      const kind = kindOf(t);
+      if (kind === "income") income += Math.abs(t.amount);
+      else if (kind === "expense") expense += Math.abs(t.amount);
     }
     return { income, expense, net: income - expense };
   }, [visible]);
+
+  // The totals add up the rows' amounts, so show them in the rows' currency
+  // when they all share one; with none, or a mix, use the user's currency
+  const totalsCurrency = useMemo(() => {
+    const currencies = new Set(visible.map(currencyOf));
+    const only = currencies.size === 1 ? [...currencies][0] : undefined;
+    return only ?? preferredCurrency;
+  }, [visible, preferredCurrency]);
 
   function handleEdit(tx: (typeof visible)[0]) {
     router.push({
@@ -79,16 +124,33 @@ export default function TransactionsScreen() {
         amount:   String(Math.abs(tx.amount)),
         date:     tx.date,
         category: tx.category ?? "",
-        type:     tx.type,
+        // The sign is what moves the balance, so it decides the type the form
+        // starts with; saving would otherwise flip the sign of a row whose
+        // stored type disagrees with it
+        type:     tx.amount < 0 ? "income" : "expense",
         notes:    tx.notes ?? "",
+        isRecurring:        tx.isRecurring ? "1" : "0",
+        recurringFrequency: tx.recurringFrequency ?? "",
+        recurringEndDate:   tx.recurringEndDate ?? "",
+        recurringActive:    tx.isRecurringActive === false ? "0" : "1",
+        // Repeats the server made and installment rows can't repeat themselves
+        noRecurring: tx.parentRecurringId || tx.parentTransactionId || tx.installments > 1 ? "1" : "0",
       },
     });
   }
 
-  function confirmDelete(id: string, name: string) {
-    Alert.alert("Delete", `Delete "${name}"?`, [
+  function confirmDelete(tx: (typeof visible)[0]) {
+    if (isBillPayment(tx)) {
+      Alert.alert("Bill payment", BILL_PAYMENT_NOTE);
+      return;
+    }
+    // Deleting any installment deletes the whole plan
+    const message = tx.parentTransactionId
+      ? `Delete "${tx.name}"? All ${tx.installments} installments of this purchase will be deleted.`
+      : `Delete "${tx.name}"?`;
+    Alert.alert("Delete", message, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteMutation.mutate(id) },
+      { text: "Delete", style: "destructive", onPress: () => deleteMutation.mutate(tx.id) },
     ]);
   }
 
@@ -117,15 +179,15 @@ export default function TransactionsScreen() {
       <View style={s.summaryRow}>
         <View style={[s.pill, { backgroundColor: colors.successDim }]}>
           <Text style={[s.pillLabel, { color: colors.success }]}>Income</Text>
-          <Text style={[s.pillValue, { color: colors.success }]}>{formatCurrency(totals.income, "AED")}</Text>
+          <Text style={[s.pillValue, { color: colors.success }]}>{formatCurrency(totals.income, totalsCurrency)}</Text>
         </View>
         <View style={[s.pill, { backgroundColor: colors.dangerDim }]}>
           <Text style={[s.pillLabel, { color: colors.danger }]}>Expense</Text>
-          <Text style={[s.pillValue, { color: colors.danger }]}>{formatCurrency(totals.expense, "AED")}</Text>
+          <Text style={[s.pillValue, { color: colors.danger }]}>{formatCurrency(totals.expense, totalsCurrency)}</Text>
         </View>
         <View style={[s.pill, { backgroundColor: totals.net >= 0 ? colors.successDim : colors.dangerDim }]}>
           <Text style={[s.pillLabel, { color: totals.net >= 0 ? colors.success : colors.danger }]}>Net</Text>
-          <Text style={[s.pillValue, { color: totals.net >= 0 ? colors.success : colors.danger }]}>{formatCurrency(Math.abs(totals.net), "AED")}</Text>
+          <Text style={[s.pillValue, { color: totals.net >= 0 ? colors.success : colors.danger }]}>{formatCurrency(Math.abs(totals.net), totalsCurrency)}</Text>
         </View>
       </View>
 
@@ -162,6 +224,8 @@ export default function TransactionsScreen() {
 
       {isLoading && data.length === 0 ? (
         <ListSkeleton count={8} />
+      ) : isError && data.length === 0 ? (
+        <ErrorState message="Couldn't load your transactions." onRetry={() => refetch()} />
       ) : (
       <FlatList
         data={visible}
@@ -183,7 +247,9 @@ export default function TransactionsScreen() {
           </View>
         }
         renderItem={({ item: tx }) => {
-          const cfg = TYPE_CFG[tx.type as keyof typeof TYPE_CFG] ?? TYPE_CFG.expense;
+          const kind = kindOf(tx);
+          const cfg = TYPE_CFG[kind];
+          const accountName = tx.creditCard?.name ?? tx.bankAccount?.name;
           return (
             <View style={[s.row, shadow.card]}>
               <View style={[s.icon, { backgroundColor: cfg.bg }]}>
@@ -192,26 +258,59 @@ export default function TransactionsScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={s.name} numberOfLines={1}>{tx.name}</Text>
                 <Text style={s.meta}>
-                  {formatShortDate(tx.date)}
+                  {formatShortDateUTC(tx.date)}
                   {tx.category ? ` · ${tx.category}` : ""}
-                  {tx.creditCardName ? ` · ${tx.creditCardName}` : ""}
-                  {tx.bankAccountName ? ` · ${tx.bankAccountName}` : ""}
+                  {accountName ? ` · ${accountName}` : ""}
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={[s.amt, { color: tx.type === "income" ? colors.success : tx.type === "transfer" ? colors.primary : colors.text }]}>
-                  {tx.type === "income" ? "+" : tx.type === "expense" ? "−" : ""}{formatCurrency(Math.abs(tx.amount), "AED")}
+                <Text style={[s.amt, { color: kind === "income" ? colors.success : kind === "transfer" ? colors.textSub : colors.text }]}>
+                  {kind === "transfer" ? (tx.amount < 0 ? "+" : "−") : kind === "income" ? "+" : "−"}{formatCurrency(Math.abs(tx.amount), currencyOf(tx))}
                 </Text>
                 {tx.installments > 1 && (
                   <Text style={s.installment}>{tx.installmentNumber}/{tx.installments}</Text>
                 )}
+                {tx.isRecurring && (
+                  <View style={[s.badge, tx.isRecurringActive === false && s.badgePaused]}>
+                    <Ionicons name={tx.isRecurringActive === false ? "pause" : "repeat"} size={10} color={tx.isRecurringActive === false ? colors.textMuted : colors.primary} />
+                    <Text style={[s.badgeText, tx.isRecurringActive === false && { color: colors.textMuted }]}>
+                      {tx.isRecurringActive === false ? "Paused" : tx.recurringFrequency}
+                    </Text>
+                  </View>
+                )}
+                {!!tx.parentRecurringId && (
+                  <View style={[s.badge, s.badgePaused]}>
+                    <Ionicons name="repeat" size={10} color={colors.textMuted} />
+                    <Text style={[s.badgeText, { color: colors.textMuted }]}>Auto</Text>
+                  </View>
+                )}
               </View>
-              <TouchableOpacity onPress={() => handleEdit(tx)} style={s.action} hitSlop={8}>
-                <Ionicons name="create-outline" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => confirmDelete(tx.id, tx.name)} style={s.action} hitSlop={8}>
-                <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
+              {tx.isRecurring && (
+                <TouchableOpacity
+                  onPress={() => pauseMutation.mutate({ id: tx.id, active: tx.isRecurringActive === false })}
+                  style={s.action}
+                  hitSlop={8}
+                  accessibilityLabel={tx.isRecurringActive === false ? "Resume recurring" : "Pause recurring"}
+                >
+                  <Ionicons name={tx.isRecurringActive === false ? "play-outline" : "pause-outline"} size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+              {isTransfer(tx) || isBillPayment(tx) ? (
+                <View style={s.actionSpacer} />
+              ) : (
+                <TouchableOpacity onPress={() => handleEdit(tx)} style={s.action} hitSlop={8}>
+                  <Ionicons name="create-outline" size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+              {isBillPayment(tx) ? (
+                <TouchableOpacity onPress={() => confirmDelete(tx)} style={s.action} hitSlop={8} accessibilityLabel="Bill payment info">
+                  <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity onPress={() => confirmDelete(tx)} style={s.action} hitSlop={8}>
+                  <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
             </View>
           );
         }}
@@ -266,6 +365,13 @@ const s = StyleSheet.create({
   sectionTitle: { fontSize: 18, fontFamily: fonts.bold, color: colors.text },
   count: { fontSize: 13, fontFamily: fonts.medium, color: colors.textMuted },
 
+  badge: {
+    flexDirection: "row", alignItems: "center", gap: 3, marginTop: 3,
+    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: colors.primaryDim,
+  },
+  badgePaused: { backgroundColor: colors.surface2 },
+  badgeText: { fontSize: 10, fontFamily: fonts.medium, color: colors.primary, textTransform: "capitalize" },
+
   /* List */
   list: { paddingBottom: 100 },
   row: {
@@ -281,6 +387,8 @@ const s = StyleSheet.create({
   installment: { fontSize: 10, fontFamily: fonts.regular, color: colors.textSub, marginTop: 2 },
   del: { padding: 4 },
   action: { padding: 4 },
+  // Takes the place of Edit on a transfer, so the delete buttons stay in line
+  actionSpacer: { width: 22 },
 
   /* Empty */
   empty: { alignItems: "center", paddingVertical: 48, gap: 8, paddingHorizontal: 20 },

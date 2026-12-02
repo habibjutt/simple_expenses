@@ -34,8 +34,8 @@ const CARD_NAME = "Test Billing Card";
  * check) but returns a UTC-midnight Date so that calendar interactions and DB
  * storage are consistent with the server's `Date.UTC(year, month, billGenDay)`
  * boundary values.  The Playwright billing project sets `timezoneId:'UTC'` in
- * the browser so `DayPicker.onSelect` → `d.toISOString().split("T")[0]` always
- * produces the same date the test intended.
+ * the browser so the browser's calendar days and `DayPicker.onSelect` →
+ * `toLocalISODate(d)` always line up with the UTC dates the test intended.
  */
 function getBillPeriodStart(): Date {
   const today = new Date();
@@ -89,9 +89,15 @@ async function createCreditCard(page: Page): Promise<void> {
 
 /**
  * Select a date in the react-day-picker calendar that opens inside
- * `[data-slot="calendar"]`. Uses the month/year `<select>` dropdowns
- * (captionLayout="dropdown") to navigate directly to the target month/year,
- * then clicks the day button by its `data-day` attribute.
+ * `[data-slot="calendar"]`. The calendar opens on the current month, so this
+ * pages to the target month with its previous/next buttons, then clicks the
+ * day button by its `data-day` attribute.
+ *
+ * It does not pick the month and year in the caption's `<select>` dropdowns
+ * (captionLayout="dropdown"): Playwright's `selectOption` on those hidden
+ * selects fails about 1 call in 100 with "option being selected is not
+ * enabled", although nothing in the DOM is disabled. That made this suite
+ * flaky; the selects are only read here, to see which month is showing.
  */
 async function selectCalendarDate(page: Page, date: Date): Promise<void> {
   const calendar = page.locator('[data-slot="calendar"]');
@@ -100,18 +106,21 @@ async function selectCalendarDate(page: Page, date: Date): Promise<void> {
   // react-day-picker renders two native <select> elements in dropdown caption mode:
   //   nth(0) = month  (option value = "0"…"11")
   //   nth(1) = year   (option value = "2024", "2025", …)
-  // The selects are styled with opacity-0 (overlaid on the visible caption labels)
-  // but are still fully interactive.
   // Use UTC month/year because the browser runs with timezoneId:'UTC', so the
   // calendar renders days keyed by their UTC date.
   const selects = calendar.locator("select");
   if ((await selects.count()) >= 2) {
-    await selects
-      .nth(0)
-      .selectOption({ value: String(date.getUTCMonth()) }, { force: true });
-    await selects
-      .nth(1)
-      .selectOption({ value: String(date.getUTCFullYear()) }, { force: true });
+    const shownMonth = Number(await selects.nth(0).inputValue());
+    const shownYear = Number(await selects.nth(1).inputValue());
+    let months =
+      (date.getUTCFullYear() - shownYear) * 12 +
+      (date.getUTCMonth() - shownMonth);
+    const step = calendar.getByRole("button", {
+      name: months < 0 ? "Go to the Previous Month" : "Go to the Next Month",
+    });
+    for (; months !== 0; months += months < 0 ? 1 : -1) {
+      await step.click();
+    }
   }
 
   // Format using UTC timezone so the string matches the browser calendar's
@@ -122,13 +131,17 @@ async function selectCalendarDate(page: Page, date: Date): Promise<void> {
 
 /**
  * Open a FormCombobox (identified by its current display text) and select an option.
- * The combobox renders with role="combobox" on the trigger button and a
- * `[cmdk-input]` search field inside the popover.
+ * The combobox renders with role="combobox" on the trigger button and its
+ * options in a cmdk list inside a popover. Only searchable comboboxes (the
+ * FormCombobox default) have a `[cmdk-input]` search field: the transaction
+ * modal's category picker does, but its payment-method, card and account
+ * pickers set `searchable={false}`, so for those the option is clicked
+ * straight from the list.
  *
- * Uses `.last()` for the cmdk input because Radix UI portals append newest-last,
- * so when a previous popover is still animating out there may be two inputs.
- * After selection, waits for all popovers to close before returning so the
- * next call never encounters stale cmdk inputs.
+ * Everything is scoped to the newest popover (`[cmdk-root]`, since Radix
+ * portals append newest-last), so a previous popover that is still animating
+ * out can never be matched. After the selection, waits for all popovers to
+ * unmount so the next call never encounters a stale one.
  */
 async function pickCombobox(
   page: Page,
@@ -141,28 +154,23 @@ async function pickCombobox(
     .first()
     .click();
 
-  // Use .last() – Radix portals append newest last, avoiding strict-mode
-  // violations when a previous popover is still animating closed.
-  const cmdInput = page.locator("[cmdk-input]").last();
-  await expect(cmdInput).toBeVisible({ timeout: 5_000 });
-  await cmdInput.fill(optionText);
+  const popover = page.locator("[cmdk-root]").last();
+  await expect(popover).toBeVisible({ timeout: 5_000 });
+
+  // The search field is rendered together with the list, so it either exists
+  // by now or this combobox is not searchable.
+  const searchInput = popover.locator("[cmdk-input]");
+  if ((await searchInput.count()) > 0) {
+    await searchInput.fill(optionText);
+  }
 
   // cmdk items have role="option" on the CommandItem elements
-  await page
+  await popover
     .getByRole("option", { name: new RegExp(escapeRegex(optionText), "i") })
     .first()
     .click();
 
-  // Wait for ALL open popovers to close so the next pickCombobox call does
-  // not find stale cmdk inputs from this one still in the DOM.
-  await page
-    .waitForFunction(
-      () => document.querySelectorAll("[cmdk-input]").length === 0,
-      { timeout: 5_000 },
-    )
-    .catch(() => {
-      /* ignore if already gone */
-    });
+  await expect(page.locator("[cmdk-root]")).toHaveCount(0, { timeout: 5_000 });
 }
 
 function escapeRegex(s: string): string {

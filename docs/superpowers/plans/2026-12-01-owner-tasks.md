@@ -1,0 +1,156 @@
+# Owner tasks: mobile-web parity
+
+Everything on the `feat/mobile-web-parity` branch that needs you rather than code. Do it once development is finished (after Phase 6). The full detail is in [the plan](2026-10-26-mobile-web-parity.md); this list says what to do and in which order. Last updated 2026-12-01.
+
+## 1. Decisions still open
+
+Each one blocks or shapes later work. The plan's "Decisions needed" table has the background.
+
+| # | Decision | My recommendation |
+|---|---|---|
+| D4 | GitHub/Google sign-in on mobile. Today the login screen tells those users to set a password on the website. | Add social sign-in through Better Auth's Expo integration with the `fixpenses://` scheme. |
+| D6 | Keep each subscription provider's state separately. Today the first active subscription wins and overlaps are only logged in `audit_log`. | Do it before marketing the store subscription widely. Until then, someone who buys in the store while their Stripe plan is still running is charged but gets nothing extra until Stripe ends. Support can see these in `audit_log` (`billing.double_subscription`). |
+| D8 | Should web sessions see a ban immediately? Today it takes up to 5 minutes. | Keep the 5-minute cache. |
+| D9 | How to fix ESLint, which crashes on every file because of the root `brace-expansion` override. It also breaks CI lint. | Find which advisory the `>=5.0.5` pin addresses, then either scope the override or upgrade ESLint's dependencies. |
+| D10 | The window of the per-email limit on resend-verification and forgot-password. Today, anyone can block a person's emails for an hour. | Shorten it to 15 minutes. |
+| D11 | Transfers between accounts in different currencies. Today the same number moves on both sides, with no conversion. | Refuse them until conversion exists. |
+
+## 2. Check the app by hand
+
+The automated tests cover the API and the server. Nobody has tried these screens yet.
+
+### 2a. Run the app in the simulator
+**Quickest: Expo Go.** It covers every check below except real purchases.
+1. Start the web server.
+2. From `apps/mobile`, run `EXPO_PUBLIC_API_URL=http://localhost:3002 npx expo start --ios`.
+   - The simulator can always reach `localhost`. Your Mac's LAN IP changes, and the IP in `apps/mobile/.env.local` is already out of date.
+   - Expo installs Expo Go on the simulator and opens the app inside it, so you won't see a separate "Fixpenses" icon.
+3. Verification emails go to Mailpit at http://localhost:8025 when the server is started with the overrides in section 5.
+
+**To test purchases, or a standalone app:** build a development app with `npx expo run:ios` (it needs CocoaPods: `brew install cocoapods`), or run `eas build --profile simulator`. Phase 5 added native modules, so an older dev build won't work.
+
+### 2b. Mobile, in the simulator (Phase 5 screens)
+1. **Sign-up and onboarding:**
+   - A new user sees the onboarding flow: currency, then add an account or card, then Done or Skip.
+   - An existing user with data never sees it, and there is no flash of the dashboard before the redirect.
+2. **Categories** (Settings → Categories):
+   - Create, edit and delete work.
+   - A duplicate name or "Transfer" shows an error.
+   - Delete shows how many transactions and budgets use the category.
+   - The icon picker scrolls smoothly.
+3. **Goals:** editing prefills the form. Clearing the deadline works, and the deadline keeps the same day.
+4. **Notifications bell:**
+   - The badge count is right.
+   - Dismiss and Dismiss all work.
+   - Tapping a bill opens its detail or its card.
+   - The badge drops after you pay that bill.
+5. **Bill detail:**
+   - Stored, open and part-paid bills all display correctly.
+   - Pay part of a bill, undo the payment, and delete the invoice.
+   - Back navigation returns to where you came from.
+6. **Recurring transactions:**
+   - Add one with a frequency and an end date.
+   - The list shows the frequency, "Paused" and "Auto" badges.
+   - Pause and resume work.
+   - Editing an original and editing a repeat both behave.
+   - The end-date picker works on iOS (and Android if you have an emulator).
+7. **CSV export** (Reports):
+   - Exporting the shown month and exporting all transactions both open the share sheet.
+   - A non-Premium user sees "CSV export is part of Premium on the web".
+8. **Login:** the "Signed up with Google or GitHub?" link opens the website.
+9. **Narrow screens:** the transaction row actions (pause, edit, delete) fit.
+
+### 2c. Mobile: bills and subscriptions (Phases 2 and 4)
+1. **Card detail:**
+   - It opens on the bill that's still owed, and you can step back and forward through bills.
+   - The status pill is correct.
+   - "Carried from previous bill" shows when it applies.
+   - Pay and Undo payment work.
+2. **Subscription screen:** as a free user, a default-trial user, and (with sandbox purchases) a store subscriber, check the purchase button, the "Manage in the App Store" button, the trial text and the "Activating your subscription…" state after a purchase.
+3. **Stripe subscriber:** seen from mobile, the screen shows "Managed on the web" and no purchase button.
+
+### 2d. Web, in a browser
+1. **Card page** (`/credit-card/[id]`):
+   - The pay dialog prefills the remaining amount, in the card's currency.
+   - "Remaining" agrees with the dialog.
+   - A bill covered by earlier payments shows "Paid".
+2. **Transactions page:**
+   - A "Bill payment" row can't be deleted, and hovering it shows the hint.
+   - The recurring pause/resume button and the "auto" badge appear.
+   - Editing a recurring original changes its frequency and end date.
+3. **Billing page:**
+   - Free, trial and Stripe subscribers see the right state.
+   - An App Store or Google Play subscriber sees "Managed in the App Store / Google Play" and no plan picker.
+4. **Banners and limit alerts:** a store subscriber is never told to "Subscribe now". Hitting the Premium-only limit explains that Premium is on the web.
+
+### 2e. The plan's final run-through
+On a fresh mobile-only user, check each of these:
+1. sign up, verify the email and log in;
+2. add an account and a card;
+3. add an expense, an income, a transfer and an installment purchase;
+4. pay a bill;
+5. see the same report totals as on web for the same month;
+6. sign out, then sign back in;
+7. delete the account.
+
+### 2f. Phase 6 checks (quick)
+1. **Error states:** with the web server stopped, open the mobile app. Each screen should show an error with Retry, not a blank screen. Start the server again and tap Retry.
+2. **Admin backup:** sign in on the web as an admin within the last 10 minutes, open `/admin` and click the backup button; a file downloads. After 10 minutes it should ask you to sign in again.
+3. **Colours:** look through the app for any colour that seems off. Purple (indigo) leftovers were replaced with the app's green.
+
+## 3. Before the store release
+
+1. **Store accounts:** fill in the submit placeholders in `apps/mobile/eas.json`:
+   - `appleId`, `ascAppId`, `appleTeamId`;
+   - `google-service-account.json`.
+   
+   The bundle id and package are `com.fixpenses.app`.
+2. **Staging:** when a staging server exists, replace `https://your-staging-domain.com` in the `preview` profile of `eas.json`. Preview builds refuse to start while the placeholder is there.
+3. **RevenueCat dashboard:**
+   - Check that the current offering contains only Pro products (decision D2).
+   - Point the webhook at `https://fixpenses.com/api/webhooks/revenuecat` with all event types enabled, including TRANSFER and BILLING_ISSUE.
+   - Set its authorization header to the `REVENUECAT_WEBHOOK_SECRET` value.
+4. **App Store Connect / Google Play:** create the Pro subscription products and link them to the "Simple Expenses Pro" entitlement in RevenueCat. Set `EXPO_PUBLIC_REVENUECAT_API_KEY` for the builds.
+5. **Build:** run `eas build --profile production` for both platforms. This must be a new binary, because of the Phase 5 native modules.
+
+6. **Homepage launch switch:** on launch day, open `apps/web/lib/launch.ts`.
+   - Set `LAUNCH_STATE` to `"live"`. If only one store is live, use `"ios-only"` or `"android-only"`.
+   - Fill in `IOS_URL` and `ANDROID_URL`.
+   - The banner, hero badge, app section, app FAQs and final call to action all update from this file.
+   - Add the official store badges only after the listings are live, and follow each store's badge guidelines.
+
+## 4. Deploying the web app
+
+Follow "Release steps" in the plan. In short:
+1. **Production env vars:** set `REVENUECAT_WEBHOOK_SECRET`, `STRIPE_WEBHOOK_SECRET` (`whsec_…`) and `CRON_SECRET`.
+2. **Migrations:** run `npx prisma migrate deploy` from `apps/web`. It applies `add_transaction_paid_invoice_id`, `add_transaction_is_bill_payment` and `add_subscription_cancel_at_period_end`.
+3. **Backfill:** run `npx tsx scripts/backfill-default-categories.ts` once.
+4. **Recurring-income fix:** run the SQL from the plan's release steps once.
+5. **Crons:** check that the cron jobs call the routes with `CRON_SECRET`: bill reminders, trial-expiry reminders and recurring transactions.
+6. **Release notes:** publish them (they're in the plan).
+
+## 5. Housekeeping
+
+- **Stale browser tests:** 11 tests in the `chromium` and `auth-flows` projects fail on `main` too. They expect a footer, an admin `TEST_USER` and sign-up without email verification. Decide whether to fix or delete them; it's in the plan's Phase 6 open items. Also change the default `TEST_USER` in `apps/web/e2e/fixtures/auth.ts`: it is your real email and password, committed in the repo. Rotate that password if the account is real.
+- **Committed session file:** `apps/web/playwright/.auth/user.json` is in `.gitignore` but was committed on `main` (in `d607f40` and `69746da`). It likely holds a login session for the test account.
+  - Run `git rm --cached apps/web/playwright/.auth/user.json` and commit.
+  - Sign that account out of all sessions, or change its password, so the session in git history stops working.
+- **Unused route:** `GET /api/v1/invoices/current` has no caller. Remove it, or keep it as public API.
+
+- **Push the branch:** `feat/mobile-web-parity` has not been pushed. Push it and open a PR to `main` when you're ready to review.
+- **Resend bounces:** check your Resend dashboard for bounces to `@test.local` addresses. These are from one QA run on 2026-12-01, before test mail was routed to Mailpit.
+- **Running the e2e tests locally:** your `apps/web/.env.local` sends real email through Resend and has no webhook or cron secrets. Start the test server with the overrides below rather than editing the file:
+  ```
+  EMAIL_PROVIDER=smtp SMTP_HOST=localhost SMTP_PORT=1025 SMTP_SECURE=false \
+  STRIPE_WEBHOOK_SECRET=whsec_local_test_billing \
+  REVENUECAT_WEBHOOK_SECRET=local-test-revenuecat-secret \
+  CRON_SECRET=local-test-cron-secret npx next dev -p 3002
+  ```
+  Then run the tests from `apps/web`:
+  ```
+  MAILPIT_URL=http://localhost:8025 \
+  BILLING_TEST_STRIPE_WEBHOOK_SECRET=whsec_local_test_billing \
+  BILLING_TEST_PRICE_ID=<your STRIPE_PRO_MONTHLY_PRICE_ID> \
+  PLAYWRIGHT_BASE_URL=http://localhost:3002 \
+  npx playwright test --project=api
+  ```

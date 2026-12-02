@@ -1,5 +1,20 @@
 import { NextResponse } from "next/server";
 
+const RECURRING_PROPS = {
+  isRecurring: { type: "boolean" },
+  recurringFrequency: {
+    type: "string",
+    enum: ["daily", "weekly", "monthly", "yearly"],
+    description: "Required when isRecurring is true",
+  },
+  recurringEndDate: {
+    type: "string",
+    format: "date",
+    nullable: true,
+    description: "Optional; not before the date. null clears it on an update",
+  },
+} as const;
+
 const spec = {
   openapi: "3.0.3",
   info: {
@@ -62,6 +77,29 @@ const spec = {
           installmentNumber: { type: "integer", nullable: true },
           creditCardId: { type: "string", nullable: true },
           bankAccountId: { type: "string", nullable: true },
+          isRecurring: {
+            type: "boolean",
+            description: "True on the original of a recurring series",
+          },
+          recurringFrequency: {
+            type: "string",
+            enum: ["daily", "weekly", "monthly", "yearly"],
+            nullable: true,
+          },
+          recurringEndDate: {
+            type: "string",
+            format: "date-time",
+            nullable: true,
+          },
+          isRecurringActive: {
+            type: "boolean",
+            description: "False while a recurring transaction is paused",
+          },
+          parentRecurringId: {
+            type: "string",
+            nullable: true,
+            description: "Set on repeats the cron created: the original's id",
+          },
         },
       },
       Invoice: {
@@ -77,7 +115,17 @@ const spec = {
           paidAt: { type: "string", format: "date-time", nullable: true },
           paidAmount: { type: "number", nullable: true },
           bankAccountId: { type: "string", nullable: true },
+          previousBalanceOwed: {
+            type: "number",
+            description:
+              "What earlier bills still owe, before this bill's own payments. totalAmount + previousBalanceOwed - creditFromPreviousMonth - paidAmount equals remainingAmount whenever remainingAmount > 0.",
+          },
           creditFromPreviousMonth: { type: "number" },
+          remainingAmount: {
+            type: "number",
+            description:
+              "What is still owed on this bill (never negative); the amount the Pay button asks for.",
+          },
         },
       },
       Category: {
@@ -346,64 +394,6 @@ const spec = {
         responses: { "204": { description: "Deleted" } },
       },
     },
-    "/credit-cards/{id}/invoice": {
-      get: {
-        tags: ["Credit Cards"],
-        summary: "Get upcoming invoice for a card",
-        parameters: [
-          {
-            name: "id",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
-        responses: { "200": { description: "Invoice data with transactions" } },
-      },
-    },
-    "/credit-cards/{id}/pay-invoice": {
-      post: {
-        tags: ["Credit Cards"],
-        summary: "Pay an invoice",
-        parameters: [
-          {
-            name: "id",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
-        requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                required: [
-                  "bankAccountId",
-                  "billStartDate",
-                  "billEndDate",
-                  "paymentDueDate",
-                  "totalAmount",
-                ],
-                properties: {
-                  bankAccountId: { type: "string" },
-                  billStartDate: { type: "string", format: "date" },
-                  billEndDate: { type: "string", format: "date" },
-                  paymentDueDate: { type: "string", format: "date" },
-                  totalAmount: { type: "number" },
-                  paidAmount: {
-                    type: "number",
-                    description: "Defaults to totalAmount if omitted",
-                  },
-                },
-              },
-            },
-          },
-        },
-        responses: { "200": { description: "Payment recorded" } },
-      },
-    },
     "/bank-accounts": {
       get: {
         tags: ["Bank Accounts"],
@@ -440,7 +430,12 @@ const spec = {
             },
           },
         },
-        responses: { "201": { description: "Created" } },
+        responses: {
+          "201": { description: "Created" },
+          "400": { description: "Invalid body" },
+          "403": { description: "Plan limit reached" },
+          "503": { description: "The server is busy; retry after the Retry-After seconds. Nothing was changed" },
+        },
       },
     },
     "/bank-accounts/{id}": {
@@ -556,12 +551,18 @@ const spec = {
                   creditCardId: { type: "string" },
                   bankAccountId: { type: "string" },
                   installments: { type: "integer", minimum: 1, default: 1 },
+                  ...RECURRING_PROPS,
                 },
               },
             },
           },
         },
-        responses: { "201": { description: "Created" } },
+        responses: {
+          "201": { description: "Created" },
+          "400": { description: "Invalid body" },
+          "403": { description: "Plan limit reached" },
+          "503": { description: "The server is busy; retry after the Retry-After seconds. Nothing was changed" },
+        },
       },
     },
     "/transactions/export": {
@@ -624,7 +625,12 @@ const spec = {
             },
           },
         },
-        responses: { "200": { description: "Transfer complete" } },
+        responses: {
+          "200": { description: "Transfer complete" },
+          "400": { description: "Invalid body" },
+          "404": { description: "Account not found" },
+          "503": { description: "The server is busy; retry after the Retry-After seconds. Nothing was changed" },
+        },
       },
     },
     "/transactions/{id}": {
@@ -650,12 +656,19 @@ const spec = {
                   date: { type: "string" },
                   category: { type: "string" },
                   notes: { type: "string" },
+                  ...RECURRING_PROPS,
                 },
+                description:
+                  "Recurring fields can only be set on the original, not on a repeat the cron made (parentRecurringId set), and not on installments.",
               },
             },
           },
         },
-        responses: { "200": { description: "Updated" } },
+        responses: {
+          "200": { description: "Updated" },
+          "400": { description: "Invalid body" },
+          "404": { description: "Transaction not found" },
+        },
       },
       delete: {
         tags: ["Transactions"],
@@ -671,11 +684,96 @@ const spec = {
         responses: { "204": { description: "Deleted" } },
       },
     },
+    "/transactions/{id}/recurring": {
+      patch: {
+        tags: ["Transactions"],
+        summary: "Pause or resume a recurring transaction",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["active"],
+                properties: { active: { type: "boolean" } },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "The updated transaction" },
+          "400": {
+            description:
+              "Invalid body, or resuming after the end date has passed",
+          },
+          "404": { description: "Not found, or not a recurring original" },
+        },
+      },
+    },
+    "/invoices": {
+      get: {
+        tags: ["Invoices"],
+        summary:
+          "List bills (stored invoices plus the open one) with remainingAmount and creditCard.currency",
+        parameters: [
+          { name: "creditCardId", in: "query", schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "List of bills, newest first" },
+          "404": { description: "Card not found" },
+        },
+      },
+    },
+    "/invoices/pay": {
+      post: {
+        tags: ["Invoices"],
+        summary:
+          "Pay (part of) a bill from a bank account; adds a 'Bill payment' row to the account",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["creditCardId", "periodEnd", "bankAccountId"],
+                properties: {
+                  creditCardId: { type: "string" },
+                  periodEnd: {
+                    type: "string",
+                    description: "billEndDate of the bill, e.g. 2026-12-31",
+                  },
+                  bankAccountId: { type: "string" },
+                  amount: {
+                    type: "number",
+                    description:
+                      "Defaults to what is still owed; can't be more",
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "{ success, amount, invoice }" },
+          "400": { description: "Invalid body, amount or funds" },
+          "404": { description: "Card or account not found" },
+          "503": { description: "The server is busy; retry after the Retry-After seconds. Nothing was changed" },
+        },
+      },
+    },
     "/invoices/current": {
       get: {
         tags: ["Invoices"],
-        summary: "Get current month invoices",
-        responses: { "200": { description: "List of invoices" } },
+        summary: "The bill open on each card now",
+        responses: { "200": { description: "List of bills" } },
       },
     },
     "/invoices/{id}": {
@@ -692,37 +790,10 @@ const spec = {
         ],
         responses: { "200": { description: "Invoice" } },
       },
-      put: {
-        tags: ["Invoices"],
-        summary: "Update invoice",
-        parameters: [
-          {
-            name: "id",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
-        requestBody: {
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                properties: {
-                  billStartDate: { type: "string" },
-                  billEndDate: { type: "string" },
-                  paymentDueDate: { type: "string" },
-                  totalAmount: { type: "number" },
-                },
-              },
-            },
-          },
-        },
-        responses: { "200": { description: "Updated" } },
-      },
       delete: {
         tags: ["Invoices"],
-        summary: "Delete invoice (reverses payment)",
+        summary:
+          "Delete invoice (refunds any payment, removes its account rows)",
         parameters: [
           {
             name: "id",
@@ -737,7 +808,7 @@ const spec = {
     "/invoices/{id}/unpay": {
       post: {
         tags: ["Invoices"],
-        summary: "Mark invoice as unpaid (reverses payment)",
+        summary: "Undo every payment on the invoice, whole or partial",
         parameters: [
           {
             name: "id",
@@ -782,17 +853,41 @@ const spec = {
             },
           },
         },
-        responses: { "201": { description: "Created" } },
+        responses: {
+          "201": { description: "Created" },
+          "400": { description: "Invalid body" },
+          "409": { description: "The user already has a category with that name" },
+        },
       },
     },
     "/categories/seed": {
       post: {
         tags: ["Categories"],
-        summary: "Seed default categories (only works if no categories exist)",
-        responses: { "201": { description: "Seeded" } },
+        summary: "Add the default categories if the user has none (sign-up already does; a fallback)",
+        responses: { "200": { description: "{ seeded } - how many categories were added; 0 if the user already has categories" } },
       },
     },
     "/categories/{id}": {
+      get: {
+        tags: ["Categories"],
+        summary:
+          "Get a category with how many transactions and spending limits use its name",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "The category plus transactionCount and spendingLimitCount",
+          },
+          "404": { description: "Category not found" },
+        },
+      },
       put: {
         tags: ["Categories"],
         summary: "Update category",
@@ -819,7 +914,12 @@ const spec = {
             },
           },
         },
-        responses: { "200": { description: "Updated" } },
+        responses: {
+          "200": { description: "Updated" },
+          "400": { description: "Invalid body" },
+          "404": { description: "Category not found" },
+          "409": { description: "The user already has a category with that name" },
+        },
       },
       delete: {
         tags: ["Categories"],
@@ -832,7 +932,11 @@ const spec = {
             schema: { type: "string" },
           },
         ],
-        responses: { "204": { description: "Deleted" } },
+        responses: {
+          "204": { description: "Deleted" },
+          "400": { description: "The Transfer category can't be deleted" },
+          "404": { description: "Category not found" },
+        },
       },
     },
     "/spending-limits": {
@@ -1075,6 +1179,43 @@ const spec = {
         },
       },
     },
+    "/dashboard": {
+      get: {
+        tags: ["Dashboard"],
+        summary:
+          "Cards, accounts, bills due this month and upcoming bills, with the preferred currency and headline totals",
+        responses: { "200": { description: "Dashboard data" } },
+      },
+    },
+    "/notifications/dismiss": {
+      post: {
+        tags: ["Notifications"],
+        summary: "Mark one bill notification, or all of them, as read",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                description: "Send either id or all, not both",
+                properties: {
+                  id: {
+                    type: "string",
+                    description: "A bill's notificationKey",
+                  },
+                  all: { type: "boolean", enum: [true] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "{ success: true }" },
+          "400": { description: "Invalid body" },
+          "404": { description: "The id isn't one of the user's notifications" },
+        },
+      },
+    },
     "/notifications/bills": {
       get: {
         tags: ["Notifications"],
@@ -1118,6 +1259,57 @@ const spec = {
                 schema: {
                   type: "object",
                   properties: { url: { type: "string" } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/billing/change-plan": {
+      post: {
+        tags: ["Billing"],
+        summary: "Change a Stripe subscription to another plan",
+        description:
+          "Only for users with a live (active or trialing) Stripe subscription. Upgrades are charged now (prorated) and leave the plan unchanged if the charge fails; downgrades apply now and the unused part is credited to the next invoice. Errors: 400 invalid plan, 402 card declined, 403 store subscriber, 409 no subscription / past due / already on that plan.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["planKey"],
+                properties: {
+                  planKey: {
+                    type: "string",
+                    enum: [
+                      "pro-monthly",
+                      "pro-yearly",
+                      "premium-monthly",
+                      "premium-yearly",
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Plan changed",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    ok: { type: "boolean" },
+                    planTier: { type: "string", enum: ["pro", "premium"] },
+                    direction: {
+                      type: "string",
+                      enum: ["upgrade", "downgrade"],
+                    },
+                    message: { type: "string" },
+                  },
                 },
               },
             },

@@ -10,7 +10,7 @@ import {
   type TransactionSuggestion,
 } from "@/app/api/transaction-action";
 import { getCategoriesByType } from "@/app/api/category-action";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency, toLocalISODate } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -50,6 +50,8 @@ type EditTransaction = {
   isRecurring?: boolean;
   recurringFrequency?: string | null;
   recurringEndDate?: Date | null;
+  /** Set on a repeat made by a recurring transaction */
+  parentRecurringId?: string | null;
 };
 
 export default function TransactionModal({
@@ -64,8 +66,18 @@ export default function TransactionModal({
 }: {
   open: boolean;
   setOpen: (v: boolean) => void;
-  creditCards: Array<{ id: string; name: string; availableBalance: number; currency: string }>;
-  bankAccounts: Array<{ id: string; name: string; currentBalance: number; currency: string }>;
+  creditCards: Array<{
+    id: string;
+    name: string;
+    availableBalance: number;
+    currency: string;
+  }>;
+  bankAccounts: Array<{
+    id: string;
+    name: string;
+    currentBalance: number;
+    currency: string;
+  }>;
   onSuccess?: () => void;
   editTransaction?: EditTransaction | null;
   defaultBankAccountId?: string;
@@ -75,7 +87,7 @@ export default function TransactionModal({
     useState<TransactionType>("expense");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(toLocalISODate(new Date()));
   const [category, setCategory] = useState("");
   const [paymentType, setPaymentType] = useState<"creditCard" | "bankAccount">(
     "bankAccount",
@@ -109,7 +121,12 @@ export default function TransactionModal({
     const type = transactionType === "transfer" ? "both" : transactionType;
     getCategoriesByType(type)
       .then((cats) => {
-        if (!cancelled) setCategoryOptions(cats.map((c) => c.name));
+        // "Transfer" is only for transfers between accounts, which have their
+        // own tab; a transaction can't use it
+        if (!cancelled)
+          setCategoryOptions(
+            cats.map((c) => c.name).filter((name) => name !== "Transfer"),
+          );
       })
       .catch(() => {
         if (!cancelled) setCategoryOptions([]);
@@ -125,24 +142,27 @@ export default function TransactionModal({
   }, [transactionType]);
 
   // Debounced suggestion fetch — runs when the name field changes
-  const fetchSuggestions = useCallback((value: string) => {
-    if (suggestDebounceRef.current) clearTimeout(suggestDebounceRef.current);
-    if (value.trim().length < 2 || editTransaction) {
-      setSuggestions([]);
-      setShowSuggestions(false);
-      return;
-    }
-    suggestDebounceRef.current = setTimeout(async () => {
-      try {
-        const results = await getTransactionSuggestions(value);
-        setSuggestions(results);
-        setShowSuggestions(results.length > 0);
-      } catch {
+  const fetchSuggestions = useCallback(
+    (value: string) => {
+      if (suggestDebounceRef.current) clearTimeout(suggestDebounceRef.current);
+      if (value.trim().length < 2 || editTransaction) {
         setSuggestions([]);
         setShowSuggestions(false);
+        return;
       }
-    }, 300);
-  }, [editTransaction]);
+      suggestDebounceRef.current = setTimeout(async () => {
+        try {
+          const results = await getTransactionSuggestions(value);
+          setSuggestions(results);
+          setShowSuggestions(results.length > 0);
+        } catch {
+          setSuggestions([]);
+          setShowSuggestions(false);
+        }
+      }, 300);
+    },
+    [editTransaction],
+  );
 
   // Apply a suggestion: fill name, category, payment type, and account/card
   const applySuggestion = useCallback((s: TransactionSuggestion) => {
@@ -166,6 +186,7 @@ export default function TransactionModal({
     if (editTransaction && open) {
       setName(editTransaction.name);
       setAmount(Math.abs(editTransaction.amount).toString());
+      // Saved dates are UTC midnight, so the UTC day is the day the user picked
       setDate(new Date(editTransaction.date).toISOString().split("T")[0]);
       setCategory(editTransaction.category);
       setNotes(editTransaction.notes || "");
@@ -337,7 +358,7 @@ export default function TransactionModal({
     setTransactionType("expense");
     setName("");
     setAmount("");
-    setDate(new Date().toISOString().split("T")[0]);
+    setDate(toLocalISODate(new Date()));
     setCategory("");
     setNotes("");
     if (defaultCreditCardId) {
@@ -398,7 +419,11 @@ export default function TransactionModal({
     transactionType === "expense" &&
     paymentType === "creditCard" &&
     !isRecurring;
-  const canShowRecurring = transactionType !== "transfer" && !isInstallments;
+  // Repeats the cron made are ordinary rows; only the original can repeat
+  const canShowRecurring =
+    transactionType !== "transfer" &&
+    !isInstallments &&
+    !editTransaction?.parentRecurringId;
 
   return (
     <>
@@ -488,7 +513,7 @@ export default function TransactionModal({
                       selected={date ? new Date(date + "T00:00:00") : undefined}
                       onSelect={(d) => {
                         if (d) {
-                          setDate(d.toISOString().split("T")[0]);
+                          setDate(toLocalISODate(d));
                           setDatePickerOpen(false);
                         }
                       }}
@@ -612,8 +637,7 @@ export default function TransactionModal({
                       value={paymentType}
                       onValueChange={(v) => {
                         const val = (v || "bankAccount") as
-                          | "creditCard"
-                          | "bankAccount";
+                          "creditCard" | "bankAccount";
                         setPaymentType(val);
                         setCreditCardId("");
                         setBankAccountId("");
@@ -863,7 +887,7 @@ export default function TransactionModal({
                                     }
                                     onSelect={(d) => {
                                       setRecurringEndDate(
-                                        d ? d.toISOString().split("T")[0] : "",
+                                        d ? toLocalISODate(d) : "",
                                       );
                                       setEndDatePickerOpen(false);
                                     }}

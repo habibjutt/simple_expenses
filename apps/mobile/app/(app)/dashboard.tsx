@@ -1,15 +1,19 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { creditCards, bankAccounts, invoices } from "@simple-expenses/api";
-import { formatCurrency } from "@simple-expenses/utils";
+import { dashboard } from "@simple-expenses/api";
+import { formatCurrency, formatShortDateUTC } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { DashboardBodySkeleton, Bone } from "../../components/ScreenLoader";
 import { router, useFocusEffect } from "expo-router";
-import { colors, fonts, shadow } from "../../lib/theme";
+import { colors, fonts, shadow, gradients } from "../../lib/theme";
+import { qk } from "../../lib/query-keys";
 import { useSubscription } from "../../hooks/useSubscription";
+import { canPurchase, trialBanner } from "../../lib/subscription-state";
+import { useCurrency } from "../../hooks/useCurrency";
+import NotificationsBell from "../../components/NotificationsBell";
 
 const CARD_COLORS = colors.cards;
 
@@ -20,49 +24,41 @@ function getGreeting() {
   return "Good evening";
 }
 
-function getNextDueDate(paymentDay: number): string {
-  const today = new Date();
-  let d = new Date(today.getFullYear(), today.getMonth(), paymentDay);
-  if (d.getTime() <= today.getTime()) d = new Date(today.getFullYear(), today.getMonth() + 1, paymentDay);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const { data: subscription } = useSubscription();
+  const profileCurrency = useCurrency();
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["credit-cards"] });
-      qc.invalidateQueries({ queryKey: ["bank-accounts"] });
-      qc.invalidateQueries({ queryKey: ["all-invoices-dash"] });
+      qc.invalidateQueries({ queryKey: qk.dashboard });
+      qc.invalidateQueries({ queryKey: qk.notifications.all });
     }, [qc])
   );
 
-  const { data: cards = [], isLoading: cardsLoading } = useQuery({ queryKey: ["credit-cards"], queryFn: () => creditCards.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
-  const { data: accounts = [], isLoading: accountsLoading } = useQuery({ queryKey: ["bank-accounts"], queryFn: () => bankAccounts.list(), select: (d) => [...d].sort((a, b) => a.name.localeCompare(b.name)) });
-  const { data: allInvoices = [] } = useQuery({
-    queryKey: ["all-invoices-dash"],
-    queryFn: async () => {
-      if (!cards.length) return [];
-      const res = await Promise.all(cards.map((c) => invoices.list(c.id)));
-      return res.flat();
-    },
-    enabled: cards.length > 0,
+  // Everything on this screen is calculated by the server, as on web.
+  const { data, isLoading, isError, isSuccess, refetch } = useQuery({
+    queryKey: qk.dashboard,
+    queryFn: () => dashboard.get(),
   });
 
-  const totalCredit = cards.reduce((s, c) => s + c.availableBalance, 0);
-  const totalBank = accounts.reduce((s, a) => s + a.currentBalance, 0);
-  const unpaidInvoices = allInvoices.filter((i) => !i.isPaid);
-  const currency = cards[0]?.currency ?? accounts[0]?.currency ?? "AED";
-  const isDashLoading = cardsLoading && accountsLoading;
+  const cards = useMemo(
+    () => [...(data?.creditCards ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [data]
+  );
+  const accounts = useMemo(
+    () => [...(data?.bankAccounts ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [data]
+  );
+  const unpaidInvoices = data?.invoices ?? [];
+  const totals = data?.totals;
+  const currency = data?.preferredCurrency ?? profileCurrency;
+  const isDashLoading = isLoading;
 
-  const cardDueMap: Record<string, number> = {};
-  unpaidInvoices.forEach((inv) => {
-    const due = inv.totalAmount - inv.paidAmount;
-    if (due > 0) cardDueMap[inv.creditCardId] = (cardDueMap[inv.creditCardId] ?? 0) + due;
-  });
+  // Per card: the bill due this month, else the next bill's due date
+  const billByCard = new Map(unpaidInvoices.map((inv) => [inv.cardId, inv]));
+  const nextBillByCard = new Map((data?.nextBills ?? []).map((b) => [b.cardId, b]));
 
   return (
     <View style={s.root}>
@@ -74,7 +70,7 @@ export default function DashboardScreen() {
       >
         {/* Hero gradient header */}
         <LinearGradient
-          colors={["#34D399", "#1A9E5C", "#15803D"]}
+          colors={gradients.hero}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[s.heroGrad, { paddingTop: insets.top + 16 }]}
@@ -83,40 +79,37 @@ export default function DashboardScreen() {
           <View style={s.heroBubble2} />
           <View style={s.heroTop}>
             <Text style={s.greeting}>{getGreeting()}</Text>
-            <TouchableOpacity
-              style={s.notifBtn}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              onPress={() => router.push("/(app)/invoices")}
-            >
-              <Ionicons name="notifications-outline" size={20} color="rgba(255,255,255,0.9)" />
-              {unpaidInvoices.length > 0 && <View style={s.notifDot} />}
-            </TouchableOpacity>
+            <NotificationsBell />
           </View>
           {isDashLoading ? (
             <Bone width={160} height={36} borderRadius={10} style={{ alignSelf: "center" }} />
           ) : (
-            <Text style={s.netWorth}>{formatCurrency(totalBank, currency)}</Text>
+            <Text style={s.netWorth}>{formatCurrency(totals?.netWorth ?? 0, currency)}</Text>
           )}
           <View style={s.netLabelRow}>
             <View style={s.netLabelDot} />
-            <Text style={s.netLabel}>Net Worth</Text>
+            <Text style={s.netLabel}>
+              {totals && totals.excludedCurrencies.length > 0
+                ? `Net Worth (${currency} only)`
+                : "Net Worth"}
+            </Text>
           </View>
 
           {/* Stat cards — two standalone frosted tiles */}
           <View style={s.statRow}>
             <View style={s.statCard}>
               <View style={s.statIconWrap}>
-                <Ionicons name="card-outline" size={16} color="#fff" />
+                <Ionicons name="card-outline" size={16} color={colors.onPrimary} />
               </View>
               <Text style={s.statLabel}>Credit Available</Text>
-              <Text style={s.statAmt}>{formatCurrency(totalCredit, currency)}</Text>
+              <Text style={s.statAmt}>{formatCurrency(totals?.creditAvailable ?? 0, currency)}</Text>
             </View>
             <View style={s.statCard}>
               <View style={s.statIconWrap}>
-                <Ionicons name="wallet-outline" size={16} color="#fff" />
+                <Ionicons name="wallet-outline" size={16} color={colors.onPrimary} />
               </View>
               <Text style={s.statLabel}>Bank Balance</Text>
-              <Text style={s.statAmt}>{formatCurrency(totalBank, currency)}</Text>
+              <Text style={s.statAmt}>{formatCurrency(totals?.bankBalance ?? 0, currency)}</Text>
             </View>
           </View>
         </LinearGradient>
@@ -124,6 +117,15 @@ export default function DashboardScreen() {
         {/* Body */}
         {isDashLoading ? (
           <DashboardBodySkeleton />
+        ) : isError && !data ? (
+          <View style={s.section}>
+            <View style={[s.emptyAdd, shadow.card]}>
+              <Text style={s.emptyAddText}>Couldn't load your dashboard</Text>
+              <TouchableOpacity style={s.emptyAddBtn} onPress={() => refetch()} activeOpacity={0.85}>
+                <Text style={s.emptyAddBtnText}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         ) : (
         <View style={s.body}>
           {/* Unpaid alert */}
@@ -141,40 +143,36 @@ export default function DashboardScreen() {
           )}
 
           {/* Trial banner — gentle nudge to upgrade */}
-          {subscription?.planTier === "trial" && (
+          {trialBanner(subscription) && (
             <TouchableOpacity
               onPress={() => router.push("/(app)/subscription")}
               style={s.trialBanner}
               activeOpacity={0.85}
             >
               <LinearGradient
-                colors={["#8B5CF6", "#6D28D9"]}
+                colors={gradients.premium}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={s.trialBannerGrad}
               >
                 <View style={s.trialBannerLeft}>
                   <View style={s.trialIconWrap}>
-                    <Ionicons name="sparkles" size={18} color="#fff" />
+                    <Ionicons name="sparkles" size={18} color={colors.onPrimary} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.trialBannerTitle}>
-                      {subscription.trialDaysRemaining != null && subscription.trialDaysRemaining > 0
-                        ? `${subscription.trialDaysRemaining} day${subscription.trialDaysRemaining === 1 ? "" : "s"} left in your free trial`
-                        : "Your free trial is ending soon"}
-                    </Text>
-                    <Text style={s.trialBannerSub}>Upgrade to Pro for unlimited access</Text>
+                    <Text style={s.trialBannerTitle}>{trialBanner(subscription)!.title}</Text>
+                    <Text style={s.trialBannerSub}>{trialBanner(subscription)!.subtitle}</Text>
                   </View>
                 </View>
                 <View style={s.trialBannerArrow}>
-                  <Ionicons name="arrow-forward" size={16} color="#fff" />
+                  <Ionicons name="arrow-forward" size={16} color={colors.onPrimary} />
                 </View>
               </LinearGradient>
             </TouchableOpacity>
           )}
 
-          {/* Free plan nudge — trial expired */}
-          {subscription?.planTier === "free" && (
+          {/* Free plan nudge — trial expired (not for Stripe subscribers) */}
+          {subscription?.planTier === "free" && canPurchase(subscription) && (
             <TouchableOpacity
               onPress={() => router.push("/(app)/subscription")}
               style={s.freeBanner}
@@ -201,10 +199,10 @@ export default function DashboardScreen() {
             </View>
             <View style={s.quickRow}>
               {([
-                { icon: "flag" as const, label: "Goals", color: "#10B981", bg: "#ECFDF5" },
-                { icon: "bar-chart" as const, label: "Reports", color: "#1A9E5C", bg: "#ECFDF5" },
-                { icon: "speedometer" as const, label: "Budgets", color: "#F59E0B", bg: "#FFFBEB" },
-                { icon: "swap-horizontal" as const, label: "Transactions", color: "#06B6D4", bg: "#ECFEFF" },
+                { icon: "flag" as const, label: "Goals", color: colors.success, bg: colors.successSoft },
+                { icon: "bar-chart" as const, label: "Reports", color: colors.primary, bg: colors.successSoft },
+                { icon: "speedometer" as const, label: "Budgets", color: colors.warning, bg: colors.warningSoft },
+                { icon: "swap-horizontal" as const, label: "Transactions", color: colors.accent, bg: colors.accentSoft },
               ] as const).map((item) => (
                 <TouchableOpacity
                   key={item.label}
@@ -225,6 +223,26 @@ export default function DashboardScreen() {
               ))}
             </View>
           </View>
+
+          {/* Nothing to track yet — start with an account or a card. Not shown while loading or after a failed request, when the list is empty only because it isn't there. */}
+          {isSuccess && accounts.length === 0 && (
+            <EmptyAdd
+              icon="wallet-outline"
+              title="Bank Accounts"
+              text="Add an account to start recording expenses and income"
+              label="Add Account"
+              onPress={() => router.push("/(app)/bank-accounts/form" as never)}
+            />
+          )}
+          {isSuccess && cards.length === 0 && (
+            <EmptyAdd
+              icon="card-outline"
+              title="My Cards"
+              text="Add a credit card to track spending and bills"
+              label="Add Card"
+              onPress={() => router.push("/(app)/credit-cards/form" as never)}
+            />
+          )}
 
           {/* Bank Accounts — standalone cards */}
           {accounts.length > 0 && (
@@ -259,9 +277,9 @@ export default function DashboardScreen() {
                 ))}
               </View>
               <TouchableOpacity style={[s.manageBtn, s.manageBtnTeal, shadow.card]} onPress={() => router.push("/(app)/bank-accounts")} activeOpacity={0.85}>
-                <Ionicons name="wallet-outline" size={16} color="#fff" />
+                <Ionicons name="wallet-outline" size={16} color={colors.onPrimary} />
                 <Text style={s.manageBtnText}>Manage Accounts</Text>
-                <Ionicons name="arrow-forward" size={16} color="#fff" />
+                <Ionicons name="arrow-forward" size={16} color={colors.onPrimary} />
               </TouchableOpacity>
             </View>
           )}
@@ -279,7 +297,8 @@ export default function DashboardScreen() {
                 {cards.map((card, i) => {
                   const [c1, c2] = CARD_COLORS[i % CARD_COLORS.length];
                   const availPct = Math.max(0, Math.min(100, (card.availableBalance / card.cardLimit) * 100));
-                  const due = cardDueMap[card.id];
+                  const bill = billByCard.get(card.id);
+                  const dueDate = bill?.paymentDueDate ?? nextBillByCard.get(card.id)?.nextPaymentDueDate;
                   return (
                     <TouchableOpacity
                       key={card.id}
@@ -290,7 +309,7 @@ export default function DashboardScreen() {
                       {/* Card header */}
                       <View style={s.cardItemTop}>
                         <LinearGradient colors={[c1, c2]} style={s.cardItemBadge} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-                          <Ionicons name="card" size={16} color="rgba(255,255,255,0.9)" />
+                          <Ionicons name="card" size={16} color={colors.onPrimaryAlpha.a90} />
                         </LinearGradient>
                         <View style={{ flex: 1 }}>
                           <Text style={s.cardItemName} numberOfLines={1}>{card.name}</Text>
@@ -315,11 +334,11 @@ export default function DashboardScreen() {
                       <View style={s.cardItemFooter}>
                         <View style={s.cardItemFooterLeft}>
                           <Ionicons name="calendar-outline" size={13} color={colors.textSub} />
-                          <Text style={s.cardItemBillText}>Due {getNextDueDate(card.paymentDate)}</Text>
+                          <Text style={s.cardItemBillText}>{dueDate ? `Due ${formatShortDateUTC(dueDate)}` : "No bill due"}</Text>
                         </View>
-                        {due ? (
+                        {bill ? (
                           <View style={s.duePill}>
-                            <Text style={s.dueAmt}>{formatCurrency(due, card.currency)} due</Text>
+                            <Text style={s.dueAmt}>{formatCurrency(bill.totalAmount, card.currency)} due</Text>
                           </View>
                         ) : null}
                       </View>
@@ -328,15 +347,41 @@ export default function DashboardScreen() {
                 })}
               </View>
               <TouchableOpacity style={[s.manageBtn, s.manageBtnViolet, shadow.card]} onPress={() => router.push("/(app)/credit-cards")} activeOpacity={0.85}>
-                <Ionicons name="card-outline" size={16} color="#fff" />
+                <Ionicons name="card-outline" size={16} color={colors.onPrimary} />
                 <Text style={s.manageBtnText}>Manage Cards</Text>
-                <Ionicons name="arrow-forward" size={16} color="#fff" />
+                <Ionicons name="arrow-forward" size={16} color={colors.onPrimary} />
               </TouchableOpacity>
             </View>
           )}
         </View>
         )}
       </ScrollView>
+    </View>
+  );
+}
+
+function EmptyAdd({ icon, title, text, label, onPress }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  text: string;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <View style={s.section}>
+      <View style={s.sectionHeader}>
+        <View style={[s.sectionIconWrap, { backgroundColor: colors.primaryDim }]}>
+          <Ionicons name={icon} size={15} color={colors.primary} />
+        </View>
+        <Text style={s.sectionTitle}>{title}</Text>
+      </View>
+      <View style={[s.emptyAdd, shadow.card]}>
+        <Text style={s.emptyAddText}>{text}</Text>
+        <TouchableOpacity style={s.emptyAddBtn} onPress={onPress} activeOpacity={0.85}>
+          <Ionicons name="add" size={18} color={colors.onPrimary} />
+          <Text style={s.emptyAddBtnText}>{label}</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -353,27 +398,25 @@ const s = StyleSheet.create({
     borderBottomLeftRadius: 36,
     borderBottomRightRadius: 36,
   },
-  heroBubble1: { position: "absolute", width: 220, height: 220, borderRadius: 110, backgroundColor: "rgba(255,255,255,0.07)", top: -60, right: -50 },
-  heroBubble2: { position: "absolute", width: 140, height: 140, borderRadius: 70, backgroundColor: "rgba(255,255,255,0.05)", bottom: 10, left: -30 },
+  heroBubble1: { position: "absolute", width: 220, height: 220, borderRadius: 110, backgroundColor: colors.onPrimaryAlpha.a07, top: -60, right: -50 },
+  heroBubble2: { position: "absolute", width: 140, height: 140, borderRadius: 70, backgroundColor: colors.onPrimaryAlpha.a05, bottom: 10, left: -30 },
   heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
-  greeting: { fontSize: 15, fontFamily: fonts.semibold, color: "rgba(255,255,255,0.80)", letterSpacing: 0.2 },
-  notifBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center", position: "relative" },
-  notifDot: { position: "absolute", top: 9, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger, borderWidth: 1.5, borderColor: colors.primary },
-  netWorth: { fontSize: 40, fontFamily: fonts.extrabold, color: "#fff", letterSpacing: -1.5 },
+  greeting: { fontSize: 15, fontFamily: fonts.semibold, color: colors.onPrimaryAlpha.a80, letterSpacing: 0.2 },
+  netWorth: { fontSize: 40, fontFamily: fonts.extrabold, color: colors.onPrimary, letterSpacing: -1.5 },
   netLabelRow: { flexDirection: "row", alignItems: "center", marginTop: 6, marginBottom: 20, gap: 6 },
-  netLabelDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.6)" },
-  netLabel: { fontSize: 12, fontFamily: fonts.medium, color: "rgba(255,255,255,0.65)" },
+  netLabelDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.onPrimaryAlpha.a60 },
+  netLabel: { fontSize: 12, fontFamily: fonts.medium, color: colors.onPrimaryAlpha.a65 },
   // Hero stat cards
   statRow: { flexDirection: "row", gap: 12 },
-  statCard: { flex: 1, backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
-  statIconWrap: { width: 32, height: 32, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center", marginBottom: 12 },
-  statLabel: { fontSize: 12, fontFamily: fonts.medium, color: "rgba(255,255,255,0.65)", marginBottom: 4 },
-  statAmt: { fontSize: 18, fontFamily: fonts.bold, color: "#fff" },
+  statCard: { flex: 1, backgroundColor: colors.onPrimaryAlpha.a14, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.onPrimaryAlpha.a12 },
+  statIconWrap: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.onPrimaryAlpha.a18, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  statLabel: { fontSize: 12, fontFamily: fonts.medium, color: colors.onPrimaryAlpha.a65, marginBottom: 4 },
+  statAmt: { fontSize: 18, fontFamily: fonts.bold, color: colors.onPrimary },
 
   body: { backgroundColor: colors.bg, paddingTop: 4 },
 
-  alert: { marginHorizontal: 20, marginTop: 18, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "rgba(245,158,11,0.20)", gap: 10 },
-  alertIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: "rgba(245,158,11,0.15)", alignItems: "center", justifyContent: "center" },
+  alert: { marginHorizontal: 20, marginTop: 18, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.warningBorder, gap: 10 },
+  alertIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.warningMid, alignItems: "center", justifyContent: "center" },
   alertTitle: { fontSize: 13, fontFamily: fonts.bold, color: colors.warning },
   alertSub: { fontSize: 11, fontFamily: fonts.medium, color: colors.textSub, marginTop: 1 },
 
@@ -396,10 +439,15 @@ const s = StyleSheet.create({
   bankCardBal: { fontSize: 18, fontFamily: fonts.extrabold, color: colors.text },
   bankCardLabel: { fontSize: 12, fontFamily: fonts.medium, color: colors.textSub, marginTop: 2 },
 
+  emptyAdd: { alignItems: "center", gap: 14, backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.borderSubtle, paddingVertical: 24, paddingHorizontal: 20 },
+  emptyAddText: { fontSize: 14, fontFamily: fonts.medium, color: colors.textSub, textAlign: "center" },
+  emptyAddBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 22 },
+  emptyAddBtnText: { fontSize: 15, fontFamily: fonts.bold, color: colors.onPrimary },
+
   manageBtn: { flexDirection: "row", alignItems: "center", marginTop: 12, paddingVertical: 15, paddingHorizontal: 22, borderRadius: 20, gap: 8 },
   manageBtnTeal: { backgroundColor: colors.success },
   manageBtnViolet: { backgroundColor: colors.primary },
-  manageBtnText: { flex: 1, fontSize: 15, fontFamily: fonts.bold, color: "#fff", textAlign: "center" },
+  manageBtnText: { flex: 1, fontSize: 15, fontFamily: fonts.bold, color: colors.onPrimary, textAlign: "center" },
 
   cardItem: {
     backgroundColor: colors.surface, borderRadius: 22, borderWidth: 1, borderColor: colors.borderSubtle,
@@ -432,14 +480,14 @@ const s = StyleSheet.create({
   trialBanner: { marginHorizontal: 20, marginTop: 18, borderRadius: 18, overflow: "hidden" },
   trialBannerGrad: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
   trialBannerLeft: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
-  trialIconWrap: { width: 38, height: 38, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.20)", alignItems: "center", justifyContent: "center" },
-  trialBannerTitle: { fontSize: 13, fontFamily: fonts.bold, color: "#fff" },
-  trialBannerSub: { fontSize: 11, fontFamily: fonts.medium, color: "rgba(255,255,255,0.75)", marginTop: 2 },
-  trialBannerArrow: { width: 32, height: 32, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
+  trialIconWrap: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.onPrimaryAlpha.a20, alignItems: "center", justifyContent: "center" },
+  trialBannerTitle: { fontSize: 13, fontFamily: fonts.bold, color: colors.onPrimary },
+  trialBannerSub: { fontSize: 11, fontFamily: fonts.medium, color: colors.onPrimaryAlpha.a75, marginTop: 2 },
+  trialBannerArrow: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.onPrimaryAlpha.a18, alignItems: "center", justifyContent: "center" },
 
   // Free plan expired banner
-  freeBanner: { marginHorizontal: 20, marginTop: 18, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "rgba(245,158,11,0.20)", gap: 10 },
-  freeIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: "rgba(245,158,11,0.15)", alignItems: "center", justifyContent: "center" },
+  freeBanner: { marginHorizontal: 20, marginTop: 18, backgroundColor: colors.warningDim, borderRadius: 18, padding: 14, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.warningBorder, gap: 10 },
+  freeIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.warningMid, alignItems: "center", justifyContent: "center" },
   freeBannerTitle: { fontSize: 13, fontFamily: fonts.bold, color: colors.warning },
   freeBannerSub: { fontSize: 11, fontFamily: fonts.medium, color: colors.textSub, marginTop: 1 },
 });

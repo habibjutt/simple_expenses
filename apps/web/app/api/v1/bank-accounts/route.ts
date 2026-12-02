@@ -1,6 +1,7 @@
 import { getApiUser, api } from "@/lib/api-auth";
-import { sanitizeString } from "@/lib/sanitize";
 import { db } from "@/lib/db";
+import { createBankAccount } from "@/lib/services/bank-accounts";
+import { toApiResponse } from "@/lib/services/errors";
 
 // GET /api/v1/bank-accounts
 export async function GET(request: Request) {
@@ -20,30 +21,12 @@ export async function POST(request: Request) {
   const user = await getApiUser(request);
   if (!user) return api.unauthorized();
 
-  let body: unknown;
+  // An unreadable body is reported by the service, after its plan limit check
+  const body = await request.json().catch(() => undefined);
+
   try {
-    body = await request.json();
-  } catch {
-    return api.badRequest("Invalid JSON body");
+    return api.created(await createBankAccount(user.id, body));
+  } catch (error) {
+    return toApiResponse(error);
   }
-
-  const { name, initialBalance } = body as Record<string, unknown>;
-
-  if (!name || initialBalance == null)
-    return api.badRequest("name and initialBalance are required");
-
-  const bal = Number(initialBalance);
-  if (isNaN(bal) || bal < 0)
-    return api.badRequest("initialBalance must be >= 0");
-
-  const account = await db.bank_account.create({
-    data: {
-      name: sanitizeString(String(name)),
-      initialBalance: bal,
-      currentBalance: bal,
-      userId: user.id,
-    },
-  });
-
-  return api.created(account);
 }

@@ -108,7 +108,7 @@ export default function InvoiceDetailPage() {
         new Date(inv.billStartDate),
         new Date(inv.billEndDate),
         new Date(inv.paymentDueDate),
-        inv.totalAmount,
+        data.remainingAmount,
       );
       if (result?.error) {
         setPayError(result.error);
@@ -171,6 +171,8 @@ export default function InvoiceDetailPage() {
   }
 
   const { invoice, transactions } = data;
+  // Bill dates and transaction dates are stored as UTC midnight, so they are
+  // formatted in UTC below to show the same day in any time zone
   const billStart = new Date(invoice.billStartDate);
   const billEnd = new Date(invoice.billEndDate);
   const dueDate = new Date(invoice.paymentDueDate);
@@ -222,12 +224,14 @@ export default function InvoiceDetailPage() {
                   {billStart.toLocaleDateString("en-AE", {
                     month: "short",
                     day: "numeric",
+                    timeZone: "UTC",
                   })}{" "}
                   –{" "}
                   {billEnd.toLocaleDateString("en-AE", {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: "UTC",
                   })}
                 </p>
               </div>
@@ -235,7 +239,7 @@ export default function InvoiceDetailPage() {
               <div className="text-right">
                 <p className="text-white/70 text-sm">Total Amount</p>
                 <p className="text-3xl font-bold">
-                  {formatCurrency(invoice.totalAmount, invoice.creditCard.currency)}
+                  {formatCurrency(data.totalAmount, invoice.creditCard.currency)}
                 </p>
                 <div className="mt-2">
                   {invoice.isPaid ? (
@@ -276,6 +280,7 @@ export default function InvoiceDetailPage() {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: "UTC",
                   })}
                 </p>
               </div>
@@ -286,6 +291,7 @@ export default function InvoiceDetailPage() {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: "UTC",
                   })}
                 </p>
               </div>
@@ -298,6 +304,7 @@ export default function InvoiceDetailPage() {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: "UTC",
                   })}
                 </p>
               </div>
@@ -353,7 +360,7 @@ export default function InvoiceDetailPage() {
               </h2>
               <div className="space-y-3">
                 {topCategories.map(([category, amount]) => {
-                  const pct = Math.round((amount / invoice.totalAmount) * 100);
+                  const pct = Math.round((amount / data.totalAmount) * 100);
                   return (
                     <div key={category}>
                       <div className="flex items-center justify-between mb-1">
@@ -391,7 +398,7 @@ export default function InvoiceDetailPage() {
                 <div className="flex items-center gap-2">
                   <TrendingDown className="h-4 w-4 text-slate-400" />
                   <span className="text-sm font-bold text-slate-800">
-                    {formatCurrency(invoice.totalAmount, invoice.creditCard.currency)}
+                    {formatCurrency(data.totalAmount, invoice.creditCard.currency)}
                   </span>
                 </div>
               </div>
@@ -423,6 +430,7 @@ export default function InvoiceDetailPage() {
                           {new Date(txn.date).toLocaleDateString("en-AE", {
                             month: "short",
                             day: "numeric",
+                            timeZone: "UTC",
                           })}
                         </span>
                         {txn.category && (
@@ -463,7 +471,7 @@ export default function InvoiceDetailPage() {
           <DialogHeader>
             <DialogTitle>Pay Invoice</DialogTitle>
             <DialogDescription>
-              Pay {formatCurrency(invoice.totalAmount, invoice.creditCard.currency)} for{" "}
+              Pay {formatCurrency(data.remainingAmount, invoice.creditCard.currency)} for{" "}
               {invoice.creditCard.name}
             </DialogDescription>
           </DialogHeader>

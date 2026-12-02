@@ -1,0 +1,53 @@
+name: Mobile CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "packages/**"
+      - "package-lock.json"
+      - ".github/workflows/mobile-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "packages/**"
+      - "package-lock.json"
+      - ".github/workflows/mobile-ci.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Restrict GITHUB_TOKEN to read-only by default
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    name: Type Check
+    runs-on: ubuntu-latest
+    # Same env as the web-ci.yml jobs. `npm install` runs the web workspace's
+    # postinstall (`prisma generate`), and apps/web/prisma.config.ts throws
+    # when DATABASE_URL is unset (locally, apps/web/.env supplies it). The
+    # value is a dummy: generate never connects to the database.
+    env:
+      DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"
+      SKIP_ENV_VALIDATION: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Type check (mobile)
+        # The app has 0 TypeScript errors; any new one fails the build.
+        run: npm run typecheck -w @simple-expenses/mobile

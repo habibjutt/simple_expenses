@@ -1,9 +1,9 @@
-import { useController, useForm } from "react-hook-form";
+import { useController, useForm, type Control, type FieldValues, type Path } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Linking, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { auth } from "@simple-expenses/api";
+import { ApiError, auth } from "@simple-expenses/api";
 import { loginSchema, type LoginInput } from "@simple-expenses/types";
 import { tokenManager } from "../../lib/auth-token";
 import { loginRevenueCat } from "../../lib/revenuecat";
@@ -11,9 +11,10 @@ import AuthInput from "../../components/AuthInput";
 import AuthButton from "../../components/AuthButton";
 import { useState } from "react";
 import { colors, fonts } from "../../lib/theme";
+import { WEB_FORGOT_PASSWORD_URL } from "../../lib/api";
 import { Ionicons } from "@expo/vector-icons";
 
-function ControlledInput({ control, name, ...props }: Parameters<typeof AuthInput>[0] & { control: ReturnType<typeof useForm>["control"]; name: string }) {
+function ControlledInput<T extends FieldValues>({ control, name, ...props }: Parameters<typeof AuthInput>[0] & { control: Control<T>; name: Path<T> }) {
   const { field, fieldState } = useController({ control, name });
   return <AuthInput {...props} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} />;
 }
@@ -37,7 +38,13 @@ export default function LoginScreen() {
       }
       router.replace("/(app)/dashboard");
     } catch (e: unknown) {
-      setServerError(e instanceof Error ? e.message : "Invalid email or password.");
+      // Signed up but never verified: the verify screen can send the email again
+      if (e instanceof ApiError && e.code === "EMAIL_NOT_VERIFIED") {
+        router.push({ pathname: "/(auth)/verify-email", params: { email: data.email, from: "login" } });
+        return;
+      }
+      // A wrong password stays here with the server's message
+      setServerError(e instanceof Error ? e.message : "Could not sign in.");
     }
   }
 
@@ -49,8 +56,8 @@ export default function LoginScreen() {
           {/* Hero */}
           <View style={s.hero}>
             <View style={s.logoRing}>
-              <LinearGradient colors={[colors.primary, "#15803D"]} style={s.logoGrad}>
-                <Ionicons name="wallet" size={28} color="#fff" />
+              <LinearGradient colors={[colors.primary, colors.primaryDark]} style={s.logoGrad}>
+                <Ionicons name="wallet" size={28} color={colors.onPrimary} />
               </LinearGradient>
             </View>
             <Text style={s.appName}>Fixpenses</Text>
@@ -86,6 +93,13 @@ export default function LoginScreen() {
               <View style={s.line} />
             </View>
 
+            <TouchableOpacity onPress={() => Linking.openURL(WEB_FORGOT_PASSWORD_URL)} style={s.socialHint}>
+              <Text style={s.socialHintText}>
+                Signed up with Google or GitHub? Set a password on the website first.{" "}
+                <Text style={s.forgotText}>Open the website</Text>
+              </Text>
+            </TouchableOpacity>
+
             <AuthButton label="Create an account" variant="ghost" onPress={() => router.push("/(auth)/signup")} />
           </View>
         </ScrollView>
@@ -98,15 +112,17 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   scroll: { flexGrow: 1 },
   hero: { alignItems: "center", paddingTop: 72, paddingBottom: 40 },
-  logoRing: { width: 80, height: 80, borderRadius: 24, overflow: "hidden", marginBottom: 20, borderWidth: 1.5, borderColor: "rgba(99,102,241,0.25)" },
+  logoRing: { width: 80, height: 80, borderRadius: 24, overflow: "hidden", marginBottom: 20, borderWidth: 1.5, borderColor: colors.primaryRing },
   logoGrad: { flex: 1, alignItems: "center", justifyContent: "center" },
   appName: { fontSize: 24, fontFamily: fonts.extrabold, color: colors.text, letterSpacing: -0.5 },
   tagline: { fontSize: 14, fontFamily: fonts.medium, color: colors.textSub, marginTop: 6 },
   form: { flex: 1, backgroundColor: colors.surface, borderTopLeftRadius: 36, borderTopRightRadius: 36, paddingHorizontal: 28, paddingTop: 36, paddingBottom: 40, borderTopWidth: 1, borderTopColor: colors.border },
   title: { fontSize: 28, fontFamily: fonts.extrabold, color: colors.text, letterSpacing: -0.5 },
   subtitle: { fontSize: 14, fontFamily: fonts.medium, color: colors.textSub, marginTop: 4 },
-  errBox: { flexDirection: "row", alignItems: "center", backgroundColor: colors.dangerDim, borderRadius: 14, padding: 14, marginTop: 16, gap: 8, borderWidth: 1, borderColor: "rgba(244,63,94,0.2)" },
+  errBox: { flexDirection: "row", alignItems: "center", backgroundColor: colors.dangerDim, borderRadius: 14, padding: 14, marginTop: 16, gap: 8, borderWidth: 1, borderColor: colors.dangerBorder },
   errText: { color: colors.danger, fontSize: 13, flex: 1, fontFamily: fonts.medium },
+  socialHint: { marginBottom: 14 },
+  socialHintText: { color: colors.textSub, fontSize: 12, fontFamily: fonts.regular, textAlign: "center", lineHeight: 18 },
   forgot: { alignSelf: "flex-end", marginTop: -4, marginBottom: 20 },
   forgotText: { color: colors.primary, fontSize: 13, fontFamily: fonts.semibold },
   divider: { flexDirection: "row", alignItems: "center", marginVertical: 20 },

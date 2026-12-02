@@ -35,7 +35,7 @@ export default function ForgotPasswordScreen() {
               <View style={s.successBox}>
                 <View style={s.successIcon}><Ionicons name="checkmark-circle" size={40} color={colors.success} /></View>
                 <Text style={s.successTitle}>Check your email</Text>
-                <Text style={s.successSub}>We sent a reset link to {email}</Text>
+                <Text style={s.successSub}>If an account exists for {email.trim()}, we sent a link to reset its password. Open it to choose a new one.</Text>
                 <AuthButton label="Back to Sign In" onPress={() => router.replace("/(auth)/login")} />
               </View>
             ) : (
@@ -70,7 +70,7 @@ const s = StyleSheet.create({
   form: { flex: 1, backgroundColor: colors.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 28, paddingTop: 36, paddingBottom: 40, borderTopWidth: 1, borderTopColor: colors.border },
   title: { fontSize: 26, fontFamily: fonts.extrabold, color: colors.text, letterSpacing: -0.5 },
   subtitle: { fontSize: 14, fontFamily: fonts.regular, color: colors.textSub, marginTop: 4 },
-  errBox: { flexDirection: "row", alignItems: "center", backgroundColor: colors.dangerDim, borderRadius: 14, padding: 12, marginTop: 16, gap: 8, borderWidth: 1, borderColor: "rgba(255,69,96,0.3)" },
+  errBox: { flexDirection: "row", alignItems: "center", backgroundColor: colors.dangerDim, borderRadius: 14, padding: 12, marginTop: 16, gap: 8, borderWidth: 1, borderColor: colors.dangerBorder },
   errText: { color: colors.danger, fontSize: 13, fontFamily: fonts.regular, flex: 1 },
   successBox: { alignItems: "center", paddingTop: 40, gap: 12 },
   successIcon: { width: 80, height: 80, borderRadius: 26, backgroundColor: colors.successDim, alignItems: "center", justifyContent: "center", marginBottom: 8 },

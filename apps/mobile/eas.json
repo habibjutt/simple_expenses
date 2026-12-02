@@ -8,19 +8,35 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://localhost:3000"
+        "EXPO_PUBLIC_API_URL": "http://localhost:3000",
+        "DATABASE_URL": "postgresql://build:build@localhost:5432/build"
       }
     },
     "preview": {
       "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://your-staging-domain.com"
+        "EXPO_PUBLIC_API_URL": "https://your-staging-domain.com",
+        "DATABASE_URL": "postgresql://build:build@localhost:5432/build"
+      }
+    },
+    "simulator": {
+      "extends": "preview",
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://localhost:3000",
+        "DATABASE_URL": "postgresql://build:build@localhost:5432/build"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://your-production-domain.com"
+        "EXPO_PUBLIC_API_URL": "https://fixpenses.com",
+        "DATABASE_URL": "postgresql://build:build@localhost:5432/build"
       }
     }
   },

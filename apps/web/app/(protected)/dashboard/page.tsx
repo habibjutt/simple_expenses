@@ -5,7 +5,9 @@ import Footer from "@/components/Footer";
 import CreditCardModal from "@/components/credit-card-modal";
 import BankAccountModal from "@/components/bank-account-modal";
 import TransactionModal from "@/components/transaction-modal";
-import PlanLimitAlert, { type PlanLimitType } from "@/components/PlanLimitAlert";
+import PlanLimitAlert, {
+  type PlanLimitType,
+} from "@/components/PlanLimitAlert";
 import type { GuardResult } from "@/lib/plan-guards";
 import { PLAN_LIMITS, type PlanLimits } from "@/lib/plans";
 import { useSession } from "@/lib/auth-client";
@@ -18,6 +20,7 @@ import { seedDefaultCategories } from "@/app/api/category-action";
 import { getReportData } from "@/app/api/reports-action";
 import { getUserProfile, completeOnboarding } from "@/app/api/user-action";
 import { formatCurrency, cn } from "@/lib/utils";
+import { billTotals, dashboardTotals } from "@/lib/services/dashboard-totals";
 import Link from "next/link";
 import {
   CreditCard as CreditCardIcon,
@@ -51,6 +54,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+
+// Due dates are stored as UTC-midnight calendar days; local-time formatting
+// shows them a day early west of UTC.
+const formatDueDate = (date: Date | string) =>
+  new Date(date).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    timeZone: "UTC",
+  });
 
 const ACCOUNT_COLORS = [
   "bg-emerald-500",
@@ -196,17 +208,39 @@ export default function Home() {
   }, [session, dataLoaded, fetchAll]);
 
   // ── Derived values (memoised to avoid re-computation on unrelated renders) ──
-  const totalBalance = useMemo(
-    () => bankAccounts.reduce((s, a) => s + a.currentBalance, 0),
-    [bankAccounts],
+  // Headline figures come from the same functions as GET /api/v1/dashboard
+  // (mobile): only cards, accounts and bills in the preferred currency are
+  // added up; the rest are listed separately or flagged as left out.
+  const totals = useMemo(
+    () =>
+      dashboardTotals(
+        { creditCards, bankAccounts },
+        preferredCurrency ?? "AED",
+      ),
+    [creditCards, bankAccounts, preferredCurrency],
   );
-  const totalBills = useMemo(
-    () => invoices.reduce((s, i) => s + i.totalAmount, 0),
-    [invoices],
+  const bills = useMemo(
+    () =>
+      billTotals(
+        { creditCards, invoices, nextBills },
+        preferredCurrency ?? "AED",
+      ),
+    [creditCards, invoices, nextBills, preferredCurrency],
   );
-  const totalNextBills = useMemo(
-    () => nextBills.reduce((s, b) => s + b.totalAmount, 0),
-    [nextBills],
+  const currencyNote =
+    totals.excludedCurrencies.length > 0 ? `${totals.currency} only` : null;
+  /** "AED 100.00 · EUR 50.00": the preferred currency first, other currencies separately. */
+  const billsText = useCallback(
+    (field: "billsDue" | "upcoming") => {
+      const others = bills.other.filter((o) => o[field] > 0);
+      const parts =
+        bills[field] > 0 || others.length === 0
+          ? [formatCurrency(bills[field], bills.currency)]
+          : [];
+      for (const o of others) parts.push(formatCurrency(o[field], o.currency));
+      return parts.join(" · ");
+    },
+    [bills],
   );
   const sortedAccounts = useMemo(
     () => [...bankAccounts].sort((a, b) => a.name.localeCompare(b.name)),
@@ -338,8 +372,13 @@ export default function Home() {
                   </span>
                 </div>
                 <p className="text-white font-bold text-[11px] sm:text-sm leading-tight">
-                  {fmt(totalBalance)}
+                  {fmt(totals.bankBalance)}
                 </p>
+                {currencyNote && (
+                  <p className="text-white/50 text-[9px] sm:text-[10px] mt-0.5">
+                    {currencyNote}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -416,7 +455,7 @@ export default function Home() {
                     Bills due this month
                   </p>
                   <p className="text-xs text-red-500">
-                    Total: {formatCurrency(totalBills, preferredCurrency ?? "AED")}
+                    Total: {billsText("billsDue")}
                   </p>
                 </div>
                 <Link
@@ -437,17 +476,15 @@ export default function Home() {
                     </span>
                     <div className="flex items-center gap-3">
                       <span className="text-xs text-red-400">
-                        Due{" "}
-                        {new Date(inv.paymentDueDate).toLocaleDateString(
-                          "en-GB",
-                          { day: "2-digit", month: "short" },
-                        )}
+                        Due {formatDueDate(inv.paymentDueDate)}
                       </span>
                       <span className="text-sm font-bold text-red-700">
                         {formatCurrency(
                           inv.totalAmount,
                           creditCards.find((c) => c.id === inv.cardId)
-                            ?.currency ?? (preferredCurrency ?? "AED"),
+                            ?.currency ??
+                            preferredCurrency ??
+                            "AED",
                         )}
                       </span>
                     </div>
@@ -665,15 +702,17 @@ export default function Home() {
                     ))}
                     <div className="px-5 py-3 bg-slate-50 flex justify-between items-center">
                       <span className="text-xs text-slate-500 font-medium">
-                        Total balance
+                        Total balance{currencyNote ? ` (${currencyNote})` : ""}
                       </span>
                       <span
                         className={cn(
                           "text-sm font-bold tabular-nums",
-                          totalBalance >= 0 ? "text-[#1a9e5c]" : "text-red-500",
+                          totals.bankBalance >= 0
+                            ? "text-[#1a9e5c]"
+                            : "text-red-500",
                         )}
                       >
-                        {fmt(totalBalance)}
+                        {fmt(totals.bankBalance)}
                       </span>
                     </div>
                   </div>
@@ -785,14 +824,7 @@ export default function Home() {
                             <div className="flex items-center gap-3 text-xs">
                               {invoice && (
                                 <span className="text-red-600 font-medium">
-                                  Due{" "}
-                                  {new Date(
-                                    invoice.paymentDueDate,
-                                  ).toLocaleDateString("en-GB", {
-                                    day: "2-digit",
-                                    month: "short",
-                                  })}
-                                  :{" "}
+                                  Due {formatDueDate(invoice.paymentDueDate)}:{" "}
                                   {formatCurrency(
                                     invoice.totalAmount,
                                     card.currency,
@@ -804,12 +836,7 @@ export default function Home() {
                                 nextBill.totalAmount > 0 && (
                                   <span className="text-amber-600 font-medium">
                                     Due{" "}
-                                    {new Date(
-                                      nextBill.nextPaymentDueDate,
-                                    ).toLocaleDateString("en-GB", {
-                                      day: "2-digit",
-                                      month: "short",
-                                    })}
+                                    {formatDueDate(nextBill.nextPaymentDueDate)}
                                     :{" "}
                                     {formatCurrency(
                                       nextBill.totalAmount,
@@ -836,7 +863,8 @@ export default function Home() {
               </div>
 
               {/* Next upcoming bills */}
-              {totalNextBills > 0 && (
+              {(bills.upcoming > 0 ||
+                bills.other.some((o) => o.upcoming > 0)) && (
                 <div className="bg-white rounded-2xl shadow-sm border border-amber-200/60 overflow-hidden">
                   <div className="flex items-center justify-between px-5 py-4 border-b border-amber-100">
                     <div className="flex items-center gap-2">
@@ -846,7 +874,7 @@ export default function Home() {
                       </h2>
                     </div>
                     <span className="text-sm font-bold text-amber-600">
-                      {formatCurrency(totalNextBills, preferredCurrency ?? "AED")}
+                      {billsText("upcoming")}
                     </span>
                   </div>
                   <div className="divide-y divide-amber-50">
@@ -866,17 +894,12 @@ export default function Home() {
                               {card?.name ?? "Card"}
                             </span>
                             <span className="text-xs text-amber-500">
-                              {new Date(
-                                bill.nextPaymentDueDate,
-                              ).toLocaleDateString("en-GB", {
-                                day: "2-digit",
-                                month: "short",
-                              })}
+                              {formatDueDate(bill.nextPaymentDueDate)}
                             </span>
                             <span className="text-sm font-bold text-amber-600">
                               {formatCurrency(
                                 bill.totalAmount,
-                                card?.currency ?? (preferredCurrency ?? "AED"),
+                                card?.currency ?? preferredCurrency ?? "AED",
                               )}
                             </span>
                           </div>
@@ -998,7 +1021,10 @@ export default function Home() {
                               </span>
                             </div>
                             <span className="text-xs font-bold text-slate-800 tabular-nums">
-                              {formatCurrency(cat.amount, preferredCurrency ?? "AED")}
+                              {formatCurrency(
+                                cat.amount,
+                                preferredCurrency ?? "AED",
+                              )}
                             </span>
                           </div>
                           <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -1022,6 +1048,11 @@ export default function Home() {
                 <h3 className="text-sm font-bold text-white/80 mb-4">
                   {currentMonth} Summary
                 </h3>
+                {currencyNote && (
+                  <p className="text-xs text-white/60 -mt-3 mb-4">
+                    Income and expenses add up amounts in every currency.
+                  </p>
+                )}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">

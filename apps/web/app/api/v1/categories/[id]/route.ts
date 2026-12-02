@@ -1,8 +1,39 @@
 import { getApiUser, api } from "@/lib/api-auth";
-import { sanitizeString } from "@/lib/sanitize";
-import { db } from "@/lib/db";
+import {
+  categoryErrorResponse,
+  deleteCategory,
+  getCategoryUsage,
+  updateCategory,
+} from "@/lib/services/category-crud";
+
+// GET /api/v1/categories/:id
+// The category plus how many transactions and spending limits use its name,
+// for a "this will affect N transactions" warning before a delete.
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const user = await getApiUser(request);
+  if (!user) return api.unauthorized();
+
+  const { id } = await params;
+  try {
+    const { category, transactions, spendingLimits } = await getCategoryUsage(
+      user.id,
+      id,
+    );
+    return api.ok({
+      ...category,
+      transactionCount: transactions,
+      spendingLimitCount: spendingLimits,
+    });
+  } catch (error) {
+    return categoryErrorResponse(error);
+  }
+}
 
 // PUT /api/v1/categories/:id
+// Renaming also renames the category on the user's transactions and spending limits.
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -12,11 +43,6 @@ export async function PUT(
 
   const { id } = await params;
 
-  const category = await db.category.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!category) return api.notFound("Category not found");
-
   let body: unknown;
   try {
     body = await request.json();
@@ -24,24 +50,15 @@ export async function PUT(
     return api.badRequest("Invalid JSON body");
   }
 
-  const { name, color, icon, type } = body as Record<string, unknown>;
-
-  const updates: Record<string, unknown> = {};
-  if (name !== undefined) updates.name = sanitizeString(String(name));
-  if (color !== undefined) updates.color = String(color);
-  if (icon !== undefined) updates.icon = sanitizeString(String(icon));
-  if (type !== undefined) {
-    const validTypes = ["expense", "income", "both"];
-    if (!validTypes.includes(String(type)))
-      return api.badRequest("type must be one of: expense, income, both");
-    updates.type = String(type);
+  try {
+    return api.ok(await updateCategory(user.id, id, body));
+  } catch (error) {
+    return categoryErrorResponse(error);
   }
-
-  const updated = await db.category.update({ where: { id }, data: updates });
-  return api.ok(updated);
 }
 
 // DELETE /api/v1/categories/:id
+// Transactions keep the category's name. "Transfer" can't be deleted.
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -50,12 +67,10 @@ export async function DELETE(
   if (!user) return api.unauthorized();
 
   const { id } = await params;
-
-  const category = await db.category.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!category) return api.notFound("Category not found");
-
-  await db.category.delete({ where: { id } });
-  return api.noContent();
+  try {
+    await deleteCategory(user.id, id);
+    return api.noContent();
+  } catch (error) {
+    return categoryErrorResponse(error);
+  }
 }

@@ -14,6 +14,12 @@ Transfer transactions (between the user's own accounts) are **excluded** from Ex
 
 Transfers are identified by `category === "Transfer"`. Every transfer leg is created with both `category: "Transfer"` and `type: "transfer"` (`transaction-action.ts`, `createTransfer`), but filtering throughout the codebase keys on the `category` field, not `type`.
 
+## Installment Parent Exclusion
+
+An installment purchase is stored as a **parent row** (`installmentNumber: 0`) that carries the full amount, plus one row per installment. Only the installments count toward Expense totals; the parent is excluded so the purchase is counted once, not twice. The parent is also hidden from transaction lists and can't be edited directly.
+
+Reports, the dashboard and the CSV exports all share one filter, `reportableTransactions()` in `lib/services/reports.ts`, which excludes both transfers and installment parents (and keeps only the user's own cards and accounts).
+
 ## Per-Page Implementation
 
 ### Dashboard (`/dashboard`)

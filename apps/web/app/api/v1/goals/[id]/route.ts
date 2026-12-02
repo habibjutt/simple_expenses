@@ -1,6 +1,6 @@
 import { getApiUser, api } from "@/lib/api-auth";
-import { sanitizeString } from "@/lib/sanitize";
-import { db } from "@/lib/db";
+import { toApiResponse } from "@/lib/services/errors";
+import { deleteGoal, getGoal, updateGoal } from "@/lib/services/goals";
 
 // GET /api/v1/goals/:id
 export async function GET(
@@ -11,16 +11,15 @@ export async function GET(
   if (!user) return api.unauthorized();
 
   const { id } = await params;
-
-  const goal = await db.savings_goal.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!goal) return api.notFound("Savings goal not found");
-
-  return api.ok(goal);
+  try {
+    return api.ok(await getGoal(user.id, id));
+  } catch (error) {
+    return toApiResponse(error);
+  }
 }
 
 // PUT /api/v1/goals/:id
+// isCompleted in the body is ignored: it follows from the two amounts.
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -30,11 +29,6 @@ export async function PUT(
 
   const { id } = await params;
 
-  const goal = await db.savings_goal.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!goal) return api.notFound("Savings goal not found");
-
   let body: unknown;
   try {
     body = await request.json();
@@ -42,24 +36,11 @@ export async function PUT(
     return api.badRequest("Invalid JSON body");
   }
 
-  const { name, targetAmount, color, deadline, isCompleted } = body as Record<
-    string,
-    unknown
-  >;
-
-  const updates: Record<string, unknown> = {};
-  if (name !== undefined) updates.name = sanitizeString(String(name));
-  if (targetAmount !== undefined) updates.targetAmount = Number(targetAmount);
-  if (color !== undefined) updates.color = String(color);
-  if (deadline !== undefined)
-    updates.deadline = deadline ? new Date(String(deadline)) : null;
-  if (isCompleted !== undefined) updates.isCompleted = Boolean(isCompleted);
-
-  const updated = await db.savings_goal.update({
-    where: { id },
-    data: updates,
-  });
-  return api.ok(updated);
+  try {
+    return api.ok(await updateGoal(user.id, id, body));
+  } catch (error) {
+    return toApiResponse(error);
+  }
 }
 
 // DELETE /api/v1/goals/:id
@@ -71,12 +52,10 @@ export async function DELETE(
   if (!user) return api.unauthorized();
 
   const { id } = await params;
-
-  const goal = await db.savings_goal.findFirst({
-    where: { id, userId: user.id },
-  });
-  if (!goal) return api.notFound("Savings goal not found");
-
-  await db.savings_goal.delete({ where: { id } });
-  return api.noContent();
+  try {
+    await deleteGoal(user.id, id);
+    return api.noContent();
+  } catch (error) {
+    return toApiResponse(error);
+  }
 }

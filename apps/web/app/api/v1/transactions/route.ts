@@ -1,6 +1,6 @@
-import { getApiUser, api, parseTransactionDate } from "@/lib/api-auth";
-import { validateUserCategory } from "@/lib/category-validation";
-import { sanitizeString, sanitizeOptional } from "@/lib/sanitize";
+import { getApiUser, api } from "@/lib/api-auth";
+import { toApiResponse } from "@/lib/services/errors";
+import { createTransaction } from "@/lib/services/transactions";
 import { db } from "@/lib/db";
 
 // GET /api/v1/transactions?creditCardId=&bankAccountId=
@@ -18,15 +18,26 @@ export async function GET(request: Request) {
   const month = searchParams.get("month");
   const year = searchParams.get("year");
 
-  const dateFilter =
-    month && year
-      ? {
-          date: {
-            gte: new Date(Number(year), Number(month) - 1, 1),
-            lt: new Date(Number(year), Number(month), 1),
-          },
-        }
-      : {};
+  // Stored dates are UTC-midnight calendar days, so the month is a UTC window
+  let dateFilter = {};
+  if (Boolean(month) !== Boolean(year)) {
+    return api.badRequest("month and year must be given together");
+  }
+  if (month && year) {
+    // Plain whole numbers only: Number() would read "1e1" as 10
+    const plain = /^\d{1,6}$/;
+    const m = plain.test(month) ? Number(month) : NaN;
+    const y = plain.test(year) ? Number(year) : NaN;
+    if (!Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(y)) {
+      return api.badRequest("month must be 1-12 and year a whole number");
+    }
+    dateFilter = {
+      date: {
+        gte: new Date(Date.UTC(y, m - 1, 1)),
+        lt: new Date(Date.UTC(y, m, 1)),
+      },
+    };
+  }
 
   const transactions = await db.transaction.findMany({
     where: creditCardId
@@ -61,8 +72,8 @@ export async function GET(request: Request) {
             ...dateFilter,
           },
     include: {
-      creditCard: { select: { name: true } },
-      bankAccount: { select: { name: true } },
+      creditCard: { select: { name: true, currency: true } },
+      bankAccount: { select: { name: true, currency: true } },
     },
     orderBy: { date: "desc" },
   });
@@ -71,6 +82,7 @@ export async function GET(request: Request) {
 }
 
 // POST /api/v1/transactions
+// Returns the new transaction; for an installment plan, the parent row.
 export async function POST(request: Request) {
   const user = await getApiUser(request);
   if (!user) return api.unauthorized();
@@ -82,165 +94,9 @@ export async function POST(request: Request) {
     return api.badRequest("Invalid JSON body");
   }
 
-  const {
-    name,
-    amount,
-    date,
-    category,
-    notes,
-    creditCardId,
-    bankAccountId,
-    installments,
-    type,
-  } = body as Record<string, unknown>;
-
-  if (!name || amount == null || !date || !category)
-    return api.badRequest("name, amount, date, and category are required");
-  if (!creditCardId && !bankAccountId)
-    return api.badRequest("Either creditCardId or bankAccountId is required");
-  if (creditCardId && bankAccountId)
-    return api.badRequest("Cannot use both creditCardId and bankAccountId");
-
-  const amt = Number(amount);
-  if (isNaN(amt) || amt === 0) return api.badRequest("amount cannot be zero");
-
-  const validTypes = ["expense", "income", "transfer"];
-  const txType =
-    type && validTypes.includes(String(type))
-      ? String(type)
-      : amt < 0
-        ? "income"
-        : "expense";
-
-  const numInstallments = installments ? Number(installments) : 1;
-  if (numInstallments < 1 || isNaN(numInstallments))
-    return api.badRequest("installments must be >= 1");
-
-  const parsedDate = parseTransactionDate(date);
-  if (typeof parsedDate === "string") return api.badRequest(parsedDate);
-
-  const catCheck = await validateUserCategory(
-    user.id,
-    sanitizeString(String(category)),
-    txType,
-  );
-  if (!catCheck.valid) return api.badRequest(catCheck.error!);
-
-  if (creditCardId) {
-    const creditCard = await db.credit_card.findFirst({
-      where: { id: String(creditCardId), userId: user.id },
-    });
-    if (!creditCard) return api.notFound("Credit card not found");
-
-    const newAvailableBalance = creditCard.availableBalance - amt;
-    if (amt > 0 && newAvailableBalance < 0)
-      return api.badRequest(
-        `Insufficient credit. Available: ${creditCard.availableBalance}, Requested: ${amt}`,
-      );
-
-    if (numInstallments > 1) {
-      const installmentAmount = amt / numInstallments;
-      const transactionDate = parsedDate;
-      const currentDay = transactionDate.getDate();
-      const firstBillingMonth = new Date(transactionDate);
-      if (currentDay >= creditCard.billGenerationDate) {
-        firstBillingMonth.setMonth(firstBillingMonth.getMonth() + 1);
-      }
-      firstBillingMonth.setDate(creditCard.billGenerationDate);
-
-      const parentTransaction = await db.transaction.create({
-        data: {
-          name: `${sanitizeString(String(name))} (${numInstallments} installments)`,
-          amount: amt,
-          date: transactionDate,
-          category: sanitizeString(String(category)),
-          type: txType,
-          notes: sanitizeOptional(notes),
-          installments: numInstallments,
-          creditCardId: String(creditCardId),
-          installmentNumber: 0,
-        },
-      });
-
-      await db.$transaction(async (prisma) => {
-        for (let i = 1; i <= numInstallments; i++) {
-          const installmentDate = new Date(firstBillingMonth);
-          installmentDate.setMonth(installmentDate.getMonth() + (i - 1));
-          await prisma.transaction.create({
-            data: {
-              name: `${sanitizeString(String(name))} (${i}/${numInstallments})`,
-              amount: installmentAmount,
-              date: installmentDate,
-              category: sanitizeString(String(category)),
-              type: txType,
-              notes: sanitizeOptional(notes),
-              installments: numInstallments,
-              parentTransactionId: parentTransaction.id,
-              installmentNumber: i,
-              creditCardId: String(creditCardId),
-            },
-          });
-        }
-        await prisma.credit_card.update({
-          where: { id: String(creditCardId) },
-          data: { availableBalance: newAvailableBalance },
-        });
-      });
-      return api.created({
-        id: parentTransaction.id,
-        message: "Installment plan created",
-      });
-    } else {
-      const [newTx] = await db.$transaction([
-        db.transaction.create({
-          data: {
-            name: sanitizeString(String(name)),
-            amount: amt,
-            date: parsedDate,
-            category: sanitizeString(String(category)),
-            type: txType,
-            notes: sanitizeOptional(notes),
-            installments: numInstallments,
-            creditCardId: String(creditCardId),
-          },
-        }),
-        db.credit_card.update({
-          where: { id: String(creditCardId) },
-          data: { availableBalance: newAvailableBalance },
-        }),
-      ]);
-      return api.created(newTx);
-    }
-  } else {
-    const bankAccount = await db.bank_account.findFirst({
-      where: { id: String(bankAccountId), userId: user.id },
-    });
-    if (!bankAccount) return api.notFound("Bank account not found");
-
-    const newBalance = bankAccount.currentBalance - amt;
-    if (amt > 0 && newBalance < 0)
-      return api.badRequest(
-        `Insufficient funds. Available: ${bankAccount.currentBalance}, Requested: ${amt}`,
-      );
-
-    const [newTx] = await db.$transaction([
-      db.transaction.create({
-        data: {
-          name: sanitizeString(String(name)),
-          amount: amt,
-          date: parsedDate,
-          category: sanitizeString(String(category)),
-          type: txType,
-          notes: sanitizeOptional(notes),
-          installments: numInstallments,
-          bankAccountId: String(bankAccountId),
-        },
-      }),
-      db.bank_account.update({
-        where: { id: String(bankAccountId) },
-        data: { currentBalance: newBalance },
-      }),
-    ]);
-    return api.created(newTx);
+  try {
+    return api.created(await createTransaction(user.id, body));
+  } catch (error) {
+    return toApiResponse(error);
   }
 }

@@ -14,14 +14,19 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { goals } from "@simple-expenses/api";
-import { formatCurrency } from "@simple-expenses/utils";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { formatCurrency, formatDate, toLocalISODate, toUTCISODate } from "@simple-expenses/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { CardSkeleton } from "../../components/ScreenLoader";
 import { colors, fonts, shadow } from "../../lib/theme";
+import { ErrorState } from "../../components/ErrorState";
+import { qk } from "../../lib/query-keys";
+import { useCurrency } from "../../hooks/useCurrency";
 import type { SavingsGoal } from "@simple-expenses/types";
 
+/** Colors a user can pick for a goal: data stored with the goal, not UI theme. */
 const PRESET_COLORS = [
   colors.primary,
   "#0ea5e9",
@@ -33,16 +38,33 @@ const PRESET_COLORS = [
   "#1A9E5C",
 ];
 
+/** A stored deadline is the UTC midnight of the chosen day, so read that day, not the local one. */
+function formatDeadline(deadline: string): string {
+  const [y, m, d] = toUTCISODate(deadline).split("-").map(Number);
+  return formatDate(new Date(y, m - 1, d));
+}
+
+/** A stored deadline as a local date on the same calendar day, for the picker. */
+function deadlineToLocalDate(deadline: string): Date {
+  const [y, m, d] = toUTCISODate(deadline).split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
 // ---------------------------------------------------------------------------
-// Create-goal modal
+// Create / edit goal modal
 // ---------------------------------------------------------------------------
 function CreateGoalModal({
   visible,
+  goal,
   onClose,
   onSubmit,
   isPending,
+  error,
 }: {
   visible: boolean;
+  /** The goal being edited; null creates a new one */
+  goal: SavingsGoal | null;
+  error: string | null;
   onClose: () => void;
   onSubmit: (input: { name: string; targetAmount: number; color: string; deadline?: string }) => void;
   isPending: boolean;
@@ -50,13 +72,30 @@ function CreateGoalModal({
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [color, setColor] = useState(PRESET_COLORS[0]);
-  const [deadline, setDeadline] = useState("");
+  // The deadline as a local calendar day; null for none
+  const [deadline, setDeadline] = useState<Date | null>(null);
+  const [pickingDate, setPickingDate] = useState(false);
+
+  // Prefill when the modal opens for a goal (or blank for a new one)
+  const [seeded, setSeeded] = useState<string | null>(null);
+  const seedKey = visible ? (goal?.id ?? "new") : null;
+  if (seedKey !== seeded) {
+    setSeeded(seedKey);
+    if (visible) {
+      setName(goal?.name ?? "");
+      setTarget(goal ? String(goal.targetAmount) : "");
+      setColor(goal?.color ?? PRESET_COLORS[0]);
+      setDeadline(goal?.deadline ? deadlineToLocalDate(goal.deadline) : null);
+      setPickingDate(false);
+    }
+  }
 
   function reset() {
     setName("");
     setTarget("");
     setColor(PRESET_COLORS[0]);
-    setDeadline("");
+    setDeadline(null);
+    setPickingDate(false);
   }
 
   function handleSubmit() {
@@ -69,7 +108,7 @@ function CreateGoalModal({
       targetAmount: amount,
       color,
     };
-    if (deadline.trim()) payload.deadline = deadline.trim();
+    if (deadline) payload.deadline = toLocalISODate(deadline);
     onSubmit(payload);
   }
 
@@ -82,7 +121,7 @@ function CreateGoalModal({
         <View style={s.modalCard}>
           {/* Header */}
           <View style={s.modalHeader}>
-            <Text style={s.modalTitle}>New Goal</Text>
+            <Text style={s.modalTitle}>{goal ? "Edit Goal" : "New Goal"}</Text>
             <TouchableOpacity
               onPress={() => { reset(); onClose(); }}
               hitSlop={12}
@@ -130,13 +169,42 @@ function CreateGoalModal({
 
           {/* Deadline */}
           <Text style={s.label}>Deadline (optional)</Text>
-          <TextInput
-            style={s.input}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={colors.textMuted}
-            value={deadline}
-            onChangeText={setDeadline}
-          />
+          <View style={s.deadlineRow}>
+            <TouchableOpacity
+              style={[s.input, s.deadlineField]}
+              onPress={() => setPickingDate((v) => !v)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+              <Text style={[s.deadlineText, !deadline && { color: colors.textMuted }]}>
+                {deadline ? formatDate(deadline) : "No deadline"}
+              </Text>
+            </TouchableOpacity>
+            {deadline && (
+              <TouchableOpacity
+                onPress={() => { setDeadline(null); setPickingDate(false); }}
+                hitSlop={10}
+                accessibilityLabel="Clear deadline"
+              >
+                <Ionicons name="close-circle" size={22} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+          {pickingDate && Platform.OS !== "web" && (
+            <DateTimePicker
+              value={deadline ?? new Date()}
+              mode="date"
+              display={Platform.OS === "ios" ? "inline" : "calendar"}
+              minimumDate={new Date()}
+              onChange={(_, selected) => {
+                if (Platform.OS === "android") setPickingDate(false);
+                if (selected) setDeadline(selected);
+              }}
+              style={{ alignSelf: "center" }}
+            />
+          )}
+
+          {error && <Text style={s.formError}>{error}</Text>}
 
           {/* Submit */}
           <TouchableOpacity
@@ -144,8 +212,10 @@ function CreateGoalModal({
             onPress={handleSubmit}
             disabled={isPending}
           >
-            <LinearGradient colors={[colors.primary, "#15803D"]} style={s.submitGrad}>
-              <Text style={s.submitText}>{isPending ? "Creating…" : "Create Goal"}</Text>
+            <LinearGradient colors={[colors.primary, colors.primaryDark]} style={s.submitGrad}>
+              <Text style={s.submitText}>
+                {goal ? (isPending ? "Saving…" : "Save Changes") : isPending ? "Creating…" : "Create Goal"}
+              </Text>
             </LinearGradient>
           </TouchableOpacity>
         </View>
@@ -169,6 +239,7 @@ function ContributeModal({
   isPending: boolean;
 }) {
   const [amount, setAmount] = useState("");
+  const currency = useCurrency();
 
   function handleSubmit() {
     if (!goal) return;
@@ -193,7 +264,7 @@ function ContributeModal({
 
           {goal && (
             <Text style={s.contributeHint}>
-              {formatCurrency(goal.currentAmount)} of {formatCurrency(goal.targetAmount)} saved
+              {formatCurrency(goal.currentAmount, currency)} of {formatCurrency(goal.targetAmount, currency)} saved
             </Text>
           )}
 
@@ -213,7 +284,7 @@ function ContributeModal({
             onPress={handleSubmit}
             disabled={isPending}
           >
-            <LinearGradient colors={[colors.success, "#007a63"]} style={s.submitGrad}>
+            <LinearGradient colors={[colors.success, colors.successDark]} style={s.submitGrad}>
               <Text style={s.submitText}>{isPending ? "Saving…" : "Contribute"}</Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -229,14 +300,18 @@ function ContributeModal({
 function GoalCard({
   goal,
   onContribute,
+  onEdit,
   onDelete,
 }: {
   goal: SavingsGoal;
   onContribute: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }) {
+  const currency = useCurrency();
   const pct = Math.min(100, (goal.currentAmount / goal.targetAmount) * 100);
-  const completed = goal.isCompleted || pct >= 100;
+  // The stored flag, the same one the web app reads
+  const completed = goal.isCompleted;
 
   return (
     <View style={[s.card, completed && s.cardCompleted]}>
@@ -248,7 +323,7 @@ function GoalCard({
           {goal.deadline && (
             <Text style={s.goalDeadline}>
               <Ionicons name="calendar-outline" size={11} color={colors.textMuted} />{" "}
-              {goal.deadline}
+              {formatDeadline(goal.deadline)}
             </Text>
           )}
         </View>
@@ -277,8 +352,8 @@ function GoalCard({
 
       {/* Amounts */}
       <View style={s.amountRow}>
-        <Text style={s.amountCurrent}>{formatCurrency(goal.currentAmount)}</Text>
-        <Text style={s.amountTarget}>/ {formatCurrency(goal.targetAmount)}</Text>
+        <Text style={s.amountCurrent}>{formatCurrency(goal.currentAmount, currency)}</Text>
+        <Text style={s.amountTarget}>/ {formatCurrency(goal.targetAmount, currency)}</Text>
       </View>
 
       {/* Actions */}
@@ -289,7 +364,10 @@ function GoalCard({
             <Text style={s.contributeBtnText}>Contribute</Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity style={s.deleteBtn} onPress={onDelete}>
+        <TouchableOpacity style={s.editBtn} onPress={onEdit} accessibilityLabel={`Edit ${goal.name}`}>
+          <Ionicons name="create-outline" size={15} color={colors.primary} />
+        </TouchableOpacity>
+        <TouchableOpacity style={s.deleteBtn} onPress={onDelete} accessibilityLabel={`Delete ${goal.name}`}>
           <Ionicons name="trash-outline" size={15} color={colors.danger} />
         </TouchableOpacity>
       </View>
@@ -302,34 +380,49 @@ function GoalCard({
 // ---------------------------------------------------------------------------
 export default function GoalsScreen() {
   const qc = useQueryClient();
-  const [showCreate, setShowCreate] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [editGoal, setEditGoal] = useState<SavingsGoal | null>(null);
   const [contributeGoal, setContributeGoal] = useState<SavingsGoal | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["goals"] });
+      qc.invalidateQueries({ queryKey: qk.goals.all });
     }, [qc]),
   );
 
-  const { data = [], isLoading } = useQuery({
-    queryKey: ["goals"],
+  const { data = [], isLoading, isError, refetch } = useQuery({
+    queryKey: qk.goals.all,
     queryFn: () => goals.list(),
   });
 
-  const createMutation = useMutation({
+  const saveMutation = useMutation({
     mutationFn: (input: { name: string; targetAmount: number; color: string; deadline?: string }) =>
-      goals.create(input),
+      editGoal
+        ? // Clearing the deadline sends null so the server removes it
+          goals.update(editGoal.id, { ...input, deadline: input.deadline ?? null })
+        : goals.create(input),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["goals"] });
-      setShowCreate(false);
+      qc.invalidateQueries({ queryKey: qk.goals.all });
+      qc.invalidateQueries({ queryKey: qk.dashboard });
+      closeForm();
     },
-    onError: (e: Error) => Alert.alert("Error", e.message),
   });
+
+  function openForm(goal: SavingsGoal | null) {
+    saveMutation.reset();
+    setEditGoal(goal);
+    setShowForm(true);
+  }
+
+  function closeForm() {
+    setShowForm(false);
+    setEditGoal(null);
+  }
 
   const contributeMutation = useMutation({
     mutationFn: ({ id, amount }: { id: string; amount: number }) => goals.contribute(id, amount),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["goals"] });
+      qc.invalidateQueries({ queryKey: qk.goals.all });
       setContributeGoal(null);
     },
     onError: (e: Error) => Alert.alert("Error", e.message),
@@ -337,7 +430,7 @@ export default function GoalsScreen() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => goals.delete(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["goals"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.goals.all }),
     onError: (e: Error) => Alert.alert("Error", e.message),
   });
 
@@ -348,8 +441,8 @@ export default function GoalsScreen() {
     ]);
   }
 
-  const completed = data.filter((g) => g.isCompleted || g.currentAmount >= g.targetAmount);
-  const inProgress = data.filter((g) => !g.isCompleted && g.currentAmount < g.targetAmount);
+  const completed = data.filter((g) => g.isCompleted);
+  const inProgress = data.filter((g) => !g.isCompleted);
   const sorted = [...inProgress, ...completed];
 
   return (
@@ -366,7 +459,9 @@ export default function GoalsScreen() {
       </SafeAreaView>
 
       {/* List */}
-      {isLoading && data.length === 0 ? <CardSkeleton count={3} /> : (
+      {isLoading && data.length === 0 ? <CardSkeleton count={3} /> : isError && data.length === 0 ? (
+        <ErrorState message="Couldn't load your goals." onRetry={() => void refetch()} />
+      ) : (
       <FlatList
         data={sorted}
         keyExtractor={(item) => item.id}
@@ -384,6 +479,7 @@ export default function GoalsScreen() {
           <GoalCard
             goal={item}
             onContribute={() => setContributeGoal(item)}
+            onEdit={() => openForm(item)}
             onDelete={() => confirmDelete(item.id, item.name)}
           />
         )}
@@ -391,18 +487,20 @@ export default function GoalsScreen() {
       )}
 
       {/* FAB */}
-      <TouchableOpacity style={s.fab} onPress={() => setShowCreate(true)}>
-        <LinearGradient colors={[colors.primary, "#15803D"]} style={s.fabGrad}>
-          <Ionicons name="add" size={28} color="#fff" />
+      <TouchableOpacity style={s.fab} onPress={() => openForm(null)}>
+        <LinearGradient colors={[colors.primary, colors.primaryDark]} style={s.fabGrad}>
+          <Ionicons name="add" size={28} color={colors.onPrimary} />
         </LinearGradient>
       </TouchableOpacity>
 
       {/* Create modal */}
       <CreateGoalModal
-        visible={showCreate}
-        onClose={() => setShowCreate(false)}
-        onSubmit={(input) => createMutation.mutate(input)}
-        isPending={createMutation.isPending}
+        visible={showForm}
+        goal={editGoal}
+        onClose={closeForm}
+        onSubmit={(input) => saveMutation.mutate(input)}
+        isPending={saveMutation.isPending}
+        error={saveMutation.error?.message ?? null}
       />
 
       {/* Contribute modal */}
@@ -489,6 +587,17 @@ const s = StyleSheet.create({
     borderRadius: 12,
   },
   contributeBtnText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.primary },
+  editBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 12,
+    backgroundColor: colors.primaryDim,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: "auto",
+    marginRight: 8,
+  },
+  formError: { color: colors.danger, fontFamily: fonts.medium, fontSize: 13, marginTop: 14 },
   deleteBtn: {
     width: 32,
     height: 32,
@@ -519,7 +628,7 @@ const s = StyleSheet.create({
   // Modal shared
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: colors.scrimHeavy,
     justifyContent: "flex-end",
   },
   modalCard: {
@@ -560,11 +669,14 @@ const s = StyleSheet.create({
   },
   colorRow: { flexDirection: "row", gap: 10, flexWrap: "wrap", marginTop: 4 },
   colorDot: { width: 28, height: 28, borderRadius: 14 },
+  deadlineRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  deadlineField: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  deadlineText: { fontSize: 15, fontFamily: fonts.regular, color: colors.text },
   colorDotActive: { borderWidth: 3, borderColor: colors.text },
   contributeHint: { fontSize: 13, fontFamily: fonts.regular, color: colors.textSub, marginBottom: 4 },
 
   // Submit button
   submitBtn: { marginTop: 20, borderRadius: 16, overflow: "hidden" },
   submitGrad: { paddingVertical: 14, alignItems: "center", justifyContent: "center" },
-  submitText: { color: "#fff", fontSize: 15, fontFamily: fonts.bold },
+  submitText: { color: colors.onPrimary, fontSize: 15, fontFamily: fonts.bold },
 });

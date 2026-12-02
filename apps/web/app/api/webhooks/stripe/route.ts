@@ -3,11 +3,11 @@ import Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { getPlanDisplayName } from "@/lib/plans";
 import {
-  STRIPE_PRICE_TO_PLAN,
-  getPlanDisplayName,
-  type EffectivePlan,
-} from "@/lib/plans";
+  resolvePlanTier,
+  syncStripeSubscription as syncSubscription,
+} from "@/lib/stripe-sync";
 import {
   sendTrialStartedEmail,
   sendSubscriptionActivatedEmail,
@@ -40,57 +40,6 @@ async function getUserById(userId: string) {
   });
 }
 
-/** Resolves the planTier from the first price item on a subscription */
-function resolvePlanTier(subscription: Stripe.Subscription): EffectivePlan {
-  const priceId = subscription.items?.data?.[0]?.price?.id;
-  return priceId && STRIPE_PRICE_TO_PLAN[priceId]
-    ? STRIPE_PRICE_TO_PLAN[priceId]
-    : "pro";
-}
-
-async function syncSubscription(
-  subscription: Stripe.Subscription,
-  overrideUserId?: string,
-) {
-  const customerId =
-    typeof subscription.customer === "string"
-      ? subscription.customer
-      : subscription.customer.id;
-
-  const userId =
-    overrideUserId ??
-    subscription.metadata?.userId ??
-    (await getUserIdByCustomerId(customerId));
-
-  if (!userId) return;
-
-  const trialEnd = subscription.trial_end
-    ? new Date(subscription.trial_end * 1000)
-    : null;
-
-  // current_period_end lives at the subscription level in all supported API versions
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rawPeriodEnd = (subscription as any).current_period_end as
-    | number
-    | undefined;
-  const periodEnd = rawPeriodEnd ? new Date(rawPeriodEnd * 1000) : null;
-
-  const planTier = resolvePlanTier(subscription);
-
-  await db.user.update({
-    where: { id: userId },
-    data: {
-      stripeCustomerId: customerId,
-      stripeSubscriptionId: subscription.id,
-      subscriptionStatus: subscription.status,
-      subscriptionProvider: "stripe",
-      currentPeriodEnd: periodEnd,
-      planTier,
-      ...(trialEnd ? { trialEndsAt: trialEnd } : {}),
-    },
-  });
-}
-
 export async function POST(req: NextRequest) {
   const body = await req.text();
   const sig = req.headers.get("stripe-signature");
@@ -120,7 +69,7 @@ export async function POST(req: NextRequest) {
     switch (event.type) {
       case "customer.subscription.created": {
         const subscription = event.data.object as Stripe.Subscription;
-        await syncSubscription(subscription);
+        const applied = await syncSubscription(subscription);
 
         // Send trial started or subscription activated email
         const customerId =
@@ -133,7 +82,7 @@ export async function POST(req: NextRequest) {
         const user = userId
           ? await getUserById(userId)
           : await getUserByCustomerId(customerId);
-        if (user?.email) {
+        if (applied && user?.email) {
           if (subscription.status === "trialing" && subscription.trial_end) {
             await sendTrialStartedEmail({
               to: user.email,
@@ -156,11 +105,15 @@ export async function POST(req: NextRequest) {
         const subscription = event.data.object as Stripe.Subscription;
         const previousAttributes = (event.data as Stripe.Event.Data)
           .previous_attributes as Record<string, unknown> | undefined;
-        await syncSubscription(subscription);
+        const applied = await syncSubscription(subscription);
 
         // Send activation email when transitioning from trialing → active
         const prevStatus = previousAttributes?.status as string | undefined;
-        if (prevStatus === "trialing" && subscription.status === "active") {
+        if (
+          applied &&
+          prevStatus === "trialing" &&
+          subscription.status === "active"
+        ) {
           const customerId =
             typeof subscription.customer === "string"
               ? subscription.customer
@@ -193,17 +146,37 @@ export async function POST(req: NextRequest) {
           ? await getUserById(userId)
           : await getUserByCustomerId(customerId);
 
+        // Only the user's Stripe subscription ends here: not a store one, and
+        // not a newer Stripe subscription that replaced this one.
+        let applied = false;
         if (userId) {
-          await db.user.update({
+          const current = await db.user.findUnique({
             where: { id: userId },
-            data: {
-              stripeSubscriptionId: null,
-              subscriptionStatus: "canceled",
+            select: {
+              subscriptionProvider: true,
+              stripeSubscriptionId: true,
             },
           });
+          const provider = current?.subscriptionProvider ?? null;
+          const storedSub = current?.stripeSubscriptionId ?? null;
+          const isOurs =
+            (provider === "stripe" &&
+              (storedSub === null || storedSub === subscription.id)) ||
+            (provider === null && storedSub === subscription.id);
+          if (isOurs) {
+            await db.user.update({
+              where: { id: userId },
+              data: {
+                stripeSubscriptionId: null,
+                subscriptionStatus: "canceled",
+                subscriptionCancelAtPeriodEnd: false,
+              },
+            });
+            applied = true;
+          }
         }
 
-        if (user?.email) {
+        if (applied && user?.email) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const rawPeriodEnd = (subscription as any).current_period_end as
             | number

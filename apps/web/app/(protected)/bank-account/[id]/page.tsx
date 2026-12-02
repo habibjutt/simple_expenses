@@ -12,6 +12,7 @@ import { getCategories } from "@/app/api/category-action";
 import { type Category as CategoryType } from "@/lib/category-data";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { formatCurrency } from "@/lib/utils";
+import { toUTCISODate } from "@simple-expenses/utils";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft,
@@ -334,13 +335,11 @@ export default function BankAccountDetailsPage() {
     setFilterName("");
   };
 
-  // Group transactions by date
+  // Group transactions by date. Dates are stored as UTC midnight, so the key is
+  // the UTC day, "YYYY-MM-DD": the day the user picked in any time zone
   const groupedTransactions = filteredTransactions.reduce(
     (groups: Record<string, Transaction[]>, transaction) => {
-      const dateKey = new Date(transaction.date).toLocaleDateString("en-US", {
-        day: "numeric",
-        month: "long",
-      });
+      const dateKey = toUTCISODate(transaction.date);
       if (!groups[dateKey]) {
         groups[dateKey] = [];
       }
@@ -575,11 +574,17 @@ export default function BankAccountDetailsPage() {
                   ([dateKey, dayTransactions]) => (
                     <div key={dateKey}>
                       <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
-                        {dateKey}
+                        {/* Local midnight on that day, so the label shows the
+                            same day in any time zone */}
+                        {new Date(`${dateKey}T00:00:00`).toLocaleDateString(
+                          "en-US",
+                          { day: "numeric", month: "long" },
+                        )}
                       </div>
                       <div className="space-y-2">
                         {dayTransactions.map((transaction) => {
                           const isIncome = transaction.amount < 0;
+                          const isTransfer = transaction.category === "Transfer";
                           return (
                             <div
                               key={transaction.id}
@@ -621,9 +626,9 @@ export default function BankAccountDetailsPage() {
                                     )}
                                     {/* Amount */}
                                     <div
-                                      className={`text-xs font-semibold ${isIncome ? "text-green-600" : "text-red-600"}`}
+                                      className={`text-xs font-semibold ${isTransfer ? "text-slate-500" : isIncome ? "text-green-600" : "text-red-600"}`}
                                     >
-                                      {isIncome ? "+" : ""}
+                                      {isIncome ? "+" : isTransfer ? "−" : ""}
                                       {formatCurrency(
                                         Math.abs(transaction.amount),
                                         account.currency,

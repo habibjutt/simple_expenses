@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
+import { isCronAuthorized } from "@/lib/cron-auth";
 import { sendBillDueReminderEmail } from "@/lib/email";
+import { getInvoice } from "@/lib/services/invoices";
 
 // Vercel Cron: runs daily at 09:00 UTC
 // Configured in vercel.json: /api/cron/bill-reminders
@@ -9,8 +10,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
+  if (!isCronAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -27,7 +27,6 @@ export async function GET(request: Request) {
 
   const invoices = await db.invoice.findMany({
     where: {
-      isPaid: false,
       reminderSentAt: null,
       paymentDueDate: {
         gte: todayStart,
@@ -75,12 +74,18 @@ export async function GET(request: Request) {
     }
 
     try {
+      // The amount still owed (carried balance in, part payments out)
+      const bill = await getInvoice(user.id, invoice.id);
+      if (bill.isPaid || bill.remainingAmount <= 0) {
+        results.skipped++;
+        continue;
+      }
       await sendBillDueReminderEmail({
         to: user.email,
         userName: user.name || "there",
         cardName: invoice.creditCard.name,
         dueDate,
-        totalAmount: invoice.totalAmount,
+        totalAmount: bill.remainingAmount,
         currency: invoice.creditCard.currency,
         daysUntilDue,
       });
