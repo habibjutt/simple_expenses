@@ -16,13 +16,18 @@ export async function GET(request: Request) {
   try {
     const { month, year } = parseMonthYearParams(searchParams);
     const totals = await getCategoryTotals(user.id, month, year);
-    const summary = totals.map((t) => ({ ...t, net: t.expense - t.income }));
+    // Same rule as the web reports page and the CSV: the by-category list holds
+    // only categories with spending; income-only categories are left out (the
+    // income total still counts them).
+    const summary = totals
+      .filter((t) => t.expense > 0)
+      .map((t) => ({ ...t, net: t.expense - t.income }));
     return api.ok({
       month,
       year,
       summary,
-      totalExpense: summary.reduce((s, c) => s + c.expense, 0),
-      totalIncome: summary.reduce((s, c) => s + c.income, 0),
+      totalExpense: totals.reduce((s, c) => s + c.expense, 0),
+      totalIncome: totals.reduce((s, c) => s + c.income, 0),
     });
   } catch (error) {
     return toApiResponse(error);

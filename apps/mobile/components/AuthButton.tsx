@@ -35,8 +35,9 @@ export default function AuthButton({ label, loading, variant = "primary", disabl
 }
 
 const s = StyleSheet.create({
-  wrap: { borderRadius: 28, overflow: "hidden", marginTop: 8 },
-  gradient: { height: 56, alignItems: "center", justifyContent: "center" },
+  // Full width even inside a centered container (e.g. the "check your email" box)
+  wrap: { borderRadius: 28, overflow: "hidden", marginTop: 8, alignSelf: "stretch" },
+  gradient: { height: 56, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
   text: { color: colors.onPrimary, fontSize: 16, fontFamily: fonts.bold, letterSpacing: 0.3 },
   ghost: { alignItems: "center", paddingVertical: 14 },
   ghostText: { color: colors.primary, fontSize: 14, fontFamily: fonts.semibold },

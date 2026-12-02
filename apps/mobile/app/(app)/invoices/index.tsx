@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Invoice } from "@simple-expenses/types";
 import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBillModal";
 import { invoices, creditCards } from "@simple-expenses/api";
-import { formatCurrency, formatMonthYear } from "@simple-expenses/utils";
+import { formatCurrency, formatMonthYear, toUTCISODate } from "@simple-expenses/utils";
 import { InvoiceSkeleton } from "../../../components/ScreenLoader";
 import { ErrorState } from "../../../components/ErrorState";
 import { Ionicons } from "@expo/vector-icons";
@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, gradients } from "../../../lib/theme";
 import { qk } from "../../../lib/query-keys";
 import { billHref } from "../../../lib/bill-route";
+import { billStatus, isBillDue, isStatementIssued } from "../../../lib/bill-payment";
 import { useCurrency } from "../../../hooks/useCurrency";
 
 /** "Jan 2025" for a bill start date, which is a UTC-midnight calendar day. */
@@ -52,7 +53,10 @@ export default function InvoicesScreen() {
   const [paying, setPaying] = useState<Invoice | null>(null);
   const { confirmUnpay, isPending: unpaying } = useUnpayBill();
 
-  const unpaid = allInvoices.filter((i) => !i.isPaid);
+  // Due = statement out (its purchase window has ended) and still owing; a bill
+  // before that is "Open". Same rule as the dashboard banner and notifications.
+  const todayISO = toUTCISODate(new Date());
+  const unpaid = allInvoices.filter((i) => isBillDue(i, todayISO));
   const currencyOf = (i: (typeof allInvoices)[number]) =>
     i.creditCard.currency ?? cards.find((c) => c.id === i.creditCardId)?.currency ?? preferredCurrency;
   // Amounts in different currencies are not added: one total per currency,
@@ -84,7 +88,7 @@ export default function InvoicesScreen() {
           <Text style={s.subtitle}>
             {unpaid.length > 0
               ? `${unpaid.length} invoice${unpaid.length > 1 ? "s" : ""} pending`
-              : "All invoices paid"}
+              : "No bills due"}
           </Text>
           {unpaid.length > 0 && (
             <View style={s.totalDueBadge}>
@@ -104,7 +108,7 @@ export default function InvoicesScreen() {
         showsVerticalScrollIndicator={false}
         refreshing={false}
         ListHeaderComponent={
-          allInvoices.length > 0 && !unpaid.length ? (
+          allInvoices.length > 0 && !unpaid.length && !allInvoices.some((i) => !i.isPaid && i.remainingAmount > 0) ? (
             <View style={[s.alert, { borderColor: colors.successBorder, backgroundColor: colors.successDim }]}>
               <Ionicons name="checkmark-circle" size={18} color={colors.success} />
               <Text style={[s.alertTitle, { color: colors.success }]}>All invoices paid 🎉</Text>
@@ -120,19 +124,19 @@ export default function InvoicesScreen() {
         renderItem={({ item: inv }) => {
           const remaining = inv.remainingAmount;
           const currency = currencyOf(inv);
+          const issued = isStatementIssued(inv, todayISO);
+          const status = billStatus(inv, todayISO);
           const cardName = inv.creditCard?.name ?? cards.find((c) => c.id === inv.creditCardId)?.name ?? "Card";
           return (
             <View style={[s.card, inv.isPaid && s.cardPaid]}>
               <TouchableOpacity style={s.cardTop} activeOpacity={0.7} onPress={() => router.push(billHref(inv))} accessibilityLabel={`Open ${cardName} bill`}>
-                <View style={[s.statusDot, { backgroundColor: inv.isPaid ? colors.success : remaining > 0 ? colors.warning : colors.textMuted }]} />
+                <View style={[s.statusDot, { backgroundColor: inv.isPaid ? colors.success : remaining > 0 && issued ? colors.warning : colors.textMuted }]} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.cardTitle}>{cardName}</Text>
                   <Text style={s.cardPeriod}>{billMonth(inv.billStartDate)}</Text>
                 </View>
-                <View style={[s.statusPill, { backgroundColor: inv.isPaid ? colors.successDim : colors.warningDim }]}>
-                  <Text style={[s.statusText, { color: inv.isPaid ? colors.success : colors.warning }]}>
-                    {inv.isPaid ? "Paid" : "Due"}
-                  </Text>
+                <View style={[s.statusPill, { backgroundColor: status.bg }]}>
+                  <Text style={[s.statusText, { color: status.color }]}>{status.label}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
               </TouchableOpacity>
@@ -150,13 +154,13 @@ export default function InvoicesScreen() {
                 )}
                 {!inv.isPaid && remaining > 0 && (
                   <View>
-                    <Text style={s.amtLabel}>Remaining</Text>
-                    <Text style={[s.amtVal, { color: colors.warning }]}>{formatCurrency(remaining, currency)}</Text>
+                    <Text style={s.amtLabel}>{issued ? "Remaining" : "So far this period"}</Text>
+                    <Text style={[s.amtVal, { color: issued ? colors.warning : colors.textSub }]}>{formatCurrency(remaining, currency)}</Text>
                   </View>
                 )}
               </View>
 
-              {!inv.isPaid && remaining > 0 && (
+              {!inv.isPaid && remaining > 0 && issued && (
                 <TouchableOpacity
                   style={s.payBtn}
                   onPress={() => setPaying(inv)}

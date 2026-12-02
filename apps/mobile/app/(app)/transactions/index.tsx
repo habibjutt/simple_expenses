@@ -22,7 +22,7 @@ const MONTH_NAMES = [
 const TYPE_CFG = {
   income:   { color: colors.success, icon: "arrow-down"        as const, bg: colors.successDim },
   expense:  { color: colors.danger,  icon: "arrow-up"          as const, bg: colors.dangerDim },
-  transfer: { color: colors.primary, icon: "swap-horizontal"   as const, bg: colors.primaryDim },
+  transfer: { color: colors.textSub, icon: "swap-horizontal"   as const, bg: colors.surface2 },
 };
 
 function currencyOf(tx: Transaction) {
@@ -264,8 +264,8 @@ export default function TransactionsScreen() {
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={[s.amt, { color: kind === "income" ? colors.success : kind === "transfer" ? colors.primary : colors.text }]}>
-                  {kind === "income" ? "+" : kind === "expense" ? "−" : ""}{formatCurrency(Math.abs(tx.amount), currencyOf(tx))}
+                <Text style={[s.amt, { color: kind === "income" ? colors.success : kind === "transfer" ? colors.textSub : colors.text }]}>
+                  {kind === "transfer" ? (tx.amount < 0 ? "+" : "−") : kind === "income" ? "+" : "−"}{formatCurrency(Math.abs(tx.amount), currencyOf(tx))}
                 </Text>
                 {tx.installments > 1 && (
                   <Text style={s.installment}>{tx.installmentNumber}/{tx.installments}</Text>

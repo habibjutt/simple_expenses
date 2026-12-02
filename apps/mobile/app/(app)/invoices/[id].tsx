@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { bankAccounts, creditCards, invoices, transactions as txApi } from "@simple-expenses/api";
 import type { Invoice, Transaction } from "@simple-expenses/types";
 import { formatCurrency, formatDate, formatShortDateUTC, toUTCISODate } from "@simple-expenses/utils";
+import { billStatus } from "../../../lib/bill-payment";
 import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBillModal";
 import { colors, fonts, gradients } from "../../../lib/theme";
 import { invalidateMoney, qk } from "../../../lib/query-keys";
@@ -16,14 +17,6 @@ import { invalidateMoney, qk } from "../../../lib/query-keys";
 function formatDateUTC(date: string) {
   const d = new Date(date);
   return formatDate(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-}
-
-function statusOf(inv: Invoice, todayISO: string): { label: string; color: string; bg: string } {
-  if (inv.isPaid) return { label: "Paid", color: colors.success, bg: colors.successDim };
-  if (inv.remainingAmount <= 0) return { label: "Open", color: colors.textSub, bg: colors.surface2 };
-  if (toUTCISODate(inv.paymentDueDate) < todayISO) return { label: "Overdue", color: colors.danger, bg: colors.dangerDim };
-  if (toUTCISODate(inv.billEndDate) >= todayISO) return { label: "Open", color: colors.primary, bg: colors.primaryDim };
-  return { label: "Due", color: colors.warning, bg: colors.warningDim };
 }
 
 /**
@@ -129,7 +122,7 @@ export default function InvoiceDetailScreen() {
   }
 
   const currency = bill?.creditCard.currency ?? "AED";
-  const status = bill ? statusOf(bill, todayISO) : null;
+  const status = bill ? billStatus(bill, todayISO) : null;
   const busy = unpaying || remove.isPending;
 
   return (

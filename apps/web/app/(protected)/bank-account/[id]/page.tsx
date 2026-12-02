@@ -584,6 +584,7 @@ export default function BankAccountDetailsPage() {
                       <div className="space-y-2">
                         {dayTransactions.map((transaction) => {
                           const isIncome = transaction.amount < 0;
+                          const isTransfer = transaction.category === "Transfer";
                           return (
                             <div
                               key={transaction.id}
@@ -625,9 +626,9 @@ export default function BankAccountDetailsPage() {
                                     )}
                                     {/* Amount */}
                                     <div
-                                      className={`text-xs font-semibold ${isIncome ? "text-green-600" : "text-red-600"}`}
+                                      className={`text-xs font-semibold ${isTransfer ? "text-slate-500" : isIncome ? "text-green-600" : "text-red-600"}`}
                                     >
-                                      {isIncome ? "+" : ""}
+                                      {isIncome ? "+" : isTransfer ? "−" : ""}
                                       {formatCurrency(
                                         Math.abs(transaction.amount),
                                         account.currency,

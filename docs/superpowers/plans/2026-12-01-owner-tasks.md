@@ -19,8 +19,15 @@ Each one blocks or shapes later work. The plan's "Decisions needed" table has th
 
 The automated tests cover the API and the server. Nobody has tried these screens yet.
 
-### 2a. Build a fresh development app first
-Phase 5 added native modules (`expo-file-system`, `expo-sharing`), so the app currently in the simulator is out of date. From `apps/mobile`, run `npx expo run:ios`, or `eas build --profile simulator` (that profile points at `http://localhost:3000`). Start the web app with `npm run dev` from the repo root.
+### 2a. Run the app in the simulator
+**Quickest: Expo Go.** It covers every check below except real purchases.
+1. Start the web server.
+2. From `apps/mobile`, run `EXPO_PUBLIC_API_URL=http://localhost:3002 npx expo start --ios`.
+   - The simulator can always reach `localhost`. Your Mac's LAN IP changes, and the IP in `apps/mobile/.env.local` is already out of date.
+   - Expo installs Expo Go on the simulator and opens the app inside it, so you won't see a separate "Fixpenses" icon.
+3. Verification emails go to Mailpit at http://localhost:8025 when the server is started with the overrides in section 5.
+
+**To test purchases, or a standalone app:** build a development app with `npx expo run:ios` (it needs CocoaPods: `brew install cocoapods`), or run `eas build --profile simulator`. Phase 5 added native modules, so an older dev build won't work.
 
 ### 2b. Mobile, in the simulator (Phase 5 screens)
 1. **Sign-up and onboarding:**

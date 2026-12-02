@@ -266,8 +266,10 @@ export default function TransactionsPage() {
     });
 
   // Calculate total of filtered transactions
+  // (transfers only move money between accounts, so they are left out)
   const filteredTotal = filteredTransactions.reduce(
-    (sum, transaction) => sum + transaction.amount,
+    (sum, transaction) =>
+      transaction.category === "Transfer" ? sum : sum + transaction.amount,
     0,
   );
 
@@ -648,8 +650,9 @@ export default function TransactionsPage() {
                 // Local midnight on that day, so the label shows the same day
                 // in any time zone
                 const date = new Date(`${dateKey}T00:00:00`);
+                // Transfers aren't spending or income: left out of the day's total
                 const dayTotal = dayTransactions.reduce(
-                  (s, t) => s + t.amount,
+                  (s, t) => (t.category === "Transfer" ? s : s + t.amount),
                   0,
                 );
 
@@ -766,13 +769,17 @@ export default function TransactionsPage() {
                             <span
                               className={`text-sm font-bold whitespace-nowrap ${
                                 transaction.category === "Transfer"
-                                  ? "text-blue-600"
+                                  ? "text-slate-500"
                                   : transaction.amount < 0
                                     ? "text-emerald-600"
                                     : "text-red-600"
                               }`}
                             >
-                              {transaction.amount < 0 ? "+" : ""}
+                              {transaction.amount < 0
+                                ? "+"
+                                : transaction.category === "Transfer"
+                                  ? "−"
+                                  : ""}
                               {formatCurrency(Math.abs(transaction.amount), transaction.creditCard?.currency || transaction.bankAccount?.currency || preferredCurrency)}
                             </span>
                             <div className="hidden sm:flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">

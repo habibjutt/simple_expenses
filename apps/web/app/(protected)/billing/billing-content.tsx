@@ -7,7 +7,19 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  changePlan,
   createCheckoutSession,
+  getCurrentPlanKey,
   createPortalSession,
   getCurrentSubscription,
   syncSubscriptionAfterCheckout,
@@ -130,6 +142,9 @@ export default function BillingContent() {
   const [loading, setLoading] = useState(true);
   const [checkoutLoading, setCheckoutLoading] = useState<PlanKey | null>(null);
   const [portalLoading, setPortalLoading] = useState(false);
+  const [currentPlanKey, setCurrentPlanKey] = useState<PlanKey | null>(null);
+  const [pendingSwitch, setPendingSwitch] = useState<PlanKey | null>(null);
+  const [switching, setSwitching] = useState(false);
   const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">("monthly");
 
   const successParam = searchParams.get("success");
@@ -147,11 +162,36 @@ export default function BillingContent() {
         }
         const info = await getCurrentSubscription();
         setSubscription(info);
+        if (info?.hasStripeSubscription) {
+          setCurrentPlanKey(await getCurrentPlanKey());
+        }
         setLoading(false);
       };
       load();
     }
   }, [session, successParam]);
+
+  const handleConfirmSwitch = async () => {
+    if (!pendingSwitch) return;
+    setSwitching(true);
+    try {
+      const result = await changePlan(pendingSwitch);
+      if ("error" in result) {
+        toast.error(result.error);
+      } else {
+        toast.success(result.message);
+        setCurrentPlanKey(pendingSwitch);
+      }
+      setSubscription(await getCurrentSubscription());
+      router.refresh();
+    } catch (err) {
+      console.error(err);
+      toast.error("Could not change your plan. Please try again.");
+    } finally {
+      setSwitching(false);
+      setPendingSwitch(null);
+    }
+  };
 
   const handleSubscribe = async (planKey: PlanKey) => {
     setCheckoutLoading(planKey);
@@ -186,6 +226,20 @@ export default function BillingContent() {
   };
 
   const hasStripeSubscription = subscription?.hasStripeSubscription;
+  // A Stripe subscriber whose subscription is running can switch plans here;
+  // past_due and others fix their payment in Manage Billing first
+  const canSwitchPlan =
+    !!hasStripeSubscription &&
+    (subscription?.status === "active" || subscription?.status === "trialing");
+  const planKeyTier = (k: PlanKey) => (k.startsWith("premium") ? "premium" : "pro");
+  const planKeyIsYearly = (k: PlanKey) => k.endsWith("yearly");
+  const switchIsUpgrade = (target: PlanKey) => {
+    if (!currentPlanKey) return planKeyTier(target) === "premium";
+    if (planKeyTier(target) !== planKeyTier(currentPlanKey)) {
+      return planKeyTier(target) === "premium";
+    }
+    return planKeyIsYearly(target) && !planKeyIsYearly(currentPlanKey);
+  };
   const storeLive =
     subscription?.status === "active" ||
     subscription?.status === "trialing" ||
@@ -200,7 +254,7 @@ export default function BillingContent() {
         : null;
   const isStoreSubscription = storeName !== null;
   const planName = `Fixpenses ${
-    isStoreSubscription
+    isStoreSubscription || hasStripeSubscription
       ? getPlanDisplayName((subscription?.planTier ?? "pro") as EffectivePlan)
       : "Pro"
   }`;
@@ -355,14 +409,18 @@ export default function BillingContent() {
           </div>
         ) : null}
 
-        {!hasStripeSubscription && !isStoreSubscription && (
+        {((!hasStripeSubscription && !isStoreSubscription) || canSwitchPlan) && (
           <>
             <Separator className="mb-8" />
 
             <div className="mb-6">
-              <h2 className="text-xl font-semibold mb-1">Choose a plan</h2>
+              <h2 className="text-xl font-semibold mb-1">
+                {canSwitchPlan ? "Change your plan" : "Choose a plan"}
+              </h2>
               <p className="text-muted-foreground text-sm">
-                Full access to every feature. No hidden fees.
+                {canSwitchPlan
+                  ? "Switch between Pro and Premium, monthly or yearly. Use Manage Billing for payment methods and invoices."
+                  : "Full access to every feature. No hidden fees."}
               </p>
             </div>
 
@@ -398,8 +456,26 @@ export default function BillingContent() {
               {PLANS.map((plan) => {
                 const pricing = billingPeriod === "monthly" ? plan.monthly : plan.yearly;
                 const isLoading = checkoutLoading === pricing.planKey;
-                const btnLabel =
-                  subscription?.status === "trialing" && !hasStripeSubscription
+                const isCurrent = canSwitchPlan && currentPlanKey === pricing.planKey;
+                // The interval of the subscription is unknown (no matching price):
+                // no "Current plan" marker, and no switch to the tier the user
+                // is already on, which we can't tell apart from a no-op
+                const isCurrentTierUnknownInterval =
+                  canSwitchPlan &&
+                  !currentPlanKey &&
+                  subscription?.planTier === plan.tier;
+                const btnLabel = canSwitchPlan
+                  ? isCurrent
+                    ? "Current plan"
+                    : isCurrentTierUnknownInterval
+                      ? "Your current tier"
+                      : `Switch to ${plan.tier === "premium" ? "Premium" : "Pro"}${
+                          !currentPlanKey ||
+                          planKeyTier(pricing.planKey) === currentPlanKey.split("-")[0]
+                            ? ` ${billingPeriod}`
+                            : ""
+                        }`
+                  : subscription?.status === "trialing" && !hasStripeSubscription
                     ? "Subscribe with Free Trial"
                     : "Subscribe Now";
 
@@ -460,8 +536,12 @@ export default function BillingContent() {
                         plan.highlight ? "bg-[#1a9e5c] hover:bg-[#158a4f] text-white" : "",
                       )}
                       variant={plan.highlight ? "default" : "outline"}
-                      onClick={() => handleSubscribe(pricing.planKey)}
-                      disabled={!!checkoutLoading}
+                      onClick={() =>
+                        canSwitchPlan
+                          ? setPendingSwitch(pricing.planKey)
+                          : handleSubscribe(pricing.planKey)
+                      }
+                      disabled={!!checkoutLoading || isCurrent || isCurrentTierUnknownInterval || switching}
                     >
                       {isLoading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                       {btnLabel}
@@ -474,6 +554,45 @@ export default function BillingContent() {
             <p className="text-center text-xs text-muted-foreground mt-4">
               Secure payment via Stripe · Cancel anytime
             </p>
+
+            <AlertDialog
+              open={pendingSwitch !== null}
+              onOpenChange={(open) => {
+                if (!open && !switching) setPendingSwitch(null);
+              }}
+            >
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>
+                    {pendingSwitch
+                      ? `Switch to ${planKeyTier(pendingSwitch) === "premium" ? "Premium" : "Pro"} (${planKeyIsYearly(pendingSwitch) ? "yearly" : "monthly"})?`
+                      : "Change plan"}
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {pendingSwitch && subscription?.status === "trialing"
+                      ? `${planKeyTier(pendingSwitch) === "premium" ? "Premium" : "Pro"} applies now, during your trial. Billing starts when your trial ends.`
+                      : pendingSwitch && switchIsUpgrade(pendingSwitch)
+                      ? `You'll be charged the prorated difference now and ${planKeyTier(pendingSwitch) === "premium" ? "Premium" : "your new plan"} starts immediately.`
+                      : pendingSwitch
+                        ? `${planKeyTier(pendingSwitch) === "premium" ? "Premium" : "Pro"} starts now; the unused part of your current plan is credited to your next invoice.`
+                        : ""}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={switching}>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    disabled={switching}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void handleConfirmSwitch();
+                    }}
+                  >
+                    {switching && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                    Confirm
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </>
         )}
       </div>

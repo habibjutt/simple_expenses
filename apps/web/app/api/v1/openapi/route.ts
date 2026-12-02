@@ -1266,6 +1266,57 @@ const spec = {
         },
       },
     },
+    "/billing/change-plan": {
+      post: {
+        tags: ["Billing"],
+        summary: "Change a Stripe subscription to another plan",
+        description:
+          "Only for users with a live (active or trialing) Stripe subscription. Upgrades are charged now (prorated) and leave the plan unchanged if the charge fails; downgrades apply now and the unused part is credited to the next invoice. Errors: 400 invalid plan, 402 card declined, 403 store subscriber, 409 no subscription / past due / already on that plan.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["planKey"],
+                properties: {
+                  planKey: {
+                    type: "string",
+                    enum: [
+                      "pro-monthly",
+                      "pro-yearly",
+                      "premium-monthly",
+                      "premium-yearly",
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Plan changed",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    ok: { type: "boolean" },
+                    planTier: { type: "string", enum: ["pro", "premium"] },
+                    direction: {
+                      type: "string",
+                      enum: ["upgrade", "downgrade"],
+                    },
+                    message: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
     "/billing/portal": {
       post: {
         tags: ["Billing"],

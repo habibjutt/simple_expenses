@@ -11,6 +11,11 @@ import {
 } from "@/lib/subscription";
 import { env } from "@/lib/env";
 import { STRIPE_PRICE_TO_PLAN, type EffectivePlan } from "@/lib/plans";
+import {
+  PlanChangeError,
+  changeSubscriptionPlan,
+  isPlanKey,
+} from "@/lib/services/billing";
 
 /**
  * Plan keys passed from client components. Price IDs are resolved
@@ -96,6 +101,68 @@ export async function createCheckoutSession(
   });
 
   return { url: checkoutSession.url };
+}
+
+/**
+ * Moves a Stripe subscriber to another plan. Refusals come back as `{ error }`
+ * (nothing is changed then), like createCheckoutSession.
+ */
+export async function changePlan(
+  planKey: PlanKey,
+): Promise<
+  { ok: true; planTier: "pro" | "premium"; message: string } | { error: string }
+> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) throw new Error("Unauthorized");
+  if (!isPlanKey(planKey)) return { error: "Invalid plan." };
+
+  try {
+    const result = await changeSubscriptionPlan(session.user.id, planKey);
+    return { ok: true, planTier: result.planTier, message: result.message };
+  } catch (err) {
+    if (err instanceof PlanChangeError) return { error: err.message };
+    throw err;
+  }
+}
+
+/**
+ * Which of the four plans the user's Stripe subscription is on, or null when
+ * there is none or its price isn't one of ours. The billing page marks it
+ * "Current plan" (the database stores the tier but not the interval).
+ */
+export async function getCurrentPlanKey(): Promise<PlanKey | null> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) return null;
+  const user = await db.user.findUnique({
+    where: { id: session.user.id },
+    select: { stripeSubscriptionId: true, subscriptionProvider: true },
+  });
+  if (!user?.stripeSubscriptionId || user.subscriptionProvider !== "stripe") {
+    return null;
+  }
+  try {
+    const sub = await getStripe().subscriptions.retrieve(
+      user.stripeSubscriptionId,
+    );
+    const priceId = sub.items.data[0]?.price.id;
+    const keys: PlanKey[] = [
+      "pro-monthly",
+      "pro-yearly",
+      "premium-monthly",
+      "premium-yearly",
+    ];
+    return keys.find((k) => priceId && resolvePriceIdOrNull(k) === priceId) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function resolvePriceIdOrNull(planKey: PlanKey): string | null {
+  try {
+    return resolvePriceId(planKey);
+  } catch {
+    return null;
+  }
 }
 
 export async function createPortalSession() {

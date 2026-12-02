@@ -1,8 +1,9 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -20,7 +21,7 @@ import { formatShortDateUTC } from "@simple-expenses/utils";
 import { ErrorState } from "../../components/ErrorState";
 import { colors, fonts, shadow } from "../../lib/theme";
 import { WEB_BILLING_URL } from "../../lib/api";
-import { openStoreManagement } from "../../lib/revenuecat";
+import { openStoreManagement, purchasesAvailable } from "../../lib/revenuecat";
 import {
   canPurchase,
   isStoreSubscriber,
@@ -57,6 +58,15 @@ export default function SubscriptionScreen() {
   const presentPaywall = usePresentPaywall();
   const restorePurchases = useRestorePurchases();
   const activation = useActivationPoll();
+  // null while checking; false when this build can't make store purchases
+  const [storeReady, setStoreReady] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    purchasesAvailable().then((ok) => alive && setStoreReady(ok));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useFocusEffect(useCallback(() => { refetch(); }, [refetch]));
 
@@ -72,7 +82,7 @@ export default function SubscriptionScreen() {
 
   async function handleSubscribe() {
     // A Stripe subscriber must never start a store purchase.
-    if (!showPurchase) return;
+    if (!showPurchase || storeReady === false) return;
     try {
       const result = await presentPaywall.mutateAsync();
       if (paywallCompleted(result)) activation.start();
@@ -82,7 +92,7 @@ export default function SubscriptionScreen() {
   }
 
   async function handleRestore() {
-    if (stripeManaged) return;
+    if (stripeManaged || storeReady === false) return;
     try {
       const restored = await restorePurchases.mutateAsync();
       if (restored) {
@@ -270,7 +280,23 @@ export default function SubscriptionScreen() {
         )}
 
         {/* Subscribe button: only when nothing is bought and nothing is managed elsewhere */}
-        {showPurchase && !waiting && (
+        {showPurchase && !waiting && storeReady === false && (
+          <View style={s.section}>
+            <View style={[s.card, s.noticeCard, shadow.sm]}>
+              <Ionicons name="information-circle-outline" size={22} color={colors.textSub} />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={s.noticeTitle}>In-app purchases aren't available here</Text>
+                <Text style={s.noticeBody}>
+                  This version of the app can't reach {Platform.OS === "ios" ? "the App Store" : "Google Play"}. You can upgrade on the web instead.
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity style={s.restoreBtn} onPress={handleOpenWeb}>
+              <Text style={s.restoreBtnText}>Upgrade on the web</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {showPurchase && !waiting && storeReady === true && (
           <View style={s.section}>
             <TouchableOpacity
               style={s.subscribeBtn}
@@ -337,7 +363,7 @@ export default function SubscriptionScreen() {
         </View>
 
         {/* Restore Purchases (not for Stripe subscribers) */}
-        {!stripeManaged && <View style={s.section}>
+        {!stripeManaged && storeReady === true && <View style={s.section}>
           <TouchableOpacity
             style={s.restoreBtn}
             onPress={handleRestore}

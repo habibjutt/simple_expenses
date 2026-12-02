@@ -31,7 +31,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { ThemeToggle } from "./ThemeToggle";
 import { NotificationsBell } from "./NotificationsBell";
 
 const NAV_LINKS = [
@@ -102,7 +101,6 @@ const Header = () => {
               <div className="w-8 h-8 rounded-full bg-white/20 animate-pulse" />
             ) : session ? (
               <>
-                <ThemeToggle />
                 <NotificationsBell />
                 {/* Desktop user dropdown */}
                 <div className="hidden md:flex items-center gap-2">

@@ -206,14 +206,16 @@ export default function ReportsScreen() {
 
 function SummaryTab({ data }: { data?: ReportSummary }) {
   const currency = useCurrency();
-  if (!data || data.summary.length === 0) {
+  // Spending only: income-only categories (expense 0) don't belong here
+  const rows = data?.summary.filter((c) => c.expense > 0) ?? [];
+  if (!data || rows.length === 0) {
     return (
       <EmptyState icon="bar-chart-outline" message="No data for this period" />
     );
   }
 
   const maxAmount = Math.max(
-    ...data.summary.map((c) => Math.max(c.expense, c.income)),
+    ...rows.map((c) => Math.max(c.expense, c.income)),
     1,
   );
 
@@ -242,12 +244,12 @@ function SummaryTab({ data }: { data?: ReportSummary }) {
       {/* Category breakdown */}
       <View style={[s.card, shadow.card]}>
         <Text style={s.sectionTitle}>By Category</Text>
-        {data.summary.map((item, i) => (
+        {rows.map((item, i) => (
           <View
             key={item.category}
             style={[
               s.catRow,
-              i < data.summary.length - 1 && s.catRowBorder,
+              i < rows.length - 1 && s.catRowBorder,
             ]}
           >
             <Text style={s.catName} numberOfLines={1}>

@@ -1020,6 +1020,7 @@ export default function CreditCardDetailsPage() {
                       <div className="space-y-2">
                         {dayTransactions.map((transaction) => {
                           const isIncome = transaction.amount < 0;
+                          const isTransfer = transaction.category === "Transfer";
                           return (
                             <div
                               key={transaction.id}
@@ -1061,9 +1062,9 @@ export default function CreditCardDetailsPage() {
                                     )}
                                     {/* Amount - shown below name on mobile */}
                                     <div
-                                      className={`text-sm font-bold ${isIncome ? "text-green-700" : "text-red-700"}`}
+                                      className={`text-sm font-bold ${isTransfer ? "text-slate-500" : isIncome ? "text-green-700" : "text-red-700"}`}
                                     >
-                                      {isIncome ? "+" : ""}
+                                      {isIncome ? "+" : isTransfer ? "−" : ""}
                                       {formatCurrency(
                                         Math.abs(transaction.amount),
                                         invoiceData.card.currency,

@@ -44,6 +44,16 @@ export function initRevenueCat(): Promise<void> {
 }
 
 /**
+ * Whether in-app purchases can run in this build: an API key is set and the
+ * SDK configured. False in Expo Go without a key, so screens can say so
+ * instead of offering a purchase that can only fail.
+ */
+export async function purchasesAvailable(): Promise<boolean> {
+  await initRevenueCat();
+  return isConfigured;
+}
+
+/**
  * Identify the current user to RevenueCat after login.
  * Uses the backend user ID so store purchases link to the correct account.
  */

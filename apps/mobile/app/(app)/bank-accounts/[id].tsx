@@ -62,8 +62,10 @@ export default function BankAccountDetailScreen() {
   const { income, expense } = useMemo(() => {
     let inc = 0, exp = 0;
     for (const t of filtered) {
-      if (t.type === "income") inc += Math.abs(t.amount);
-      else if (t.type === "expense") exp += Math.abs(t.amount);
+      // By the amount's sign (a stored type can disagree); transfers aren't either
+      if (isTransfer(t)) continue;
+      if (t.amount < 0) inc += Math.abs(t.amount);
+      else exp += t.amount;
     }
     return { income: inc, expense: exp };
   }, [filtered]);
@@ -267,21 +269,21 @@ export default function BankAccountDetailScreen() {
               s.txIcon,
               {
                 backgroundColor:
-                  tx.type === "income" ? colors.successDim :
-                  tx.type === "transfer" ? colors.primaryDim :
+                  (!isTransfer(tx) && tx.amount < 0) ? colors.successDim :
+                  isTransfer(tx) ? colors.surface2 :
                   colors.dangerDim,
               },
             ]}>
               <Ionicons
                 name={
-                  tx.type === "income" ? "arrow-down-outline" :
-                  tx.type === "transfer" ? "swap-horizontal-outline" :
+                  (!isTransfer(tx) && tx.amount < 0) ? "arrow-down-outline" :
+                  isTransfer(tx) ? "swap-horizontal-outline" :
                   "arrow-up-outline"
                 }
                 size={16}
                 color={
-                  tx.type === "income" ? colors.success :
-                  tx.type === "transfer" ? colors.primary :
+                  (!isTransfer(tx) && tx.amount < 0) ? colors.success :
+                  isTransfer(tx) ? colors.textSub :
                   colors.danger
                 }
               />
@@ -294,12 +296,12 @@ export default function BankAccountDetailScreen() {
               s.txAmt,
               {
                 color:
-                  tx.type === "income" ? colors.success :
-                  tx.type === "transfer" ? colors.primary :
+                  (!isTransfer(tx) && tx.amount < 0) ? colors.success :
+                  isTransfer(tx) ? colors.textSub :
                   colors.danger,
               },
             ]}>
-              {tx.type === "income" ? "+" : tx.type === "expense" ? "-" : ""}
+              {isTransfer(tx) ? (tx.amount < 0 ? "+" : "-") : tx.amount < 0 ? "+" : "-"}
               {formatCurrency(Math.abs(tx.amount), currency)}
             </Text>
             {!isTransfer(tx) && !isBillPayment(tx) && (

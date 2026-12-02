@@ -181,6 +181,9 @@ test("summary, trend, budget and the CSV exports agree and ignore transfers and 
   expect(summary.totalExpense).toBeCloseTo(expectedExpense, 2);
   expect(summary.totalIncome).toBeCloseTo(expectedIncome, 2);
   expect(summary.summary.map((c) => c.category)).not.toContain("Transfer");
+  // Income-only categories aren't spending: no zero-expense rows in the list
+  expect(summary.summary.map((c) => c.category)).not.toContain(INCOME);
+  expect(summary.summary.every((c) => c.expense > 0)).toBe(true);
 
   // The month with the first installment holds that installment, not the 1,200
   const summaryP = await get<{

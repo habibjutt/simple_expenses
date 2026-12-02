@@ -9,7 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBillModal";
 import { billHref } from "../../../lib/bill-route";
-import { BILL_PAYMENT_NOTE, isBillPayment } from "../../../lib/bill-payment";
+import { BILL_PAYMENT_NOTE, isBillPayment, billStatus } from "../../../lib/bill-payment";
 import { LinearGradient } from "expo-linear-gradient";
 import { ErrorState } from "../../../components/ErrorState";
 import { colors, fonts, shadow, gradients } from "../../../lib/theme";
@@ -122,13 +122,6 @@ export default function CreditCardDetailScreen() {
   const [paying, setPaying] = useState<Invoice | null>(null);
   const { confirmUnpay, isPending: unpaying } = useUnpayBill();
 
-  function billStatus(inv: Invoice): { label: string; color: string; bg: string } {
-    if (inv.isPaid) return { label: "Paid", color: colors.success, bg: colors.successDim };
-    if (inv.remainingAmount <= 0) return { label: "Open", color: colors.textSub, bg: colors.surface2 };
-    if (toUTCISODate(inv.paymentDueDate) < todayISO) return { label: "Overdue", color: colors.danger, bg: colors.dangerDim };
-    if (toUTCISODate(inv.billEndDate) >= todayISO) return { label: "Open", color: colors.primary, bg: colors.primaryDim };
-    return { label: "Due", color: colors.warning, bg: colors.warningDim };
-  }
 
   const monthExpenses = useMemo(() => monthTx.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0), [monthTx]);
   const monthPayments = useMemo(() => monthTx.filter((t) => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0), [monthTx]);
@@ -291,8 +284,8 @@ export default function CreditCardDetailScreen() {
               />
             </View>
             <View style={{ flex: 1 }}>
-              <View style={[st.statusPill, { backgroundColor: billStatus(activeInvoice).bg }]}>
-                <Text style={[st.statusText, { color: billStatus(activeInvoice).color }]}>{billStatus(activeInvoice).label}</Text>
+              <View style={[st.statusPill, { backgroundColor: billStatus(activeInvoice, todayISO).bg }]}>
+                <Text style={[st.statusText, { color: billStatus(activeInvoice, todayISO).color }]}>{billStatus(activeInvoice, todayISO).label}</Text>
               </View>
               <Text style={st.invoicePeriod}>
                 {formatShortDateUTC(activeInvoice.billStartDate)} – {formatShortDateUTC(activeInvoice.billEndDate)}
@@ -430,13 +423,16 @@ export default function CreditCardDetailScreen() {
         }
         renderItem={({ item: tx }) => {
           const isPayment = tx.amount < 0;
+          // A transfer moves money between accounts: neutral, not a gain or a spend
+          const tone = isTransfer(tx) ? colors.textSub : isPayment ? colors.success : colors.danger;
+          const toneBg = isTransfer(tx) ? colors.surface2 : isPayment ? colors.successDim : colors.dangerDim;
           return (
             <View style={[st.txRow, shadow.card]}>
-              <View style={[st.txIcon, { backgroundColor: isPayment ? colors.successDim : colors.dangerDim }]}>
+              <View style={[st.txIcon, { backgroundColor: toneBg }]}>
                 <Ionicons
                   name={isPayment ? "arrow-down-circle" : "arrow-up-circle"}
                   size={18}
-                  color={isPayment ? colors.success : colors.danger}
+                  color={tone}
                 />
               </View>
               <View style={{ flex: 1 }}>
@@ -449,7 +445,7 @@ export default function CreditCardDetailScreen() {
                     : ""}
                 </Text>
               </View>
-              <Text style={[st.txAmount, { color: isPayment ? colors.success : colors.danger }]}>
+              <Text style={[st.txAmount, { color: tone }]}>
                 {isPayment ? "+" : "−"}{formatCurrency(Math.abs(tx.amount), card.currency)}
               </Text>
               {!isTransfer(tx) && !isBillPayment(tx) && (
