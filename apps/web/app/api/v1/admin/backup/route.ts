@@ -3,8 +3,11 @@ import { db } from "@/lib/db";
 import { headers } from "next/headers";
 import { testUtilsBlocked } from "@/app/api/test-utils/guard";
 
-/** How recently the admin must have signed in. */
-export const BACKUP_MAX_SESSION_AGE_MS = 10 * 60 * 1000;
+/**
+ * How recently the admin must have signed in. Not exported: a route file may
+ * only export its handlers and route config, or `next build` fails.
+ */
+const BACKUP_MAX_SESSION_AGE_MS = 10 * 60 * 1000;
 
 // HEAD would otherwise run as GET: the whole dump, and an audit row for it.
 export async function HEAD() {
