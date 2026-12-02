@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Fixpenses",
-    "slug": "fixpenses",
+    "slug": "haroon-husnain",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -39,6 +39,13 @@
     ],
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "ad9772db-9508-4ecc-a396-9ceed8e40a0e"
+      }
+    },
+    "owner": "haroonhusnains"
   }
 }
