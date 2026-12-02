@@ -1,10 +1,11 @@
+import { PRICES, twelveMonthsCost, yearlySaving } from "@/lib/pricing";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, ChevronDown, Minus, ShieldCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
-import PricingSection from "@/components/PricingSection";
+import HomePricing from "@/components/home/HomePricing";
 import { PLAN_LIMITS, type PlanTier } from "@/lib/plans";
 import { TRIAL_DAYS } from "@/lib/stripe-config";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
@@ -40,8 +41,8 @@ const TIER_LABELS: Record<PlanTier, string> = {
 };
 const TIER_PRICES: Record<PlanTier, string> = {
   free: "Free forever",
-  pro: "AED 9.99 / mo · AED 99 / yr",
-  premium: "AED 29 / mo · AED 299 / yr",
+  pro: `AED ${PRICES.pro.monthly} / mo · AED ${PRICES.pro.yearly} / yr`,
+  premium: `AED ${PRICES.premium.monthly} / mo · AED ${PRICES.premium.yearly} / yr`,
 };
 
 type Cell = string | boolean;
@@ -100,11 +101,7 @@ const COMPARISON: Array<{
     group: "Access & support",
     rows: [
       { label: "Web & mobile apps", cells: [true, true, true] },
-      { label: "Dark mode", cells: [true, true, true] },
       { label: "Email support", cells: [true, true, true] },
-      { label: "Priority email support", cells: [false, true, true] },
-      { label: "Dedicated account manager", cells: [false, false, true] },
-      { label: "1-hour response SLA", cells: [false, false, true] },
     ],
   },
 ];
@@ -132,11 +129,11 @@ const FAQ = [
   },
   {
     q: "How much do I save by paying annually?",
-    a: "Pro is AED 99 a year instead of AED 119.88 billed monthly, saving AED 20.88. Premium is AED 299 a year instead of AED 348, saving AED 49. You can switch between monthly and annual at any time.",
+    a: `Pro is AED ${PRICES.pro.yearly} a year instead of AED ${twelveMonthsCost("pro")} billed monthly, saving AED ${yearlySaving("pro")}. Premium is AED ${PRICES.premium.yearly} a year instead of AED ${twelveMonthsCost("premium")}, saving AED ${yearlySaving("premium")}. You can switch between monthly and annual at any time.`,
   },
   {
     q: "What is the difference between Pro and Premium?",
-    a: "Pro removes every limit: unlimited credit cards, bank accounts and transactions. Premium adds data export — CSV downloads of your transactions and reports — along with a dedicated account manager and a 1-hour response SLA.",
+    a: "Pro removes every limit: unlimited credit cards, bank accounts and transactions. Premium adds data export — CSV downloads of all your transactions.",
   },
   {
     q: "Which currency am I charged in?",
@@ -199,13 +196,13 @@ export default function PricingPage() {
             <p className="text-lg text-muted-foreground leading-relaxed">
               Start on the free Starter plan or take the {TRIAL_DAYS}-day trial
               — no credit card needed. Upgrade to Pro to remove every limit, or
-              Premium when you need exports and priority support.
+              Premium when you need a CSV export.
             </p>
           </div>
         </section>
 
         {/* Plan cards + monthly/annual toggle (shared with the homepage) */}
-        <PricingSection />
+        <HomePricing />
 
         {/* Feature comparison */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">

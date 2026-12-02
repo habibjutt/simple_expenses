@@ -42,6 +42,37 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  /* Marketing site (homepage design) tokens, values in :root / .dark below */
+  --color-hp-page: var(--hp-page);
+  --color-hp-surface: var(--hp-surface);
+  --color-hp-hero: var(--hp-hero);
+  --color-hp-ink: var(--hp-ink);
+  --color-hp-deep: var(--hp-deep);
+  --color-hp-text: var(--hp-text);
+  --color-hp-muted: var(--hp-muted);
+  --color-hp-line: var(--hp-line);
+  --color-hp-accent: var(--hp-accent);
+  --color-hp-brand: var(--hp-brand);
+  --color-hp-button: var(--hp-button);
+  --color-hp-button-hover: var(--hp-button-hover);
+  --color-hp-button-ink: var(--hp-button-ink);
+  --color-hp-soft: var(--hp-soft);
+  --color-hp-card: var(--hp-card);
+  --color-hp-card-alt: var(--hp-card-alt);
+  --color-hp-stage: var(--hp-stage);
+  --color-hp-stage-ink: var(--hp-stage-ink);
+  --color-hp-lime: var(--hp-lime);
+  --color-hp-lime-hover: var(--hp-lime-hover);
+  --color-hp-night: var(--hp-night);
+  --color-hp-night-card: var(--hp-night-card);
+  --color-hp-night-pro: var(--hp-night-pro);
+  --color-hp-night-line: var(--hp-night-line);
+  --color-hp-night-rule: var(--hp-night-rule);
+  --color-hp-night-text: var(--hp-night-text);
+  --color-hp-night-strong: var(--hp-night-strong);
+  --color-hp-bar: var(--hp-bar);
+  --color-hp-final: var(--hp-final);
+  --color-hp-focus: var(--hp-focus);
 }
 
 :root {
@@ -79,6 +110,37 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.614 0.138 152.7);
+  /* Homepage design, light */
+  --hp-page: #f8faf6;
+  --hp-surface: #ffffff;
+  --hp-hero: #edf5e9;
+  --hp-ink: #102d24;
+  --hp-deep: #102d24;
+  --hp-text: #3e574a;
+  --hp-muted: #4b6356;
+  --hp-line: #d6e2d6;
+  --hp-accent: #146b40;
+  --hp-brand: #1a9e5c;
+  --hp-button: #146b40;
+  --hp-button-hover: #0e5733;
+  --hp-button-ink: #ffffff;
+  --hp-soft: #e4f1e4;
+  --hp-card: #eff5ee;
+  --hp-card-alt: #f6f5ee;
+  --hp-stage: #14533a;
+  --hp-stage-ink: #d8f2de;
+  --hp-lime: #d8f3c0;
+  --hp-lime-hover: #eeffdf;
+  --hp-night: #0f1f17;
+  --hp-night-card: #192d22;
+  --hp-night-pro: #1c3828;
+  --hp-night-line: #395548;
+  --hp-night-rule: #436050;
+  --hp-night-text: #bfd2c3;
+  --hp-night-strong: #eef8ee;
+  --hp-bar: #0f3f2d;
+  --hp-final: #174831;
+  --hp-focus: #237b4e;
 }
 
 .dark {
@@ -113,6 +175,26 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  /* Homepage design, dark */
+  --hp-page: #102019;
+  --hp-surface: #152a21;
+  --hp-hero: #142b22;
+  --hp-ink: #edf7ee;
+  --hp-text: #c2d5c6;
+  --hp-muted: #a9c2b1;
+  --hp-line: #365043;
+  --hp-accent: #8bdfaa;
+  --hp-button: #bdeab4;
+  --hp-button-hover: #d8f3c0;
+  --hp-button-ink: #102d24;
+  --hp-soft: #223e30;
+  --hp-card: #1b3228;
+  --hp-card-alt: #26382e;
+  --hp-stage: #19553e;
+  --hp-stage-ink: #e0f3e5;
+  --hp-night: #0b1712;
+  --hp-bar: #0c1e16;
+  --hp-focus: #9ae6b9;
 }
 
 @layer base {
@@ -569,5 +651,144 @@
   .blog-content th,
   .blog-content td {
     padding: 0.5rem 0.625rem;
+  }
+}
+
+/* ─── Marketing homepage design ──────────────────────────── */
+
+@utility hp-shell {
+  width: min(1240px, calc(100% - 104px));
+  margin-inline: auto;
+  @media (max-width: 930px) {
+    width: calc(100% - 64px);
+  }
+  @media (max-width: 690px) {
+    width: calc(100% - 36px);
+  }
+  @media (max-width: 360px) {
+    width: calc(100% - 28px);
+  }
+}
+@utility hp-focus {
+  &:focus-visible,
+  & :focus-visible {
+    outline: 3px solid var(--hp-focus);
+    outline-offset: 4px;
+  }
+}
+/* Dark surfaces use a light focus ring in both themes */
+@utility hp-focus-night {
+  &:focus-visible,
+  & :focus-visible {
+    outline-color: #c4edb0;
+  }
+}
+@utility hp-eyebrow {
+  display: inline-block;
+  color: var(--hp-accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.125em;
+  line-height: 1.45;
+  text-transform: uppercase;
+}
+@utility hp-h1 {
+  font-size: clamp(49px, 4.2vw, 66px);
+  font-weight: 800;
+  line-height: 1.065;
+  letter-spacing: -0.058em;
+  @media (max-width: 1140px) {
+    font-size: clamp(43px, 4.65vw, 56px);
+  }
+  @media (max-width: 930px) {
+    font-size: clamp(34px, 4.6vw, 44px);
+  }
+  @media (max-width: 690px) {
+    font-size: clamp(35px, 10.5vw, 56px);
+  }
+  @media (max-width: 360px) {
+    font-size: 35px;
+  }
+}
+@utility hp-h2 {
+  font-size: clamp(37px, 3.75vw, 56px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.048em;
+  @media (max-width: 690px) {
+    font-size: clamp(33px, 9.5vw, 47px);
+  }
+}
+@utility hp-h3 {
+  font-size: clamp(22px, 2vw, 30px);
+  font-weight: 800;
+  line-height: 1.14;
+  letter-spacing: -0.048em;
+}
+@utility hp-btn {
+  display: inline-flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 10px;
+  padding-inline: 18px;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    background-color 0.17s ease,
+    color 0.17s ease;
+  @media (max-width: 690px) {
+    min-height: 48px;
+  }
+}
+/* Hero stage: neutral frames on a green grid */
+@utility hp-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--hp-stage);
+  background-image:
+    linear-gradient(#dcffe114 1px, transparent 1px),
+    linear-gradient(90deg, #dcffe114 1px, transparent 1px);
+  background-size: 36px 36px;
+  &::before {
+    content: "";
+    position: absolute;
+    width: 77%;
+    aspect-ratio: 1;
+    right: -22%;
+    top: -16%;
+    border-radius: 50%;
+    border: 1px solid #e1ffd53b;
+    box-shadow:
+      0 0 0 32px #e1ffd511,
+      0 0 0 66px #e1ffd50c;
+  }
+  @media (max-width: 690px) {
+    background-size: 29px 29px;
+  }
+}
+@utility hp-browser {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #f0f7ef80;
+  border-radius: 11px;
+  box-shadow: 0 18px 32px #061a13aa;
+}
+@utility hp-phone {
+  overflow: hidden;
+  background: #10241c;
+  border: 1px solid #6c8d79;
+  padding: 4px;
+  border-radius: clamp(14px, 1.9vw, 26px);
+  box-shadow: 0 14px 32px #071a1570;
+}
+@utility hp-summary-reset {
+  list-style: none;
+  &::-webkit-details-marker {
+    display: none;
   }
 }

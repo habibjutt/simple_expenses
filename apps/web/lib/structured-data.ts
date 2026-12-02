@@ -1,3 +1,4 @@
+import { PRICES } from "@/lib/pricing";
 import {
   SITE_URL,
   SITE_NAME,
@@ -53,11 +54,10 @@ export function websiteSchema() {
   };
 }
 
-// Keep in sync with the monthly prices shown in components/PricingSection.tsx.
 const PLAN_OFFERS = [
   { name: "Starter", price: "0" },
-  { name: "Pro", price: "9.99" },
-  { name: "Premium", price: "29" },
+  { name: "Pro", price: PRICES.pro.monthly },
+  { name: "Premium", price: PRICES.premium.monthly },
 ];
 
 export function softwareApplicationSchema() {

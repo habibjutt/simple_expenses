@@ -113,6 +113,12 @@ On a fresh mobile-only user, check each of these:
 4. **App Store Connect / Google Play:** create the Pro subscription products and link them to the "Simple Expenses Pro" entitlement in RevenueCat. Set `EXPO_PUBLIC_REVENUECAT_API_KEY` for the builds.
 5. **Build:** run `eas build --profile production` for both platforms. This must be a new binary, because of the Phase 5 native modules.
 
+6. **Homepage launch switch:** on launch day, open `apps/web/lib/launch.ts`.
+   - Set `LAUNCH_STATE` to `"live"`. If only one store is live, use `"ios-only"` or `"android-only"`.
+   - Fill in `IOS_URL` and `ANDROID_URL`.
+   - The banner, hero badge, app section, app FAQs and final call to action all update from this file.
+   - Add the official store badges only after the listings are live, and follow each store's badge guidelines.
+
 ## 4. Deploying the web app
 
 Follow "Release steps" in the plan. In short:
