@@ -416,6 +416,14 @@
     opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
     transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
 }
+/* Horizontal slide-ins push the page wider than a phone screen before they
+   settle, so slide up instead on small screens. */
+@media (max-width: 640px) {
+  .se-reveal-left,
+  .se-reveal-right {
+    transform: translateY(16px);
+  }
+}
 .se-reveal-right.in-view {
   opacity: 1;
   transform: translateX(0);
@@ -607,7 +615,10 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  overflow: hidden;
+  /* Wide tables scroll inside themselves instead of widening the page. */
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
   margin: 1.75rem 0;
   font-size: 0.9375rem;
   border: 1px solid var(--border);
@@ -640,12 +651,9 @@
 .blog-content td p {
   margin: 0;
 }
-/* On phones, let wide tables scroll sideways instead of pushing the page
-   wider. */
+/* Tighter tables on phones. */
 @media (max-width: 640px) {
   .blog-content table {
-    display: block;
-    overflow-x: auto;
     font-size: 0.875rem;
   }
   .blog-content th,

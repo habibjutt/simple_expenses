@@ -96,7 +96,7 @@ const FAQS = [
   {
     icon: Landmark,
     q: "How Many Bank Accounts Can I Add to Fixpenses?",
-    a: "There's no limit, you can add as many accounts as you actually use. Each one gets its own space on your dashboard, so adding more accounts never mixes up your balances or transaction history.",
+    a: "On Pro and Premium there's no limit, so you can add every account you actually use. The free Starter plan includes one account. Each one gets its own space on your dashboard, so adding more accounts never mixes up your balances or transaction history.",
   },
   {
     icon: KeyRound,
@@ -232,8 +232,8 @@ export default function BankAccountsPage() {
                 Add Every Bank Account and See Your Full Cash Position
               </h2>
               <p className="text-muted-foreground leading-relaxed">
-                Adding an account takes seconds, and there&apos;s no limit on
-                how many you can add, whether you bank with one
+                Adding an account takes seconds, and Pro and Premium have no
+                limit on how many you can add, whether you bank with one
                 institution or several across the UAE. Each account gets its
                 own space on your dashboard, so you always know which balance
                 belongs to which account.

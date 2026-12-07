@@ -20,7 +20,7 @@ export const FEATURE_LINKS = [
     label: "Budgets & Spending Limits",
     icon: Target,
     description:
-      "Set monthly spending limits per category and get instant alerts before you overspend.",
+      "Set monthly spending limits per category and see a warning at 80% before you overspend.",
   },
   {
     href: "/features/expense-reports-analytics",

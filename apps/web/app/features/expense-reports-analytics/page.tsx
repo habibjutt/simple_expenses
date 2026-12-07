@@ -40,7 +40,7 @@ import { breadcrumbSchema } from "@/lib/structured-data";
 export const metadata: Metadata = {
   title: "Spending Analytics & Budget Reports for the UAE",
   description:
-    "Stop guessing where your salary goes. Fixpenses break down your spending by day and month, so overspending shows up before the bill does.",
+    "Stop guessing where your salary goes. Fixpenses breaks down your spending by day and month, so overspending shows up before the bill does.",
   keywords: [
     "expense reports UAE",
     "spending analytics UAE",
@@ -58,14 +58,14 @@ export const metadata: Metadata = {
     images: [DEFAULT_OG_IMAGE],
     title: "Spending Analytics & Budget Reports for the UAE | Fixpenses",
     description:
-      "Stop guessing where your salary goes. Fixpenses break down your spending by day and month, so overspending shows up before the bill does.",
+      "Stop guessing where your salary goes. Fixpenses breaks down your spending by day and month, so overspending shows up before the bill does.",
     url: `${SITE_URL}/features/expense-reports-analytics`,
   },
 };
 
 const REPORT_FLOW = [
   { icon: Receipt, label: "Transaction logged" },
-  { icon: Tags, label: "Categorized automatically" },
+  { icon: Tags, label: "Grouped by your categories" },
   { icon: BarChart2, label: "Charted in real time" },
   { icon: Sparkles, label: "Ready to act on" },
 ];
@@ -91,7 +91,7 @@ const SWITCH_REASONS = [
   {
     icon: RefreshCw,
     title: "Always Current, Never Stale",
-    desc: "Every chart updates the moment a transaction lands — no refresh, no export, no rebuild.",
+    desc: "Every chart updates the moment you log a transaction — no refresh, no export, no rebuild.",
   },
 ];
 
@@ -128,7 +128,7 @@ const DAILY_USE = [
   {
     icon: FileText,
     title: "Export a Clean Report Whenever You Need One",
-    desc: "Sharing your numbers with an accountant or a partner shouldn't mean rebuilding a spreadsheet. Fixpenses exports a clean report straight from your real data, ready to send as-is.",
+    desc: "Sharing your numbers with an accountant or a partner shouldn't mean rebuilding a spreadsheet. On the Premium plan, Fixpenses exports a clean report straight from your real data, ready to send as-is.",
   },
   {
     icon: RefreshCw,
@@ -185,7 +185,7 @@ const TRACKABLES = [
   {
     icon: PieChart,
     title: "Category Breakdowns",
-    desc: "See exactly how your spending splits across every category, updated the moment a transaction happens.",
+    desc: "See exactly how your spending splits across every category, updated the moment you log a transaction.",
   },
   {
     icon: TrendingUp,
@@ -209,7 +209,7 @@ const REPORT_TIERS = [
     icon: CalendarDays,
     title: "Daily Spending Report",
     tagline: "Ready the moment you open the app",
-    desc: "Open the app and your day's spending is already sorted by category — no manual entry. Catching a pattern on day three beats catching it on day thirty.",
+    desc: "Log an expense once and it's already sorted into the category you picked, with no spreadsheet to update. Catching a pattern on day three beats catching it on day thirty.",
   },
   {
     icon: CalendarCheck,
@@ -309,7 +309,7 @@ export default function ExpenseReportsAnalyticsPage() {
               </span>
             </h1>
             <p className="se-hero-desc text-lg text-muted-foreground leading-relaxed max-w-xl mx-auto">
-              Every transaction becomes a chart the moment it happens.
+              Every transaction becomes a chart the moment you log it.
               Fixpenses turns your spending into clear, live reports — no
               spreadsheets, no exporting, no waiting for month-end.
             </p>
@@ -373,8 +373,8 @@ export default function ExpenseReportsAnalyticsPage() {
             <AnimateOnScroll type="fade-up">
               <p className="text-xl sm:text-2xl font-semibold text-foreground leading-snug">
                 Stop rebuilding the same spreadsheet every month. Fixpenses
-                charts every transaction the moment it lands, breaks it down
-                by category automatically, and keeps your reports{" "}
+                charts every transaction the moment you log it, groups it by
+                the category you chose, and keeps your reports{" "}
                 <span className="text-[#1a9e5c]">always current</span> — not
                 just accurate on the day you built them.
               </p>

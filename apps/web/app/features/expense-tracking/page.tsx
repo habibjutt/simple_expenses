@@ -135,8 +135,8 @@ const PILLARS = [
   },
   {
     icon: FileText,
-    title: "Export Anytime",
-    desc: "Download your transactions as a CSV whenever you need them for a spreadsheet, a loan application or your own records.",
+    title: "Export Anytime on Premium",
+    desc: "On the Premium plan, download your transactions as a CSV whenever you need them for a spreadsheet, a loan application or your own records.",
   },
   {
     icon: ShieldCheck,
