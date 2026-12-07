@@ -192,8 +192,9 @@ export default function CreditCardsPage() {
                 Add Every Card and See Your Full Credit Picture in Fixpenses
               </h2>
               <p className="text-muted-foreground leading-relaxed">
-                There&apos;s no limit on how many cards you can add, so
-                whether you carry one card or five, Fixpenses treat them all
+                Pro and Premium have no limit on how many cards you can add
+                (the free Starter plan includes one), so whether you carry one
+                card or five, Fixpenses treats them all
                 the same way. Give each card a name you&apos;ll recognize,
                 and it shows up on your dashboard right next to the others.
               </p>
@@ -285,7 +286,7 @@ export default function CreditCardsPage() {
                 <p className="text-muted-foreground leading-relaxed">
                   Checking your available balance across multiple cards
                   usually means opening each bank&apos;s app one at a time.
-                  Fixpenses show your balance and credit limit for every card
+                  Fixpenses shows your balance and credit limit for every card
                   in one place, updated as your spending changes.
                 </p>
                 <p className="text-muted-foreground leading-relaxed">

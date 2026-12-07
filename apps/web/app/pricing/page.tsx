@@ -100,7 +100,7 @@ const COMPARISON: Array<{
   {
     group: "Access & support",
     rows: [
-      { label: "Web & mobile apps", cells: [true, true, true] },
+      { label: "Web app (iPhone & Android coming soon)", cells: [true, true, true] },
       { label: "Email support", cells: [true, true, true] },
     ],
   },
@@ -145,7 +145,7 @@ const FAQ = [
   },
   {
     q: "Do you take card payments securely?",
-    a: "Payments are handled by Stripe. Fixpenses never sees or stores your card number. Mobile subscriptions purchased in the iOS or Android app are billed through Apple or Google instead.",
+    a: "Payments are handled by Stripe. Fixpenses never sees or stores your card number. Once the iOS and Android apps launch, subscriptions bought in those apps will be billed through Apple or Google instead.",
   },
 ];
 
@@ -215,7 +215,7 @@ export default function PricingPage() {
             </p>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-border">
+          <div className="relative overflow-x-auto rounded-2xl border border-border">
             <table className="w-full min-w-[640px] border-collapse text-left">
               <caption className="sr-only">
                 Feature and limit comparison across the Starter, Pro and Premium
