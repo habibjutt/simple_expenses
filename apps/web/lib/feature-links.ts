@@ -48,6 +48,6 @@ export const FEATURE_LINKS = [
     label: "Bank Account Management",
     icon: Building2,
     description:
-      "Connect multiple bank accounts and keep a real-time view of your total available balance.",
+      "Add all your bank accounts and see your total available balance in one place, with no bank login.",
   },
 ];

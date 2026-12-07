@@ -5,24 +5,15 @@ import {
   CheckCircle2,
   XCircle,
   Receipt,
-  ScanLine,
   Tags,
   CreditCard,
   MapPin,
   TrendingUp,
-  FileCheck2,
   Smartphone,
   Clock,
-  Camera,
-  Zap,
-  BellRing,
-  Sparkles,
-  Link2,
   RefreshCw,
-  Workflow,
   ShieldCheck,
   FileText,
-  Users,
   Repeat,
   Quote,
 } from "lucide-react";
@@ -35,9 +26,9 @@ import JsonLd from "@/components/JsonLd";
 import { breadcrumbSchema } from "@/lib/structured-data";
 
 export const metadata: Metadata = {
-  title: "Expense Tracking Software for the UAE",
+  title: "Expense Tracking App for the UAE",
   description:
-    "Stop chasing receipts and spreadsheets. Fixpenses automates expense tracking for UAE teams with real-time visibility and instant VAT compliance.",
+    "Log every expense in seconds, sort it into categories and see where your money goes, in AED or 17 other currencies. No bank login required. Free to start.",
   keywords: [
     "expense tracking UAE",
     "track spending UAE",
@@ -45,56 +36,56 @@ export const metadata: Metadata = {
     "installment tracking UAE",
     "dirham expense log",
     "category expense tracker",
-    "automated expense tracking UAE",
-    "VAT ready expense software",
+    "manual expense tracker UAE",
+    "expense tracker without bank login",
   ],
   alternates: {
     canonical: `${SITE_URL}/features/expense-tracking`,
   },
   openGraph: {
     images: [DEFAULT_OG_IMAGE],
-    title: "Expense Tracking Software for the UAE | Fixpenses",
+    title: "Expense Tracking App for the UAE | Fixpenses",
     description:
-      "Stop chasing receipts and spreadsheets. Fixpenses automates expense tracking for UAE teams with real-time visibility and instant VAT compliance.",
+      "Log every expense in seconds, sort it into categories and see where your money goes, in AED or 17 other currencies. No bank login required. Free to start.",
     url: `${SITE_URL}/features/expense-tracking`,
   },
 };
 
 const CAPTURE_FLOW = [
   { icon: Receipt, label: "Purchase happens" },
-  { icon: ScanLine, label: "Captured instantly" },
-  { icon: Tags, label: "Categorized automatically" },
-  { icon: CreditCard, label: "Matched to card or account" },
+  { icon: Smartphone, label: "Logged in a few taps" },
+  { icon: Tags, label: "Sorted into your category" },
+  { icon: CreditCard, label: "Linked to its card or account" },
 ];
 
 const MANUAL_PAINS = [
-  "Hours lost every month chasing missing receipts",
-  "Entries that don't match, corrected by hand",
-  "The real cost stays hidden until month-end",
+  "A spreadsheet you stop updating by day three",
+  "Card and bank spending scattered across different apps",
+  "The real total stays hidden until month-end",
 ];
 
 const FIXPENSES_WINS = [
-  "Snap a photo — it's categorized instantly",
-  "Matched and ready for reporting in seconds",
-  "Finance reviews numbers, not receipts",
+  "Log an expense in a few taps, right after you pay",
+  "Every entry tied to its card, account and category",
+  "This month's total is there whenever you open the app",
 ];
 
 const SWITCH_REASONS = [
   {
-    icon: FileCheck2,
-    title: "VAT Compliance",
-    desc: "Every transaction stays FTA-ready by default — no scrambling before an audit.",
+    icon: CreditCard,
+    title: "Built Around Credit Cards",
+    desc: "Card spending is grouped by statement cycle, so you can see what lands on each bill and when it's due.",
     big: true,
   },
   {
-    icon: MapPin,
-    title: "Multi-Emirate Visibility",
-    desc: "Real-time visibility across every location your team operates in.",
+    icon: Repeat,
+    title: "Installments & Recurring Bills",
+    desc: "Split a purchase into monthly installments or mark a bill as recurring, and each payment is logged for you.",
   },
   {
     icon: TrendingUp,
-    title: "Scales With Growth",
-    desc: "Grows with your headcount without adding extra admin work.",
+    title: "AED First, 17 More Currencies",
+    desc: "Keep each card and account in AED, USD, INR, PKR, the GCC currencies and more.",
   },
 ];
 
@@ -102,76 +93,76 @@ const DAILY_USE = [
   {
     icon: Clock,
     title: "Log Daily Spend in Seconds, Not Spreadsheets",
-    desc: "Typing expenses into a spreadsheet at the end of the day is where most tracking falls apart. Fixpenses cuts that down to a few taps. Open the app, enter the amount, and it's logged, categorized, and synced before you've even left the counter.",
+    desc: "Typing expenses into a spreadsheet at the end of the day is where most tracking falls apart. Fixpenses cuts that down to a few taps: enter the amount, pick a category and the card or account you paid with, and it's saved.",
   },
   {
-    icon: Camera,
-    title: "Capture & Upload Receipts On the Go",
-    desc: "Paper receipts get lost, faded, or forgotten in a pocket. With Fixpenses, snap a photo the moment you get the receipt and it's stored, matched to the right expense, and ready for reporting instantly, so nothing slips through by month-end.",
+    icon: Tags,
+    title: "Your Categories, Your Way",
+    desc: "Start with ready-made categories for groceries, dining, transport and bills, then add or rename your own, so every expense lands where you expect to find it.",
   },
   {
-    icon: Zap,
-    title: "Automate Your Expense Tracking in Real Time",
-    desc: "Waiting until month-end to see where the money went is too late to fix anything. Fixpenses tracks spend as it happens, categorizes it automatically, and connects straight to your existing accounts, so your numbers are always current and always accurate.",
+    icon: CreditCard,
+    title: "Linked to the Right Card or Account",
+    desc: "Attach each expense to the credit card or bank account it came from, so your balances, card bills and budgets all stay in step with what you've spent.",
   },
   {
-    icon: BellRing,
-    title: "Get Real-Time Spend Visibility & Instant Alerts",
-    desc: "See spend the moment it happens instead of waiting for a report. Fixpenses sends instant alerts when a transaction comes in, so nothing catches your finance team off guard and budget limits stay in check before they're crossed.",
+    icon: Repeat,
+    title: "Recurring Expenses Log Themselves",
+    desc: "Mark rent, subscriptions or school fees as recurring, and Fixpenses adds each payment on schedule, so a renewal never slips past unnoticed.",
   },
   {
-    icon: Sparkles,
-    title: "Let Automation Categorize Expenses & Match Receipts",
-    desc: "Sorting expenses by hand eats up hours your team could spend on actual finance work. Fixpenses categorizes every transaction automatically and matches it to the right receipt, so nothing needs manual review before it's ready for reporting.",
+    icon: FileText,
+    title: "Installments Without the Mental Math",
+    desc: "Split a purchase into monthly installments and Fixpenses spreads the payments across the right months, so you always know what's still to come.",
   },
   {
-    icon: Link2,
-    title: "Sync Seamlessly With Bank Cards & Accounting Tools",
-    desc: "Fixpenses connects directly to your company cards and accounting software, so expenses flow in without anyone exporting files or re-entering data. Your books stay updated in real time, and reconciliation stops being a month-end scramble.",
+    icon: ShieldCheck,
+    title: "No Bank Login, Ever",
+    desc: "Fixpenses never asks for your banking password. You decide what goes in, which keeps your financial data in your hands.",
   },
 ];
 
 const PILLARS = [
   {
     icon: RefreshCw,
-    title: "Real-Time, Automated Tracking",
-    desc: "Fixpenses tracks every expense the moment it happens and keeps that data accurate without manual checks. Finance teams trust it because the numbers are always current, not reconstructed at month-end from scattered receipts.",
+    title: "Always-Current Totals",
+    desc: "Every expense you log updates your balances, budgets and reports straight away, so your numbers are current, not reconstructed at month-end.",
   },
   {
-    icon: FileCheck2,
-    title: "Built AED & VAT/FTA-Ready",
-    desc: "Every transaction in Fixpenses is recorded in AED and structured to meet FTA requirements from the start. There's no extra setup or workaround needed to make your records audit-ready.",
+    icon: TrendingUp,
+    title: "Built for AED & 17 More Currencies",
+    desc: "AED is the default, and each card or account can use any of 17 other currencies, so expat money that moves between countries still adds up.",
   },
   {
-    icon: Workflow,
-    title: "Integrates With Your Accounting Stack",
-    desc: "Fixpenses connects directly with the accounting tools your finance team already uses. Expenses sync automatically, so nothing needs to be exported, reformatted, or entered twice.",
+    icon: FileText,
+    title: "Export Anytime",
+    desc: "Download your transactions as a CSV whenever you need them for a spreadsheet, a loan application or your own records.",
   },
   {
     icon: ShieldCheck,
-    title: "Secure, Cloud-Based & Built to Scale",
-    desc: "Your data stays protected in the cloud, accessible whenever your team needs it and secure from anyone who shouldn't see it. As your business grows, Fixpenses grows with it — no migrations, no rebuilding later.",
+    title: "Private & Secure",
+    desc: "Your data stays protected in the cloud and available from any browser. No bank credentials are ever stored, because none are ever asked for.",
   },
 ];
 
 const STEPS = [
   {
     number: "01",
-    icon: Link2,
-    title: "Connect Your Cards & Accounting Tools",
-    desc: "Link your company cards and accounting software to Fixpenses in a few clicks. Once connected, transactions start flowing in automatically, no manual imports needed.",
+    icon: CreditCard,
+    title: "Add Your Cards & Accounts",
+    desc: "Add the credit cards and bank accounts you use, with their balances and statement dates. It takes a couple of minutes and no bank login.",
   },
   {
     number: "02",
-    icon: Sparkles,
-    title: "Let Expenses Track & Categorize Themselves",
-    desc: "Every transaction gets captured and sorted into the right category the moment it happens. Your team doesn't lift a finger, and your finance department gets clean, organized data without asking for it.",
+    icon: Tags,
+    title: "Log Expenses as You Spend",
+    desc: "Enter each purchase in a few taps and pick its category. Recurring bills and installments are added for you on schedule.",
   },
   {
     number: "03",
     icon: CheckCircle2,
-    title: "Approve, Report & Reconcile in Real Time",
-    desc: "Managers approve expenses as they come in, reports build themselves, and reconciliation happens continuously instead of piling up at month-end. Your books stay current every single day.",
+    title: "See Where Your Money Goes",
+    desc: "Your dashboard, budgets and reports update as you log, so you always know what you've spent, what's due and what's left.",
   },
 ];
 
@@ -179,22 +170,22 @@ const TRACKABLES = [
   {
     icon: FileText,
     title: "Detailed Expense Records & Reports",
-    desc: "Every expense is logged with full detail and ready to turn into a report whenever you need one. No pulling numbers together manually before a review or audit.",
+    desc: "Every expense is saved with its date, category, amount and payment method, ready to filter, chart or export whenever you need it.",
+  },
+  {
+    icon: CreditCard,
+    title: "Credit Card Spending & Bills",
+    desc: "See what's on each card this cycle, when the bill is due and what you've already paid off.",
   },
   {
     icon: Receipt,
-    title: "Receipts & Supporting Documentation",
-    desc: "Receipts and supporting documents are stored alongside every transaction, matched automatically and ready to pull up whenever finance needs proof for a claim or audit.",
-  },
-  {
-    icon: Users,
-    title: "Team & Departmental Spend",
-    desc: "See exactly what each team or department is spending without chasing individual reports. Fixpenses breaks it down automatically, so budget owners always know where they stand.",
+    title: "Installment Plans",
+    desc: "Track 0% and bank installment plans month by month, right up to the last payment.",
   },
   {
     icon: Repeat,
-    title: "Recurring & SaaS Subscriptions",
-    desc: "Fixpenses keeps track of every recurring charge and SaaS subscription automatically, so nothing renews unnoticed and your team always knows what's actually being paid for each month.",
+    title: "Recurring Bills & Subscriptions",
+    desc: "Rent, utilities and subscriptions are logged on schedule, so nothing renews unnoticed and you always know what you're paying for each month.",
   },
 ];
 
@@ -234,9 +225,9 @@ export default function ExpenseTrackingPage() {
               </span>
             </h1>
             <p className="se-hero-desc text-lg text-muted-foreground leading-relaxed max-w-xl mx-auto">
-              Stop chasing receipts. Fixpenses tracks every expense
-              automatically, so your team can focus on running the business
-              instead of building spreadsheets.
+              Stop guessing where your money went. Log every expense in a
+              few taps and see your spending by category, card and account,
+              in AED.
             </p>
             <div className="se-hero-btns flex flex-col sm:flex-row gap-3 justify-center pt-2">
               <Button
@@ -266,12 +257,11 @@ export default function ExpenseTrackingPage() {
             <Quote className="w-8 h-8 text-[#1a9e5c]/20 mx-auto mb-2" />
             <AnimateOnScroll type="fade-up">
               <p className="text-xl sm:text-2xl font-semibold text-foreground leading-snug">
-                Stop chasing receipts and fixing spreadsheet errors every
-                month-end. Fixpenses captures every expense automatically the
-                moment it happens, sorts it into the right category, and
-                keeps your records{" "}
-                <span className="text-[#1a9e5c]">VAT-ready</span> without
-                anyone typing a single entry.
+                Stop rebuilding your month from bank statements. Log each
+                expense as you pay, and Fixpenses sorts it by category, ties
+                it to the right card or account, and keeps your totals
+                current,{" "}
+                <span className="text-[#1a9e5c]">without a bank login</span>.
               </p>
             </AnimateOnScroll>
           </div>
@@ -285,13 +275,12 @@ export default function ExpenseTrackingPage() {
                 What Is Expense Tracking Software?
               </h2>
               <p className="text-muted-foreground leading-relaxed">
-                Fixpenses replaces manual expense logging with one automated
-                system built for how UAE businesses actually work. Every
-                purchase, from a taxi ride to a client dinner, gets captured,
-                categorized, and matched to the right card or account in real
-                time. No spreadsheets, no manual approvals stuck in
-                someone&apos;s inbox, no end-of-month scramble to figure out
-                where the money
+                Fixpenses replaces scattered notes and spreadsheets with one
+                simple place to log what you spend. Every purchase, from a
+                taxi ride to a grocery run, is entered in seconds, sorted
+                into a category and linked to the card or account you paid
+                with. No spreadsheets to maintain, no bank login to hand
+                over, no end-of-month scramble to figure out where the money
                 went.
               </p>
             </AnimateOnScroll>
@@ -329,13 +318,11 @@ export default function ExpenseTrackingPage() {
                 Digital vs. Manual Expense Tracking: Which Costs You More?
               </h2>
               <p className="text-muted-foreground leading-relaxed">
-                Spreadsheets look free until you count the hours your team
-                spends chasing missing receipts and correcting entries that
-                do not match. Fixpenses removes that cost entirely — snap a
-                photo of a receipt and it&apos;s categorized, matched, and
-                ready
-                for reporting in seconds, so your finance team spends time
-                reviewing numbers instead of hunting for them.
+                Spreadsheets look free until you count the evenings spent
+                reconciling them. Fixpenses removes that cost: log a purchase
+                in a few taps and it&apos;s categorized, linked to its card or
+                account and counted in your reports straight away, so you
+                spend time reviewing numbers instead of hunting for them.
               </p>
             </AnimateOnScroll>
 
@@ -390,12 +377,12 @@ export default function ExpenseTrackingPage() {
             className="text-center max-w-2xl mx-auto space-y-4 mb-6"
           >
             <h2 className="text-2xl sm:text-3xl font-bold text-foreground">
-              Why UAE Businesses Are Switching to Automated Systems
+              Built for How Money Works in the UAE
             </h2>
             <p className="text-muted-foreground leading-relaxed">
-              VAT compliance, multi-emirate teams, and fast headcount growth
-              are the three reasons most UAE businesses outgrow manual
-              tracking.
+              Credit card cycles, installment plans and more than one
+              currency are the three things generic expense trackers handle
+              badly. Fixpenses is built around them.
             </p>
           </AnimateOnScroll>
 
@@ -442,25 +429,25 @@ export default function ExpenseTrackingPage() {
                     Track Every Expense, Anytime, Anywhere
                   </h2>
                   <p className="text-muted-foreground leading-relaxed">
-                    Your team doesn&apos;t sit at one desk, and your expense
-                    tracking shouldn&apos;t either. Fixpenses works from any
-                    phone, so spend gets logged the moment it happens,
-                    whether someone&apos;s at a client site in Dubai or
-                    grabbing lunch between meetings in Abu Dhabi. No more
-                    waiting
-                    until Friday to remember what was spent on Monday.
+                    You don&apos;t spend money at one desk, and your expense
+                    tracking shouldn&apos;t live on one either. Fixpenses runs
+                    in any browser, including the one on your phone, so
+                    spending gets logged the moment it happens, whether
+                    you&apos;re at a mall in Dubai or grabbing lunch in Abu
+                    Dhabi. No more waiting until Friday to remember what was
+                    spent on Monday.
                   </p>
                 </div>
                 <div className="space-y-3">
                   <h3 className="text-lg font-bold text-foreground">
-                    Mobile Expense Tracking Built for Teams & Individuals
+                    Built for Your Own Everyday Spending
                   </h3>
                   <p className="text-muted-foreground leading-relaxed">
-                    Fixpenses works the same way whether it&apos;s one person
-                    tracking their own spend or a full team spread across
-                    departments. Employees log expenses from their phones in
-                    real time, and managers see it all update instantly
-                    without asking for a status update.
+                    Fixpenses is made for one person keeping track of their
+                    own money: salary in, then rent, card bills and everyday
+                    spending out. Everything you log shows up on your
+                    dashboard straight away. Native iPhone and Android apps
+                    are coming soon.
                   </p>
                 </div>
               </AnimateOnScroll>
@@ -472,13 +459,13 @@ export default function ExpenseTrackingPage() {
                     <div className="bg-[#1a9e5c] px-4 py-3 flex items-center gap-2">
                       <Smartphone className="w-4 h-4 text-white" />
                       <span className="text-white text-xs font-semibold">
-                        Live team activity
+                        Today&apos;s spending
                       </span>
                     </div>
                     <div className="p-4 space-y-3">
                       {[
-                        { city: "Dubai", note: "Client dinner logged" },
-                        { city: "Abu Dhabi", note: "Taxi expense synced" },
+                        { city: "Dubai", note: "Dinner logged · Dining" },
+                        { city: "Abu Dhabi", note: "Taxi logged · Transport" },
                       ].map(({ city, note }) => (
                         <div
                           key={city}
@@ -501,7 +488,7 @@ export default function ExpenseTrackingPage() {
                       ))}
                       <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#1a9e5c] pt-1">
                         <RefreshCw className="w-3 h-3" />
-                        Syncing in real time
+                        Totals updated
                       </div>
                     </div>
                   </div>
@@ -521,7 +508,7 @@ export default function ExpenseTrackingPage() {
               Built for daily use
             </span>
             <h2 className="text-2xl sm:text-3xl font-bold text-foreground">
-              Automation That Never Sleeps
+              Small Habits, Accurate Numbers
             </h2>
           </AnimateOnScroll>
 
@@ -558,10 +545,10 @@ export default function ExpenseTrackingPage() {
                 Why UAE People Choose Our Expense Management Software
               </h2>
               <p className="text-muted-foreground leading-relaxed">
-                Businesses across the UAE pick Fixpenses because it&apos;s
-                built for how they actually work, not adapted from a generic
-                global tool. From VAT compliance to local banking, every
-                part of it fits the way UAE finance teams operate.
+                People across the UAE pick Fixpenses because it&apos;s built
+                for how money works here, not adapted from a generic global
+                tool: AED by default, credit card due dates up front, and
+                installments treated as part of everyday life.
               </p>
             </AnimateOnScroll>
 
@@ -596,9 +583,9 @@ export default function ExpenseTrackingPage() {
               How Our Expense Tracking System Works
             </h2>
             <p className="text-muted-foreground leading-relaxed">
-              Getting started with Fixpenses takes three simple steps, and
-              your team is up and running the same day. No lengthy
-              onboarding, no complicated setup.
+              Getting started with Fixpenses takes three simple steps and a
+              few minutes. No lengthy onboarding, no bank connection to set
+              up.
             </p>
           </AnimateOnScroll>
 
@@ -638,9 +625,9 @@ export default function ExpenseTrackingPage() {
                 Everything You Can Track With Our Software
               </h2>
               <p className="text-white/70 leading-relaxed">
-                Fixpenses gives you one system to track every kind of
-                business expense, so nothing gets missed and nothing needs a
-                separate spreadsheet.
+                Fixpenses gives you one place to track every kind of
+                expense, so nothing gets missed and nothing needs a separate
+                spreadsheet.
               </p>
             </AnimateOnScroll>
 

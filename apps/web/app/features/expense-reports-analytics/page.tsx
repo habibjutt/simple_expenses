@@ -164,14 +164,14 @@ const STEPS = [
   {
     number: "01",
     icon: Receipt,
-    title: "Log or Connect Your Transactions",
-    desc: "Track expenses manually or connect your cards and accounts. Either way, every transaction feeds straight into your reports.",
+    title: "Log Your Transactions",
+    desc: "Add each expense in a few taps and link it to its card or account. Every transaction feeds straight into your reports.",
   },
   {
     number: "02",
     icon: BarChart2,
     title: "Watch Your Reports Build Themselves",
-    desc: "Category breakdowns, trend charts, and monthly summaries update automatically — no formulas, no manual entry, no waiting.",
+    desc: "Category breakdowns, trend charts, and monthly summaries update automatically as you log — no formulas, no waiting.",
   },
   {
     number: "03",
@@ -240,8 +240,8 @@ const DIRHAM_SOURCES = [
 const REPORT_FAQS = [
   {
     icon: RefreshCw,
-    q: "How Does Fixpenses Track My Daily And Monthly Expenses Automatically?",
-    a: "Fixpenses logs each transaction as it happens and sorts it into a category, so your daily report is ready without any manual entry. At the end of the month, those daily entries roll up into a full monthly summary. You just check the app — there's no spreadsheet to build.",
+    q: "How Does Fixpenses Turn My Daily Expenses Into Monthly Reports?",
+    a: "You log each transaction as it happens and pick its category, and Fixpenses does the rest, so your daily view is ready without any spreadsheet work. At the end of the month, those daily entries roll up into a full monthly summary. You just check the app — there's no spreadsheet to build.",
   },
   {
     icon: CalendarRange,
