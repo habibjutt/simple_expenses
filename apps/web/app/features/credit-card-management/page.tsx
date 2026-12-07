@@ -25,7 +25,7 @@ import { breadcrumbSchema } from "@/lib/structured-data";
 export const metadata: Metadata = {
   title: "Track Credit Card Balances, Limits & Due Dates",
   description:
-    "Stop checking multiple banking apps. Fixpenses track balances, due dates, and transactions for all your credit cards. Get automatic invoices, payment reminders. Get today!",
+    "Track balances, due dates and spending for all your credit cards in one place, with a statement each cycle and email reminders before each bill is due.",
   keywords: [
     "credit card tracker UAE",
     "credit card management UAE",
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
     images: [DEFAULT_OG_IMAGE],
     title: "Track Credit Card Balances, Limits & Due Dates | Fixpenses",
     description:
-      "Stop checking multiple banking apps. Fixpenses track balances, due dates, and transactions for all your credit cards. Get automatic invoices, payment reminders. Get today!",
+      "Track balances, due dates and spending for all your credit cards in one place, with a statement each cycle and email reminders before each bill is due.",
     url: `${SITE_URL}/features/credit-card-management`,
   },
 };
@@ -312,7 +312,7 @@ export default function CreditCardsPage() {
               <p className="text-muted-foreground leading-relaxed">
                 Missing a payment date on one card out of several is easy
                 when each bank sends its own notifications on its own
-                schedule. Fixpenses track the bill date and payment date for
+                schedule. Fixpenses tracks the bill date and payment date for
                 every card you add, so you get one consistent set of
                 reminders instead of juggling separate alerts from each bank.
               </p>

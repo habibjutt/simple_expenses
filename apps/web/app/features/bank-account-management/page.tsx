@@ -233,7 +233,7 @@ export default function BankAccountsPage() {
               </h2>
               <p className="text-muted-foreground leading-relaxed">
                 Adding an account takes seconds, and there&apos;s no limit on
-                how many you can connect, whether you bank with one
+                how many you can add, whether you bank with one
                 institution or several across the UAE. Each account gets its
                 own space on your dashboard, so you always know which balance
                 belongs to which account.
@@ -323,7 +323,7 @@ export default function BankAccountsPage() {
                   <RefreshCw className="w-5 h-5 text-[#1a9e5c]" />
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-bold text-foreground">
-                  Track Your Real-Time Balance Across Every Account
+                  Keep an Up-to-Date Balance Across Every Account
                 </h2>
                 <p className="text-muted-foreground leading-relaxed">
                   Checking whether an account balance is actually up to date
@@ -368,7 +368,7 @@ export default function BankAccountsPage() {
               </p>
               <InlineCta
                 href="/signup"
-                label="See your combined net worth update in real time."
+                label="See your combined net worth update as you log."
               />
             </AnimateOnScroll>
 

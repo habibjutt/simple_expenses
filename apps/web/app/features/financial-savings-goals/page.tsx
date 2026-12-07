@@ -27,25 +27,25 @@ import JsonLd from "@/components/JsonLd";
 import { breadcrumbSchema } from "@/lib/structured-data";
 
 export const metadata: Metadata = {
-  title: "Financial Savings Goals, Automated",
+  title: "Financial Savings Goals Tracker for the UAE",
   description:
-    "Stop manually moving money toward your goals. Fixpenses automates your financial savings goals from every UAE payday.",
+    "Set a savings goal in AED, add to it every payday and watch the progress bar fill, with the amount left and days to your deadline in view. Free to start.",
   keywords: [
     "savings goals UAE",
     "financial goals tracker UAE",
     "save money UAE app",
     "target savings AED",
-    "salary automation savings",
-    "monthly savings calculator UAE",
+    "payday savings plan UAE",
+    "savings goal tracker AED",
   ],
   alternates: {
     canonical: `${SITE_URL}/features/financial-savings-goals`,
   },
   openGraph: {
     images: [DEFAULT_OG_IMAGE],
-    title: "Financial Savings Goals, Automated | Fixpenses",
+    title: "Financial Savings Goals Tracker for the UAE | Fixpenses",
     description:
-      "Stop manually moving money toward your goals. Fixpenses automates your financial savings goals from every UAE payday.",
+      "Set a savings goal in AED, add to it every payday and watch the progress bar fill, with the amount left and days to your deadline in view. Free to start.",
     url: `${SITE_URL}/features/financial-savings-goals`,
   },
 };
@@ -57,7 +57,7 @@ const FAQS = [
   },
   {
     q: "Does Fixpenses Move Money Automatically, Or Do I Still Have To Transfer It Myself?",
-    a: "Fixpenses can move a fixed amount from your salary into your goal automatically as soon as your pay lands. If you'd rather add money manually instead, you can do that too, the automation is optional, not required.",
+    a: "You move the money yourself. Fixpenses never connects to your bank, so it can't transfer anything. Once you've put money aside, add the amount to your goal in a couple of taps and your progress updates straight away.",
   },
   {
     q: "Can I Track More Than One Savings Goal At The Same Time?",
@@ -110,8 +110,8 @@ export default function GoalsPage() {
                 <p className="text-lg text-muted-foreground leading-relaxed max-w-xl mx-auto lg:mx-0">
                   Saving money shouldn&apos;t depend on willpower alone.
                   Fixpenses gives you a dedicated space for every savings
-                  goal, tracks each Dirham automatically, and shows your
-                  progress in real time, so you always know where you stand
+                  goal, keeps count of every Dirham you add, and shows your
+                  progress the moment you update it, so you always know where you stand
                   without checking a bank statement.
                 </p>
                 <p className="text-muted-foreground leading-relaxed max-w-xl mx-auto lg:mx-0">
@@ -222,7 +222,7 @@ export default function GoalsPage() {
           </div>
         </section>
 
-        {/* ─── Automate salary ─────────────────────────────────── */}
+        {/* ─── Payday savings habit ────────────────────────────── */}
         <section className="bg-muted/20 border-y border-border">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
             <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
@@ -233,7 +233,7 @@ export default function GoalsPage() {
                 <div className="w-full max-w-sm space-y-3">
                   {[
                     { icon: Banknote, label: "Salary lands", sub: "Payday, every month" },
-                    { icon: Repeat, label: "Auto-transfer runs", sub: "Fixed amount, no reminders" },
+                    { icon: Repeat, label: "You add your contribution", sub: "A couple of taps" },
                     { icon: PiggyBank, label: "Goal balance grows", sub: "Updated instantly" },
                   ].map(({ icon: Icon, label, sub }, i, arr) => (
                     <div key={label}>
@@ -264,20 +264,20 @@ export default function GoalsPage() {
                   <Repeat className="w-5 h-5 text-[#1a9e5c]" />
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-bold text-foreground">
-                  Automate Your Salary Into Savings Without Lifting a Finger
+                  Turn Every Payday Into a Savings Habit
                 </h2>
                 <p className="text-muted-foreground leading-relaxed">
-                  Once your goal is set, Fixpenses can move a fixed amount
-                  from your salary into it automatically, the moment your
-                  pay lands. There&apos;s no reminder to set, no manual
-                  transfer to remember, and no risk of forgetting once a
-                  busy month gets in the way.
+                  Fixpenses never connects to your bank, so it doesn&apos;t
+                  move money for you. What it does is make the habit easy:
+                  when your salary lands, move your savings as usual, then
+                  add the amount to your goal in a couple of taps.
                 </p>
                 <p className="text-muted-foreground leading-relaxed">
-                  Your savings grow on schedule, and your goal gets closer
-                  every payday without you having to think about it. Over a
-                  few months, that consistency adds up faster than saving
-                  whatever happens to be left over at the end of the month.
+                  Your progress bar and remaining amount update straight
+                  away, so you can see your goal get closer every payday.
+                  Over a few months, saving first adds up faster than
+                  saving whatever happens to be left over at the end of the
+                  month.
                 </p>
               </AnimateOnScroll>
             </div>
@@ -338,7 +338,7 @@ export default function GoalsPage() {
           </AnimateOnScroll>
         </section>
 
-        {/* ─── Monthly savings calculator ──────────────────────── */}
+        {/* ─── Distance to goal ─────────────────────────────────── */}
         <section className="bg-muted/20 border-y border-border">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
             <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
@@ -347,22 +347,20 @@ export default function GoalsPage() {
                   <Calculator className="w-5 h-5 text-[#1a9e5c]" />
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-bold text-foreground">
-                  Hit Your Target Faster with a Built-In Monthly Savings
-                  Calculator
+                  Know Exactly How Far You Have Left to Go
                 </h2>
                 <p className="text-muted-foreground leading-relaxed">
                   Picking a savings amount out of thin air usually means
                   saving too little to hit your deadline or too much to
-                  sustain every month. The built-in calculator in Fixpenses
-                  takes your goal amount and target date and works out
-                  exactly how much to set aside each month to get there.
+                  sustain every month. Every goal in Fixpenses shows the
+                  amount still to save and the days left until your
+                  deadline, so you always know whether you&apos;re on track.
                 </p>
                 <p className="text-muted-foreground leading-relaxed">
-                  Change the date or the amount, and the monthly figure
-                  updates immediately, so you can test a few scenarios
-                  before committing to one. Once you land on a number that
-                  fits your budget, Fixpenses carries that plan forward and
-                  tracks your progress against it automatically.
+                  Divide what&apos;s left by the months remaining and you
+                  have a monthly target to plan your payday around. Change
+                  the target or the date at any time, and the figures update
+                  straight away.
                 </p>
               </AnimateOnScroll>
 
@@ -370,12 +368,12 @@ export default function GoalsPage() {
                 <div className="w-full max-w-sm bg-background border border-border rounded-3xl p-6 space-y-4">
                   <div className="grid grid-cols-2 gap-3">
                     <div className="bg-muted/50 rounded-xl px-4 py-3">
-                      <p className="text-[11px] text-muted-foreground mb-0.5">Goal amount</p>
-                      <p className="text-sm font-semibold text-foreground">AED 30,000</p>
+                      <p className="text-[11px] text-muted-foreground mb-0.5">Saved so far</p>
+                      <p className="text-sm font-semibold text-foreground">AED 6,000</p>
                     </div>
                     <div className="bg-muted/50 rounded-xl px-4 py-3">
                       <p className="text-[11px] text-muted-foreground mb-0.5">Time left</p>
-                      <p className="text-sm font-semibold text-foreground">12 months</p>
+                      <p className="text-sm font-semibold text-foreground">365 days</p>
                     </div>
                   </div>
                   <div className="flex items-center justify-center gap-3 py-1">
@@ -383,10 +381,10 @@ export default function GoalsPage() {
                   </div>
                   <div className="bg-[#1a9e5c]/10 border border-[#1a9e5c]/25 rounded-xl px-4 py-3 text-center">
                     <p className="text-[11px] text-[#1a9e5c] font-medium mb-0.5">
-                      Save monthly
+                      Still to save
                     </p>
                     <p className="text-2xl font-extrabold text-[#1a9e5c]">
-                      AED 2,500
+                      AED 24,000
                     </p>
                   </div>
                 </div>
@@ -530,8 +528,7 @@ export default function GoalsPage() {
             <p className="text-lg text-white/80 leading-relaxed">
               Setting up your first goal takes less time than it took to
               read this page. Pick an amount, choose a date, and Fixpenses
-              handles the tracking, the automation, and the progress
-              updates from there.
+              handles the tracking and the progress updates from there.
             </p>
             <div className="flex justify-center pt-2">
               <Button

@@ -38,7 +38,7 @@ import { breadcrumbSchema } from "@/lib/structured-data";
 export const metadata: Metadata = {
   title: "Set Spending Limits and Track Your Budget",
   description:
-    "Set daily, monthly, and category spending limits in Fixpenses. Get alerts before you overspend and stay on budget. Set your app in just 1 minute and 3 simple steps.",
+    "Set a monthly spending limit for each category in Fixpenses. See how much is left at a glance and get a warning at 80%, before you overspend. Free to start.",
   keywords: [
     "spending limits UAE",
     "budget tracker UAE",
@@ -56,7 +56,7 @@ export const metadata: Metadata = {
     images: [DEFAULT_OG_IMAGE],
     title: "Set Spending Limits and Track Your Budget | Fixpenses",
     description:
-      "Set daily, monthly, and category spending limits in Fixpenses. Get alerts before you overspend and stay on budget. Set your app in just 1 minute and 3 simple steps.",
+      "Set a monthly spending limit for each category in Fixpenses. See how much is left at a glance and get a warning at 80%, before you overspend. Free to start.",
     url: `${SITE_URL}/features/budget-spending-limits`,
   },
 };
@@ -64,7 +64,7 @@ export const metadata: Metadata = {
 const LIMIT_FLOW = [
   { icon: Target, label: "Set a category limit" },
   { icon: Gauge, label: "Spend tracked live" },
-  { icon: Bell, label: "Alerted at 80%" },
+  { icon: Bell, label: "Warning at 80%" },
   { icon: ShieldCheck, label: "Stay under budget" },
 ];
 
@@ -76,15 +76,15 @@ const MANUAL_PAINS = [
 
 const FIXPENSES_WINS = [
   "See exactly how much of each limit is left, live",
-  "Get alerted the moment you're close to a threshold",
+  "A clear warning the moment you pass 80% of a limit",
   "Every category stays in check without checking manually",
 ];
 
 const SWITCH_REASONS = [
   {
     icon: Bell,
-    title: "Alerts Before You Overspend",
-    desc: "Get notified at 80% of a limit, not after you've blown through it — so there's still time to pull back.",
+    title: "Warnings Before You Overspend",
+    desc: "Each limit turns amber at 80% and red once you're over, not after you've blown through it, so there's still time to pull back.",
     big: true,
   },
   {
@@ -95,7 +95,7 @@ const SWITCH_REASONS = [
   {
     icon: TrendingDown,
     title: "Spend Less Over Time",
-    desc: "Visible limits change behavior — most people cut overspending within the first month.",
+    desc: "Limits you can see make it easier to spend a little less each month.",
   },
 ];
 
@@ -103,17 +103,17 @@ const DAILY_USE = [
   {
     icon: Target,
     title: "Set Limits for Every Category in Seconds",
-    desc: "Building a budget from scratch every month is where most people give up. Fixpenses lets you set a monthly limit per category once, and it carries forward automatically, so budgeting stops being a recurring chore.",
+    desc: "Building a budget is where most people give up. Fixpenses lets you set a monthly limit for each category in a few taps, so a full budget takes minutes, not an evening with a spreadsheet.",
   },
   {
     icon: Gauge,
     title: "Watch Your Progress Bar Update in Real Time",
-    desc: "Wondering how much of your dining budget is left shouldn't mean opening a calculator. Every transaction updates your progress bar instantly, so the answer is always one glance away.",
+    desc: "Wondering how much of your dining budget is left shouldn't mean opening a calculator. Every expense you log moves the progress bar straight away, so the answer is always one glance away.",
   },
   {
     icon: Bell,
-    title: "Get Alerted Before You Cross the Line",
-    desc: "Finding out you're over budget at month-end is too late to do anything about it. Fixpenses sends an alert the moment you hit 80% of a limit, so you can adjust while it still matters.",
+    title: "Get Warned Before You Cross the Line",
+    desc: "Finding out you're over budget at month-end is too late to do anything about it. Fixpenses turns a limit amber once you've used 80% of it, so you can adjust while it still matters.",
   },
   {
     icon: TrendingDown,
@@ -122,8 +122,8 @@ const DAILY_USE = [
   },
   {
     icon: Wallet,
-    title: "Separate Budgets for Cards & Accounts",
-    desc: "Spending on a credit card behaves differently from spending out of a bank account. Fixpenses lets you set limits separately for each, so a card payoff doesn't distort what your account budget actually looks like.",
+    title: "See Your Total Budget at a Glance",
+    desc: "Fixpenses adds up every category limit into one monthly total, so you can check overall spending against your overall budget without a calculator.",
   },
   {
     icon: RefreshCw,
@@ -136,7 +136,7 @@ const PILLARS = [
   {
     icon: Gauge,
     title: "Real-Time Limit Tracking",
-    desc: "Fixpenses updates every budget the instant a transaction lands, so what you see is always current, never a stale end-of-month estimate.",
+    desc: "Fixpenses updates every budget the moment you log a transaction, so what you see is always current, never a stale end-of-month estimate.",
   },
   {
     icon: Layers,
@@ -165,14 +165,14 @@ const STEPS = [
   {
     number: "02",
     icon: Gauge,
-    title: "Track Spend Automatically",
-    desc: "Every transaction that hits a budgeted category updates your progress bar in real time, no manual entry or reconciliation needed.",
+    title: "Log Your Spending",
+    desc: "Every expense you log in a budgeted category moves its progress bar straight away, with no reconciling at month-end.",
   },
   {
     number: "03",
     icon: Bell,
-    title: "Get Alerted & Adjust",
-    desc: "Fixpenses alerts you at 80% of any limit, so you can course-correct with time to spare instead of finding out at month-end.",
+    title: "See Warnings & Adjust",
+    desc: "Fixpenses flags any limit you've used 80% of, so you can course-correct with time to spare instead of finding out at month-end.",
   },
 ];
 
@@ -201,17 +201,17 @@ const TRACKABLES = [
 
 const LIMIT_TIERS = [
   {
-    icon: Sun,
-    title: "Daily Limit",
+    icon: Tags,
+    title: "Category Limit",
     tagline: "Catches the small stuff",
-    desc: "A daily cap for everyday purchases — the coffee runs and quick orders that rarely feel like much on their own but add up fast across a week.",
-    example: "e.g. AED 150 / day",
+    desc: "A monthly cap for one category, like dining or online shopping, where coffee runs and quick orders rarely feel like much on their own but add up fast.",
+    example: "e.g. Dining: AED 1,000 / month",
   },
   {
     icon: CalendarClock,
-    title: "Monthly Limit",
+    title: "Overall Monthly Budget",
     tagline: "Keeps the big picture in check",
-    desc: "A monthly cap for your overall budget — rent, bills, and larger planned expenses tracked against the total you're comfortable spending.",
+    desc: "Your category limits added up into one total, so rent, bills and everyday spending are tracked against the amount you're comfortable spending each month.",
     example: "e.g. AED 6,000 / month",
   },
 ];
@@ -223,13 +223,13 @@ const ALERT_NOTIFICATIONS = [
     tint: "amber",
   },
   {
-    label: "Daily spend · Limit reached",
-    detail: "You've hit your AED 150 daily cap",
+    label: "Groceries · Over limit",
+    detail: "AED 1,150 spent of your AED 1,000 budget",
     tint: "rose",
   },
   {
     label: "Transport · On track",
-    detail: "45% used with 12 days left in the month",
+    detail: "45% of your AED 1,000 budget used",
     tint: "green",
   },
 ];
@@ -248,7 +248,7 @@ const LIMIT_COMPARISON = [
   {
     row: "Applies to",
     bank: "One card",
-    fixpenses: "Every connected account",
+    fixpenses: "Any category you choose",
   },
   {
     row: "Works without a credit card",
@@ -260,23 +260,23 @@ const LIMIT_COMPARISON = [
 const FAQS = [
   {
     icon: Sun,
-    q: "How Do I Set A Daily Spending Limit In Fixpenses?",
-    a: "Open the Limits tab, choose Daily, and enter your number. Fixpenses applies it to every transaction from that point on.",
+    q: "How Do I Set A Spending Limit In Fixpenses?",
+    a: "Open Spending Limits, choose a category and enter your monthly amount. It applies to that month's spending straight away.",
   },
   {
     icon: Tags,
     q: "Can I Set Different Limits Per Category?",
-    a: "Yes. You can set separate limits for categories like dining, subscriptions, or transport, alongside your daily and monthly limits.",
+    a: "Yes. You can set a separate monthly limit for categories like dining, subscriptions or transport, and Fixpenses adds them up into one overall budget.",
   },
   {
     icon: BellRing,
     q: "What Happens When I Hit My Spending Limit?",
-    a: "Fixpenses sends an alert when you're close to the limit and again when you reach it, so you know before your next purchase pushes you over.",
+    a: "The limit's progress bar turns amber at 80% and red once you go over, so you can see it before your next purchase pushes you further.",
   },
   {
     icon: Landmark,
     q: "Is This Different From A Credit Card Limit?",
-    a: "Yes. A credit card limit is set by your bank and caps what you can borrow. A Fixpenses spending limit is set by you and caps what you choose to spend, across any account.",
+    a: "Yes. A credit card limit is set by your bank and caps what you can borrow. A Fixpenses spending limit is set by you and caps what you choose to spend in each category, whichever card or account you pay with.",
   },
 ];
 
@@ -331,7 +331,7 @@ export default function BudgetSpendingLimitsPage() {
             </h1>
             <p className="se-hero-desc text-lg text-muted-foreground leading-relaxed max-w-xl mx-auto">
               Set monthly spending limits per category and watch your usage
-              update in real time. Fixpenses alerts you before you cross the
+              update in real time. Fixpenses warns you before you cross the
               line, not after.
             </p>
             <div className="se-hero-btns flex flex-col sm:flex-row gap-3 justify-center pt-2">
@@ -378,7 +378,7 @@ export default function BudgetSpendingLimitsPage() {
                 </p>
                 <p className="text-muted-foreground leading-relaxed">
                   Set your spending limits once, and Fixpenses checks every
-                  transaction against them automatically.
+                  expense you log against them.
                 </p>
               </div>
             </div>
@@ -392,10 +392,9 @@ export default function BudgetSpendingLimitsPage() {
             <AnimateOnScroll type="fade-up">
               <p className="text-xl sm:text-2xl font-semibold text-foreground leading-snug">
                 Stop finding out you overspent when the bank balance tells
-                you. Fixpenses tracks every limit in real time, alerts you at{" "}
+                you. Fixpenses tracks every limit as you log, flags it at{" "}
                 <span className="text-[#1a9e5c]">80% before you cross it</span>
-                , and keeps every category in check without a single manual
-                check-in.
+                , and keeps every category in view on one screen.
               </p>
             </AnimateOnScroll>
           </div>
@@ -409,9 +408,8 @@ export default function BudgetSpendingLimitsPage() {
                 What Are Budgets &amp; Spending Limits in Fixpenses?
               </h2>
               <p className="text-muted-foreground leading-relaxed">
-                A spending limit is a cap you set on how much leaves your
-                account in a given period, daily, weekly, or monthly. Once
-                that cap is in place, you decide in advance how much
+                A spending limit is a cap you set on how much you spend in
+                a category each month. Once that cap is in place, you decide in advance how much
                 you&apos;re comfortable spending, instead of checking your
                 balance afterward to see what&apos;s left.
               </p>
@@ -591,7 +589,7 @@ export default function BudgetSpendingLimitsPage() {
                         80%
                       </span>
                       <span className="text-[11px] font-medium text-muted-foreground">
-                        alert point
+                        warning point
                       </span>
                     </div>
                   </div>
@@ -654,14 +652,13 @@ export default function BudgetSpendingLimitsPage() {
                 </div>
                 <div className="space-y-3">
                   <h3 className="text-lg font-bold text-foreground">
-                    Built for Households &amp; Individuals Alike
+                    Built Around Your Real Monthly Spending
                   </h3>
                   <p className="text-muted-foreground leading-relaxed">
-                    Fixpenses works the same way whether it&apos;s one person
-                    managing their own spending or a household tracking
-                    shared expenses. Limits update instantly for everyone who
-                    can see them, so nobody finds out a budget is blown after
-                    the fact.
+                    Fixpenses works with the categories you actually spend
+                    in, from rent and school fees to dining out. Limits
+                    update as soon as you log an expense, so you never find
+                    out a budget is blown after the fact.
                   </p>
                 </div>
                 <div className="space-y-3">
@@ -670,16 +667,12 @@ export default function BudgetSpendingLimitsPage() {
                     Tracker
                   </h3>
                   <p className="text-muted-foreground leading-relaxed">
-                    Fixpenses tracks every transaction as it happens and
-                    checks it against the spending limits you&apos;ve set
-                    for each category. You connect your accounts and set
-                    your numbers, daily, monthly, or per category, and
-                    Fixpenses does the checking for you. Each expense gets
-                    logged automatically and matched to a category, so your
-                    budget stays current without manual entry, and when
-                    you&apos;re close to a limit, you hear about it before
-                    the next purchase pushes you over it, not after your
-                    statement arrives.
+                    You set a monthly limit for each category, and Fixpenses
+                    checks every expense you log against it. Each expense
+                    is filed under its category as you enter it, so your
+                    budget stays current, and when you&apos;re close to a
+                    limit, you see it before the next purchase pushes you
+                    over, not after your statement arrives.
                   </p>
                   <InlineCta
                     href="/signup"
@@ -732,19 +725,19 @@ export default function BudgetSpendingLimitsPage() {
           </div>
         </section>
 
-        {/* ─── Daily vs Monthly limits (split tiles) ──────────── */}
+        {/* ─── Category vs overall limits (split tiles) ────────── */}
         <section className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
           <AnimateOnScroll
             type="fade-up"
             className="text-center max-w-2xl mx-auto space-y-4 mb-8"
           >
             <h2 className="text-2xl sm:text-3xl font-bold text-foreground">
-              Set Spending Limits in Fixpenses: Daily, Monthly
+              Set Spending Limits in Fixpenses: By Category, Every Month
             </h2>
             <p className="text-muted-foreground leading-relaxed">
-              Fixpenses lets you set spending limits at two levels that
-              cover most of what you spend day to day, a daily cap for
-              everyday purchases and a monthly cap for your overall budget.
+              Fixpenses lets you set a monthly limit for each category you
+              spend in, then adds them up into one overall budget so you
+              can see the big picture too.
             </p>
           </AnimateOnScroll>
 
@@ -777,13 +770,13 @@ export default function BudgetSpendingLimitsPage() {
 
           <AnimateOnScroll type="fade-up" className="text-center mt-6">
             <p className="text-sm text-muted-foreground max-w-xl mx-auto mb-3">
-              Changing either limit takes a few taps, and Fixpenses applies
-              the new number to every transaction from that point on.
+              Changing a limit takes a few taps, and the new number applies
+              to that whole month.
             </p>
             <div className="flex justify-center">
               <InlineCta
                 href="/signup"
-                label="Set your daily and monthly limits now, and let Fixpenses handle the tracking from there."
+                label="Set your category limits now, and let Fixpenses keep the totals for you."
               />
             </div>
           </AnimateOnScroll>
@@ -844,26 +837,24 @@ export default function BudgetSpendingLimitsPage() {
                   <BellRing className="w-5 h-5 text-[#1a9e5c]" />
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-bold text-foreground">
-                  Expense Limit Alerts: Get Notified Before You Overspend
+                  Expense Limit Warnings: See It Before You Overspend
                 </h2>
                 <p className="text-muted-foreground leading-relaxed">
                   An expense limit only helps if you know about it before
-                  you overspend, not after. Fixpenses sends an alert when
-                  you&apos;re approaching a limit, typically at 80% and
-                  again when you reach it, so you have a chance to adjust
+                  you overspend, not after. In Fixpenses, a limit&apos;s
+                  progress bar turns amber once you&apos;ve used 80% of it
+                  and red once you go over, so you have a chance to adjust
                   before the number tips over.
                 </p>
                 <p className="text-muted-foreground leading-relaxed">
-                  Alerts arrive as push notifications, so you see them at
-                  the moment they matter, right before a purchase, not
-                  buried in an email a week later. You choose which limits
-                  trigger an alert and how early you want the warning, so
-                  the alerts match how you actually spend rather than a
-                  fixed default.
+                  Every limit sits on one screen, sorted by category, so a
+                  quick look before a purchase tells you which budgets
+                  still have room and which ones need a break until next
+                  month.
                 </p>
                 <InlineCta
                   href="/signup"
-                  label="Turn on expense limit alerts in Fixpenses so every spending decision comes with a heads-up, not a surprise."
+                  label="Set your first limits in Fixpenses so every spending decision comes with a heads-up, not a surprise."
                 />
               </AnimateOnScroll>
             </div>
@@ -1135,7 +1126,7 @@ export default function BudgetSpendingLimitsPage() {
                 </h2>
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   Everything you need to know about setting limits and
-                  getting alerted before you overspend. Still curious?
+                  getting warned before you overspend. Still curious?
                 </p>
                 <Link
                   href="/signup"
