@@ -335,17 +335,73 @@ test.describe("Stripe events only touch Stripe subscriptions", () => {
 });
 
 test.describe("RevenueCat plan tiers", () => {
-  test("a Premium or unknown entitlement never grants Premium", async ({
+  test("entitlements and product ids decide Pro or Premium", async ({
     request,
   }) => {
-    for (const entitlements of [["premium"], ["something_new"], null]) {
+    const cases: Array<[string, Record<string, unknown>, string]> = [
+      ["premium entitlement", { entitlement_ids: ["Simple Expenses Pro", "Simple Expenses Premium"], product_id: "premium_monthly" }, "premium"],
+      ["premium entitlement only", { entitlement_ids: ["Simple Expenses Premium"] }, "premium"],
+      ["pro entitlement", { entitlement_ids: ["Simple Expenses Pro"] }, "pro"],
+      ["unknown entitlement", { entitlement_ids: ["something_new"], product_id: "premium_monthly" }, "pro"],
+      ["no entitlements, premium product", { entitlement_ids: null, product_id: "fixpenses_premium_yearly" }, "premium"],
+      ["no entitlements, pro product", { entitlement_ids: [], product_id: "fixpenses_pro_monthly" }, "pro"],
+      ["no entitlements, unknown product", { entitlement_ids: null, product_id: "mystery" }, "pro"],
+    ];
+    for (const [name, fields, expected] of cases) {
       const user = await seedApiUser(request);
-      await rcEvent(request, user.userId, "INITIAL_PURCHASE", {
-        entitlement_ids: entitlements,
-      });
-      const row = await userRow(request, user.userId);
-      expect(row.planTier, JSON.stringify(entitlements)).toBe("pro");
+      await rcEvent(request, user.userId, "INITIAL_PURCHASE", fields);
+      expect((await userRow(request, user.userId)).planTier, name).toBe(expected);
     }
+  });
+
+  test("PRODUCT_CHANGE moves between Pro and Premium", async ({ request }) => {
+    const user = await seedApiUser(request);
+    await rcEvent(request, user.userId, "INITIAL_PURCHASE", {
+      entitlement_ids: ["Simple Expenses Pro"],
+      product_id: "pro_monthly",
+    });
+    expect((await userRow(request, user.userId)).planTier).toBe("pro");
+
+    await rcEvent(request, user.userId, "PRODUCT_CHANGE", {
+      entitlement_ids: ["Simple Expenses Pro", "Simple Expenses Premium"],
+      product_id: "pro_monthly",
+      new_product_id: "premium_monthly",
+    });
+    expect(await userRow(request, user.userId)).toMatchObject({
+      planTier: "premium",
+      subscriptionProvider: "apple",
+      subscriptionStatus: "active",
+    });
+
+    await rcEvent(request, user.userId, "PRODUCT_CHANGE", {
+      entitlement_ids: ["Simple Expenses Pro"],
+      product_id: "premium_monthly",
+      new_product_id: "pro_monthly",
+    });
+    expect((await userRow(request, user.userId)).planTier).toBe("pro");
+  });
+
+  test("a Premium store user can export CSV, a Pro one cannot", async ({
+    request,
+  }) => {
+    const premium = await seedApiUser(request);
+    await rcEvent(request, premium.userId, "INITIAL_PURCHASE", {
+      entitlement_ids: ["Simple Expenses Pro", "Simple Expenses Premium"],
+      product_id: "premium_yearly",
+    });
+    const ok = await request.get("/api/v1/transactions/export", {
+      headers: premium.authHeaders,
+    });
+    expect(ok.status()).toBe(200);
+
+    const pro = await seedApiUser(request);
+    await rcEvent(request, pro.userId, "INITIAL_PURCHASE", {
+      entitlement_ids: ["Simple Expenses Pro"],
+    });
+    const denied = await request.get("/api/v1/transactions/export", {
+      headers: pro.authHeaders,
+    });
+    expect(denied.status()).toBe(403);
   });
 });
 

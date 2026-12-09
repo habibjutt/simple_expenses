@@ -23,6 +23,8 @@ import { colors, fonts, shadow } from "../../lib/theme";
 import { ErrorState } from "../../components/ErrorState";
 import { qk } from "../../lib/query-keys";
 import { useCurrency } from "../../hooks/useCurrency";
+import { purchasesAvailable } from "../../lib/revenuecat";
+import { paywallCompleted, usePresentPaywall } from "../../hooks/useSubscription";
 import { ExportPlanError, exportTransactionsCsv } from "../../lib/export-csv";
 
 const monthNames = [
@@ -38,6 +40,7 @@ export default function ReportsScreen() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
   const qc = useQueryClient();
+  const presentPaywall = usePresentPaywall();
 
   useFocusEffect(
     useCallback(() => {
@@ -89,15 +92,21 @@ export default function ReportsScreen() {
       await exportTransactionsCsv(period);
     } catch (e) {
       if (e instanceof ExportPlanError) {
-        // Mobile only sells Pro; CSV export is a Premium feature, bought on the web
-        Alert.alert(
-          "CSV export is part of Premium",
-          "CSV export is part of Premium on the web. Sign in at the Fixpenses website to upgrade; your plan then applies here too.",
-          [
-            { text: "Not now", style: "cancel" },
-            { text: "View my plan", onPress: () => router.push("/(app)/subscription") },
-          ],
-        );
+        // CSV export is part of Premium, sold in the app: open the in-app paywall
+        if (!(await purchasesAvailable())) {
+          Alert.alert("CSV export is part of Premium.");
+        } else {
+          try {
+            const result = await presentPaywall.mutateAsync();
+            if (paywallCompleted(result)) {
+              // The server learns of the purchase through the store webhook; refresh the plan
+              qc.invalidateQueries({ queryKey: qk.subscription });
+              Alert.alert("Thanks!", "Your plan is being activated. Try the export again in a moment.");
+            }
+          } catch {
+            Alert.alert("Couldn't complete the purchase", "Nothing was charged. Please try again.");
+          }
+        }
       } else {
         Alert.alert("Couldn't export", e instanceof Error ? e.message : "Something went wrong.");
       }

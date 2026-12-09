@@ -130,8 +130,8 @@ export default function PlanLimitAlert({
 
               {store && requiredPlan === "premium" ? (
                 <p className="text-muted-foreground">
-                  Premium is available on the web. Your Pro plan is managed in{" "}
-                  {store}; cancel it there first, then upgrade on the web.
+                  Your Pro plan is managed in {store}. To get Premium, upgrade
+                  in the Fixpenses app on your phone.
                 </p>
               ) : (
                 <p className="text-muted-foreground">

@@ -859,7 +859,7 @@ Tasks 6.1–6.7 are done, together with fixes for the 6 Low bugs QA found (P6-1 
 | # | Decision | Needed by | Recommendation |
 |---|---|---|---|
 | D1 | Which billing-period rule invoices use. This changes the web dashboard's numbers. | Task 2.5 | **Decided 2026-12-01:** the card page's rule (bill the previous window, UTC). The dashboard follows it. |
-| D2 | Whether Premium is sold in the App Store and Google Play | Tasks 2.9, 4.2 | **Decided 2026-12-01:** Pro only on mobile for now; the paywall lists Pro features only. Premium can be added later. |
+| D2 | Whether Premium is sold in the App Store and Google Play | Tasks 2.9, 4.2 | **Reversed 2026-12-09:** Pro and Premium both sold in the app. (Earlier, 2026-12-01: Pro only.) |
 | D3 | Staging and production API URLs for `eas.json` | Task 2.9 | **Decided 2026-12-01:** production `https://fixpenses.com`; staging stays a placeholder until it is deployed. |
 | D4 | GitHub/Google sign-in on mobile | Task 5.8 | Ship the "set a password on the web" hint first, then add social sign-in. |
 | D5 | What editing an installment's amount should do | Task 3.7 | Block it, and let users delete and re-create the plan. |

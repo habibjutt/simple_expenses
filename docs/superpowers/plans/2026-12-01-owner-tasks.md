@@ -66,8 +66,8 @@ The automated tests cover the API and the server. Nobody has tried these screens
    - The status pill is correct.
    - "Carried from previous bill" shows when it applies.
    - Pay and Undo payment work.
-2. **Subscription screen:** as a free user, a default-trial user, and (with sandbox purchases) a store subscriber, check the purchase button, the "Manage in the App Store" button, the trial text and the "Activating your subscription…" state after a purchase.
-3. **Stripe subscriber:** seen from mobile, the screen shows "Managed on the web" and no purchase button.
+2. **Subscription screen:** as a free user, a default-trial user, and (with sandbox purchases) a store subscriber, check the "Upgrade" button (free and trial), "Upgrade to Premium" (store Pro), the "Manage subscription" button, the trial text and the "Activating your subscription…" state after a purchase.
+3. **Stripe subscriber:** seen from mobile, the screen shows "Your plan is active. It's billed through your Fixpenses account." and no purchase or manage button.
 
 ### 2d. Web, in a browser
 1. **Card page** (`/credit-card/[id]`):
@@ -106,11 +106,18 @@ On a fresh mobile-only user, check each of these:
    
    The bundle id and package are `com.fixpenses.app`.
 2. **Staging:** when a staging server exists, replace `https://your-staging-domain.com` in the `preview` profile of `eas.json`. Preview builds refuse to start while the placeholder is there.
-3. **RevenueCat dashboard:**
-   - Check that the current offering contains only Pro products (decision D2).
-   - Point the webhook at `https://fixpenses.com/api/webhooks/revenuecat` with all event types enabled, including TRANSFER and BILLING_ISSUE.
-   - Set its authorization header to the `REVENUECAT_WEBHOOK_SECRET` value.
-4. **App Store Connect / Google Play:** create the Pro subscription products and link them to the "Simple Expenses Pro" entitlement in RevenueCat. Set `EXPO_PUBLIC_REVENUECAT_API_KEY` for the builds.
+3. **RevenueCat dashboard (Pro and Premium are both sold in the app):**
+   - **Entitlements:** create two, named exactly `Simple Expenses Pro` and `Simple Expenses Premium`. If you pick other names, set `EXPO_PUBLIC_REVENUECAT_PRO_ENTITLEMENT` / `EXPO_PUBLIC_REVENUECAT_PREMIUM_ENTITLEMENT` for the app builds and `REVENUECAT_PRO_ENTITLEMENT` / `REVENUECAT_PREMIUM_ENTITLEMENT` on the server.
+   - **Products:** four (Pro monthly, Pro yearly, Premium monthly, Premium yearly). Product ids should contain `pro` or `premium` (for example `fixpenses_pro_monthly`, `fixpenses_premium_yearly`); the server uses that as a fallback when an event has no entitlements.
+   - **Attach products:** Pro products to `Simple Expenses Pro` only. Premium products to BOTH `Simple Expenses Pro` and `Simple Expenses Premium`.
+   - **Offering:** make one offering current and put all four packages in it.
+   - **Paywall:** build a paywall for that offering that shows both plans. The app shows it with `presentPaywall()`, so its content comes from the dashboard.
+   - **SDK keys:** copy the public SDK keys (iOS and Android) and set `EXPO_PUBLIC_REVENUECAT_IOS_KEY` and `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` in the `env` of each profile in `apps/mobile/eas.json` for EAS builds, or in `apps/mobile/.env.local` for local builds.
+   - **Webhook:** point it at `https://fixpenses.com/api/webhooks/revenuecat` with all event types enabled (including TRANSFER, BILLING_ISSUE and PRODUCT_CHANGE), and set its authorization header to `Bearer <REVENUECAT_WEBHOOK_SECRET>`.
+4. **App Store Connect / Google Play:**
+   - **iOS:** create the four subscriptions in ONE subscription group, so a Pro user can upgrade to Premium (and downgrade) inside the store. Rank Premium above Pro, with monthly and yearly levels as you prefer.
+   - **Google Play:** create one subscription with base plans (monthly and yearly) for Pro and another for Premium, or separate subscriptions for each of the four; either works as long as RevenueCat has all four products and the upgrade path is allowed.
+   - Add the products to RevenueCat and complete store review metadata. Reviewers must be able to buy both plans in the app; the app contains no link to the website for payment.
 5. **Build:** run `eas build --profile production` for both platforms. This must be a new binary, because of the Phase 5 native modules.
 
 6. **Homepage launch switch:** on launch day, open `apps/web/lib/launch.ts`.

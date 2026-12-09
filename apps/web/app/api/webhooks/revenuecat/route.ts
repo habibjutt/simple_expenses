@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { isStoreSubscriptionLive } from "@/lib/subscription";
+import { resolveStorePlanTier } from "@/lib/revenuecat-config";
 
 // RevenueCat webhook event types
 // https://www.revenuecat.com/docs/integrations/webhooks/event-types-and-fields
@@ -26,6 +27,8 @@ interface RevenueCatEvent {
   app_user_id: string;
   original_app_user_id: string;
   product_id: string;
+  /** PRODUCT_CHANGE: the product the user moved to (product_id is the old one). */
+  new_product_id?: string;
   entitlement_ids: string[] | null;
   period_type: "TRIAL" | "INTRO" | "NORMAL";
   purchased_at_ms: number;
@@ -60,14 +63,6 @@ interface RevenueCatWebhookPayload {
   event: RevenueCatEvent;
 }
 
-// Maps RevenueCat entitlement IDs to our plan tiers. Decision D2: the stores
-// sell Pro only, so nothing here maps to Premium. Premium is only ever granted
-// through Stripe on the web.
-const ENTITLEMENT_TO_PLAN: Record<string, "pro"> = {
-  "Simple Expenses Pro": "pro",
-  pro: "pro",
-};
-
 /**
  * The provider a store event belongs to. Only the App Store and Google Play are
  * sold; every other store (Stripe has its own webhook) maps to null and the
@@ -83,14 +78,6 @@ function resolveProvider(store: string | undefined): "apple" | "google" | null {
     default:
       return null;
   }
-}
-
-/** Always "pro": an unknown or missing entitlement can't grant Premium. */
-function resolvePlanTier(entitlementIds: string[] | null): "pro" {
-  for (const id of entitlementIds ?? []) {
-    if (ENTITLEMENT_TO_PLAN[id]) return ENTITLEMENT_TO_PLAN[id];
-  }
-  return "pro";
 }
 
 function isStore(provider: string | null): boolean {
@@ -402,7 +389,13 @@ export async function POST(req: NextRequest) {
         await db.user.update({
           where: { id: userId },
           data: {
-            planTier: resolvePlanTier(event.entitlement_ids),
+            // PRODUCT_CHANGE carries the old product in product_id; the new one decides the tier
+            planTier: resolveStorePlanTier(
+              event.entitlement_ids,
+              event.type === "PRODUCT_CHANGE"
+                ? (event.new_product_id ?? event.product_id)
+                : event.product_id,
+            ),
             subscriptionStatus: isTrial ? "trialing" : "active",
             subscriptionProvider: provider,
             currentPeriodEnd: expiresAt,

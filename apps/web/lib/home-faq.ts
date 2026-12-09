@@ -30,7 +30,7 @@ export const HOME_FAQ: FaqItem[] = [
   },
   {
     q: "Can I export my data?",
-    a: "Yes. With Premium, you can download your transactions as a CSV file. Premium is available on the web.",
+    a: "Yes. With Premium, you can download your transactions as a CSV file.",
   },
   {
     q: "What happens when my trial ends?",

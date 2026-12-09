@@ -2,8 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Linking,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -20,10 +18,10 @@ import { formatShortDateUTC } from "@simple-expenses/utils";
 
 import { ErrorState } from "../../components/ErrorState";
 import { colors, fonts, shadow } from "../../lib/theme";
-import { WEB_BILLING_URL } from "../../lib/api";
 import { openStoreManagement, purchasesAvailable } from "../../lib/revenuecat";
 import {
   canPurchase,
+  canUpgradeToPremium,
   isStoreSubscriber,
   isStoreTrial,
   isStripeManaged,
@@ -34,7 +32,6 @@ import {
   isTrialEndingSoon,
   paymentProblemText,
   periodText,
-  storeNameWithArticle,
   trialDaysText,
 } from "../../lib/subscription-state";
 import {
@@ -51,6 +48,25 @@ const PLAN_DISPLAY: Record<string, { label: string; color: string; icon: keyof t
   pro: { label: "Pro", color: colors.primary, icon: "star" },
   premium: { label: "Premium", color: colors.premium, icon: "diamond" },
 };
+
+type FeatureTier = "free" | "pro" | "premium";
+
+// Pro: unlimited cards, accounts and transactions. Premium: everything in Pro plus CSV export.
+const PLAN_FEATURES: { label: string; tier: FeatureTier }[] = [
+  { label: "Reports & insights", tier: "free" },
+  { label: "Bill reminders", tier: "free" },
+  { label: "Unlimited credit cards", tier: "pro" },
+  { label: "Unlimited bank accounts", tier: "pro" },
+  { label: "Unlimited transactions", tier: "pro" },
+  { label: "CSV export", tier: "premium" },
+];
+
+/** The trial grants Premium limits; Stripe and store plans carry their own tier. */
+function hasTier(planTier: string | undefined, needed: FeatureTier): boolean {
+  if (needed === "free") return true;
+  if (planTier === "premium" || planTier === "trial") return true;
+  return planTier === "pro" && needed === "pro";
+}
 
 export default function SubscriptionScreen() {
   const insets = useSafeAreaInsets();
@@ -77,12 +93,13 @@ export default function SubscriptionScreen() {
   const pastDue = isPastDue(subscription);
   const entitled = isEntitled(subscription);
   const showPurchase = canPurchase(subscription);
+  const showPremiumUpgrade = canUpgradeToPremium(subscription);
   const waiting = activation.state === "waiting";
   const provider = subscription?.provider;
 
   async function handleSubscribe() {
     // A Stripe subscriber must never start a store purchase.
-    if (!showPurchase || storeReady === false) return;
+    if ((!showPurchase && !showPremiumUpgrade) || storeReady === false) return;
     try {
       const result = await presentPaywall.mutateAsync();
       if (paywallCompleted(result)) activation.start();
@@ -111,14 +128,6 @@ export default function SubscriptionScreen() {
       await openStoreManagement(provider);
     } catch {
       Alert.alert("Error", "Could not open subscription management.");
-    }
-  }
-
-  async function handleOpenWeb() {
-    try {
-      await Linking.openURL(WEB_BILLING_URL);
-    } catch {
-      Alert.alert("Error", "Could not open the web billing page.");
     }
   }
 
@@ -235,34 +244,24 @@ export default function SubscriptionScreen() {
                   color={colors.textSub}
                 />
                 <Text style={s.infoText}>
-                  Managed via {subscription.provider === "apple" ? "App Store" : subscription.provider === "google" ? "Google Play" : "Web (Stripe)"}
+                  {subscription.provider === "apple" ? "Managed via App Store" : subscription.provider === "google" ? "Managed via Google Play" : "Billed through your Fixpenses account"}
                 </Text>
               </View>
             )}
           </View>
         </View>
 
-        {/* Managed on the web (Stripe subscribers) */}
+        {/* Billed outside the stores (Stripe subscribers): plain text only, no purchase */}
         {stripeManaged && (
           <View style={s.section}>
             <View style={[s.card, s.noticeCard, shadow.sm]}>
-              <Ionicons name="globe-outline" size={22} color={colors.primary} />
+              <Ionicons name="checkmark-circle-outline" size={22} color={colors.success} />
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={s.noticeTitle}>Managed on the web</Text>
                 <Text style={s.noticeBody}>
-                  Your {plan.label} plan is billed through our website. Change or cancel it there.
+                  Your plan is active. It's billed through your Fixpenses account.
                 </Text>
               </View>
             </View>
-            <TouchableOpacity
-              style={[s.card, s.manageBtn, shadow.sm, { marginTop: 12 }]}
-              onPress={handleOpenWeb}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="open-outline" size={20} color={colors.primary} />
-              <Text style={s.manageBtnText}>Manage on the web</Text>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
           </View>
         )}
 
@@ -279,24 +278,20 @@ export default function SubscriptionScreen() {
           </View>
         )}
 
-        {/* Subscribe button: only when nothing is bought and nothing is managed elsewhere */}
-        {showPurchase && !waiting && storeReady === false && (
+        {/* Upgrade: Free/trial users (Pro or Premium) and store Pro users (Premium) */}
+        {(showPurchase || showPremiumUpgrade) && !waiting && storeReady === false && (
           <View style={s.section}>
             <View style={[s.card, s.noticeCard, shadow.sm]}>
               <Ionicons name="information-circle-outline" size={22} color={colors.textSub} />
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={s.noticeTitle}>In-app purchases aren't available here</Text>
                 <Text style={s.noticeBody}>
-                  This version of the app can't reach {Platform.OS === "ios" ? "the App Store" : "Google Play"}. You can upgrade on the web instead.
+                  Subscriptions aren't available in this version of the app yet.
                 </Text>
               </View>
             </View>
-            <TouchableOpacity style={s.restoreBtn} onPress={handleOpenWeb}>
-              <Text style={s.restoreBtnText}>Upgrade on the web</Text>
-            </TouchableOpacity>
           </View>
         )}
-        {showPurchase && !waiting && storeReady === true && (
+        {(showPurchase || showPremiumUpgrade) && !waiting && storeReady === true && (
           <View style={s.section}>
             <TouchableOpacity
               style={s.subscribeBtn}
@@ -314,8 +309,8 @@ export default function SubscriptionScreen() {
                   <ActivityIndicator color={colors.onPrimary} />
                 ) : (
                   <>
-                    <Ionicons name="star" size={20} color={colors.onPrimary} />
-                    <Text style={s.subscribeBtnText}>Upgrade to Pro</Text>
+                    <Ionicons name={showPremiumUpgrade ? "diamond" : "star"} size={20} color={colors.onPrimary} />
+                    <Text style={s.subscribeBtnText}>{showPremiumUpgrade ? "Upgrade to Premium" : "Upgrade"}</Text>
                   </>
                 )}
               </LinearGradient>
@@ -332,33 +327,32 @@ export default function SubscriptionScreen() {
               activeOpacity={0.7}
             >
               <Ionicons name="settings-outline" size={20} color={colors.primary} />
-              <Text style={s.manageBtnText}>Manage in {storeNameWithArticle(provider)}</Text>
+              <Text style={s.manageBtnText}>Manage subscription</Text>
               <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
         )}
 
-        {/* Features */}
+        {/* What each paid plan adds (keep in sync with apps/web/lib/plans.ts) */}
         <View style={s.section}>
           <Text style={s.sectionTitle}>WHAT'S INCLUDED</Text>
           <View style={[s.card, shadow.sm]}>
-            {[
-              { icon: "card-outline" as const, label: "Unlimited credit cards", pro: true },
-              { icon: "wallet-outline" as const, label: "Unlimited bank accounts", pro: true },
-              { icon: "swap-horizontal-outline" as const, label: "Unlimited transactions", pro: true },
-              // Included on every plan. Exports are Premium, which the stores don't sell yet (D2).
-              { icon: "stats-chart-outline" as const, label: "Reports & insights", pro: false },
-              { icon: "notifications-outline" as const, label: "Bill reminders", pro: false },
-            ].map((feature, idx) => (
-              <View key={idx} style={[s.featureRow, idx > 0 && s.featureBorder]}>
-                <Ionicons
-                  name={entitled ? "checkmark-circle" : feature.pro ? "lock-closed" : "checkmark-circle"}
-                  size={18}
-                  color={entitled ? colors.success : colors.textMuted}
-                />
-                <Text style={s.featureLabel}>{feature.label}</Text>
-              </View>
-            ))}
+            {PLAN_FEATURES.map((feature, idx) => {
+              const has = hasTier(subscription?.planTier, feature.tier);
+              return (
+                <View key={idx} style={[s.featureRow, idx > 0 && s.featureBorder]}>
+                  <Ionicons
+                    name={has ? "checkmark-circle" : "lock-closed"}
+                    size={18}
+                    color={has ? colors.success : colors.textMuted}
+                  />
+                  <Text style={s.featureLabel}>{feature.label}</Text>
+                  {feature.tier !== "free" && (
+                    <Text style={s.featureTier}>{feature.tier === "pro" ? "Pro" : "Premium"}</Text>
+                  )}
+                </View>
+              );
+            })}
           </View>
         </View>
 
@@ -445,6 +439,7 @@ const s = StyleSheet.create({
 
   featureRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12, gap: 12 },
   featureBorder: { borderTopWidth: 1, borderTopColor: colors.border },
+  featureTier: { fontSize: 11, fontFamily: fonts.semibold, color: colors.textMuted },
   featureLabel: { fontSize: 14, fontFamily: fonts.medium, color: colors.text, flex: 1 },
 
   restoreBtn: { alignItems: "center", paddingVertical: 14 },
