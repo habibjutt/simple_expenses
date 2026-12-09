@@ -8,7 +8,7 @@ Each one blocks or shapes later work. The plan's "Decisions needed" table has th
 
 | # | Decision | My recommendation |
 |---|---|---|
-| D4 | GitHub/Google sign-in on mobile. Today the login screen tells those users to set a password on the website. | Add social sign-in through Better Auth's Expo integration with the `fixpenses://` scheme. |
+| D4 | ~~GitHub/Google sign-in on mobile~~ **Decided 2026-12-09:** Apple, Google and GitHub sign-in in the app (Apple requires it, Guideline 4.8). Built; see section 3, item 7 for your setup. | Done. |
 | D6 | Keep each subscription provider's state separately. Today the first active subscription wins and overlaps are only logged in `audit_log`. | Do it before marketing the store subscription widely. Until then, someone who buys in the store while their Stripe plan is still running is charged but gets nothing extra until Stripe ends. Support can see these in `audit_log` (`billing.double_subscription`). |
 | D8 | Should web sessions see a ban immediately? Today it takes up to 5 minutes. | Keep the 5-minute cache. |
 | D9 | How to fix ESLint, which crashes on every file because of the root `brace-expansion` override. It also breaks CI lint. | Find which advisory the `>=5.0.5` pin addresses, then either scope the override or upgrade ESLint's dependencies. |
@@ -119,6 +119,15 @@ On a fresh mobile-only user, check each of these:
    - **Google Play:** create one subscription with base plans (monthly and yearly) for Pro and another for Premium, or separate subscriptions for each of the four; either works as long as RevenueCat has all four products and the upgrade path is allowed.
    - Add the products to RevenueCat and complete store review metadata. Reviewers must be able to buy both plans in the app; the app contains no link to the website for payment.
 5. **Build:** run `eas build --profile production` for both platforms. This must be a new binary, because of the Phase 5 native modules.
+
+7. **Social sign-in (Apple, Google, GitHub) in the app:**
+   - **Apple Developer account:** Sign in with Apple needs the paid Apple Developer Program (US$99/year). A free personal team cannot use the capability, so a build signed with one fails and the Apple button cannot work.
+   - **App ID:** in Certificates, Identifiers & Profiles, open the App ID `com.fixpenses.app` (create it if missing) and enable the "Sign in with Apple" capability. EAS builds sync this automatically from `ios.usesAppleSignIn` in `app.json` when you let EAS manage credentials; if you manage them yourself, regenerate the provisioning profile after enabling it.
+   - **Apple env vars:** none are needed for the app. The server checks Apple's identity token against the bundle id `com.fixpenses.app` (override with `APPLE_APP_BUNDLE_IDENTIFIER` only if the id changes).
+   - **Web Sign in with Apple (optional, no web button exists yet):** create a Services ID and a Sign in with Apple key, then set `APPLE_CLIENT_ID` (the Services ID) and `APPLE_CLIENT_SECRET` (a JWT generated from the key, valid at most 6 months, so it must be renewed). Skip this unless you add a web button.
+   - **Google and GitHub consoles:** nothing new. The apps reuse the website's OAuth clients, whose callback stays `https://fixpenses.com/api/auth/callback/google` and `/github`. The app only needs `fixpenses://` as a trusted origin, which the server already sets.
+   - **Vercel env vars:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` must be set in production (Google and GitHub buttons do nothing without them). `BETTER_AUTH_URL` must be `https://fixpenses.com`.
+   - **App Review:** it will test Sign in with Apple; a private-relay email address is fine. Test accounts for email login still work.
 
 6. **Homepage launch switch:** on launch day, open `apps/web/lib/launch.ts`.
    - Set `LAUNCH_STATE` to `"live"`. If only one store is live, use `"ios-only"` or `"android-only"`.

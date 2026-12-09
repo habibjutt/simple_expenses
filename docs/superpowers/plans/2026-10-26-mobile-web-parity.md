@@ -565,9 +565,10 @@ Each task here adds a screen on top of API work done earlier. Verify each one in
 - [x] **Task 5.7: Onboarding (GAP-9).**
   - On first run, show currency selection and the "add your first account or card" forms from Task 2.4.
   - Mark it done through a new `POST /api/v1/user/onboarding`, which calls `completeOnboarding` from a service.
-- [ ] **Task 5.8 (interim hint done; social sign-in waits for D4): GitHub/Google sign-in (MOB-12, GAP-10).**
-  - Depends on decision D4. Evaluate Better Auth's Expo integration with the `fixpenses://` scheme from `app.json`.
-  - Until then, the login screen shows "Signed up with Google or GitHub? Set a password on the website first."
+- [x] **Task 5.8: Apple, Google and GitHub sign-in (MOB-12, GAP-10). Done 2026-12-09 (decision D4).**
+  - Server: `@better-auth/expo` plugin, `fixpenses://` in `trustedOrigins`, `apple` social provider (native id-token verification, bundle id `com.fixpenses.app`), `apple` in `trustedProviders`. Default categories are seeded by the existing user-create hook for every sign-up method.
+  - Mobile: `lib/social-auth.ts` and `components/SocialAuthButtons.tsx` on the login and sign-up screens. The session token goes to `tokenManager`, the same as the email login.
+  - Needs a new native build (`expo-apple-authentication`, `expo-web-browser`, `expo-crypto`) and the owner's Apple Developer setup; see the owner tasks.
 
 ---
 
@@ -861,7 +862,7 @@ Tasks 6.1–6.7 are done, together with fixes for the 6 Low bugs QA found (P6-1 
 | D1 | Which billing-period rule invoices use. This changes the web dashboard's numbers. | Task 2.5 | **Decided 2026-12-01:** the card page's rule (bill the previous window, UTC). The dashboard follows it. |
 | D2 | Whether Premium is sold in the App Store and Google Play | Tasks 2.9, 4.2 | **Reversed 2026-12-09:** Pro and Premium both sold in the app. (Earlier, 2026-12-01: Pro only.) |
 | D3 | Staging and production API URLs for `eas.json` | Task 2.9 | **Decided 2026-12-01:** production `https://fixpenses.com`; staging stays a placeholder until it is deployed. |
-| D4 | GitHub/Google sign-in on mobile | Task 5.8 | Ship the "set a password on the web" hint first, then add social sign-in. |
+| D4 | GitHub/Google sign-in on mobile | Task 5.8 | **Decided 2026-12-09:** Apple, Google and GitHub sign-in in the app. Apple App Store Guideline 4.8 requires Sign in with Apple once an app offers social login. Google and GitHub run in the system browser through Better Auth's Expo plugin (iOS and Android); Apple is native on iOS (`expo-apple-authentication`, identity token verified by Better Auth). |
 | D5 | What editing an installment's amount should do | Task 3.7 | Block it, and let users delete and re-create the plan. |
 | D6 | Store each provider's subscription state separately | Task 4.1 | Do it after Task 4.1's guards. It needs a schema migration. **2026-12-01:** Phase 4 added a stopgap: the first active subscription wins, and overlaps are logged to `audit_log`. The remaining gaps are listed under Phase 4 status. |
 | D7 | Should paying a bill add a transaction to the bank account's history? Today neither platform does. | Task 2.5 | **Decided 2026-12-01:** yes. |

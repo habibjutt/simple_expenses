@@ -22,9 +22,6 @@ function apiUrl(): string {
 
 export const API_URL = apiUrl();
 
-/** The web forgot-password page, for accounts that signed up with Google or GitHub. */
-export const WEB_FORGOT_PASSWORD_URL = `${API_URL.replace(/\/+$/, "")}/forgot-password`;
-
 let ending: Promise<void> | null = null;
 
 /**

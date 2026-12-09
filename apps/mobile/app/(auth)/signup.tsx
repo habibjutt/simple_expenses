@@ -6,6 +6,7 @@ import { auth } from "@simple-expenses/api";
 import { signupSchema, type SignupInput } from "@simple-expenses/types";
 import AuthInput from "../../components/AuthInput";
 import AuthButton from "../../components/AuthButton";
+import SocialAuthButtons from "../../components/SocialAuthButtons";
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, fonts } from "../../lib/theme";
@@ -60,6 +61,14 @@ export default function SignupScreen() {
             </View>
 
             <AuthButton label="Create Account" loading={isSubmitting} onPress={handleSubmit(onSubmit)} />
+            <View style={s.divider}>
+              <View style={s.line} />
+              <Text style={s.divText}>or</Text>
+              <View style={s.line} />
+            </View>
+
+            <SocialAuthButtons onError={setServerError} disabled={isSubmitting} />
+
             <AuthButton label="Already have an account? Sign in" variant="ghost" onPress={() => router.push("/(auth)/login")} />
           </View>
         </ScrollView>
@@ -78,4 +87,7 @@ const s = StyleSheet.create({
   subtitle: { fontSize: 14, fontFamily: fonts.regular, color: colors.textSub, marginTop: 4 },
   errBox: { flexDirection: "row", alignItems: "center", backgroundColor: colors.dangerDim, borderRadius: 14, padding: 12, marginTop: 16, gap: 8, borderWidth: 1, borderColor: colors.dangerBorder },
   errText: { color: colors.danger, fontSize: 13, fontFamily: fonts.regular, flex: 1 },
+  divider: { flexDirection: "row", alignItems: "center", marginVertical: 20 },
+  line: { flex: 1, height: 1, backgroundColor: colors.borderSubtle },
+  divText: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.medium, marginHorizontal: 16 },
 });

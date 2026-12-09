@@ -14,7 +14,8 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.fixpenses.app"
+      "bundleIdentifier": "com.fixpenses.app",
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.fixpenses.app",
@@ -35,7 +36,9 @@
       "expo-secure-store",
       "@react-native-community/datetimepicker",
       "expo-font",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-web-browser",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": false
