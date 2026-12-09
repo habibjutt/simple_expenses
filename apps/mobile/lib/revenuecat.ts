@@ -9,7 +9,25 @@ const IOS_API_KEY =
 const ANDROID_API_KEY =
   process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY ?? API_KEY;
 
-export const ENTITLEMENT_ID = "Simple Expenses Pro";
+/**
+ * RevenueCat entitlement identifiers. Premium products grant BOTH entitlements.
+ * Override with EXPO_PUBLIC_REVENUECAT_PRO_ENTITLEMENT / ..._PREMIUM_ENTITLEMENT
+ * if the dashboard names them differently (keep in sync with the server's
+ * REVENUECAT_PRO_ENTITLEMENT / REVENUECAT_PREMIUM_ENTITLEMENT).
+ */
+export const ENTITLEMENTS = {
+  pro: process.env.EXPO_PUBLIC_REVENUECAT_PRO_ENTITLEMENT || "Simple Expenses Pro",
+  premium:
+    process.env.EXPO_PUBLIC_REVENUECAT_PREMIUM_ENTITLEMENT || "Simple Expenses Premium",
+} as const;
+
+export type StoreTier = "premium" | "pro";
+
+function tierFromActive(active: Record<string, unknown>): StoreTier | null {
+  if (typeof active[ENTITLEMENTS.premium] !== "undefined") return "premium";
+  if (typeof active[ENTITLEMENTS.pro] !== "undefined") return "pro";
+  return null;
+}
 
 let isConfigured = false;
 let starting: Promise<void> | null = null;
@@ -81,17 +99,16 @@ export async function logoutRevenueCat(): Promise<void> {
 }
 
 /**
- * Check whether the user has the pro entitlement via RevenueCat.
+ * The tier the store says the user holds ("premium" wins when both entitlements
+ * are active), or null with none or when purchases are unavailable.
  */
-export async function checkEntitlement(): Promise<boolean> {
-  if (!isConfigured) return false;
+export async function checkEntitlement(): Promise<StoreTier | null> {
+  if (!isConfigured) return null;
   try {
     const customerInfo = await Purchases.getCustomerInfo();
-    return (
-      typeof customerInfo.entitlements.active[ENTITLEMENT_ID] !== "undefined"
-    );
+    return tierFromActive(customerInfo.entitlements.active);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -103,9 +120,7 @@ export async function restorePurchases(): Promise<boolean> {
   if (!isConfigured) return false;
   try {
     const customerInfo = await Purchases.restorePurchases();
-    return (
-      typeof customerInfo.entitlements.active[ENTITLEMENT_ID] !== "undefined"
-    );
+    return tierFromActive(customerInfo.entitlements.active) !== null;
   } catch (err) {
     console.error("RevenueCat restore failed:", err);
     throw err;

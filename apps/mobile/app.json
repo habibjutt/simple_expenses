@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Fixpenses",
-    "slug": "fixpenses",
+    "slug": "haroon-husnain",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,12 +14,13 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.fixpenses.app"
+      "bundleIdentifier": "com.fixpenses.app",
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.fixpenses.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#169F60",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -35,10 +36,19 @@
       "expo-secure-store",
       "@react-native-community/datetimepicker",
       "expo-font",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-web-browser",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "ad9772db-9508-4ecc-a396-9ceed8e40a0e"
+      }
+    },
+    "owner": "haroonhusnains"
   }
 }

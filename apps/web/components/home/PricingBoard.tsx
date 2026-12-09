@@ -111,7 +111,7 @@ export default function PricingBoard({ plans, trial }: { plans: PlanCard[]; tria
           </p>
         </div>
         <p className="mt-2.5 text-[13px] text-hp-night-text">
-          In the app you can upgrade to Pro. Premium is available on the web.
+          Pro and Premium are also available in the iPhone and Android apps.
         </p>
       </div>
     </section>

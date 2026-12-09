@@ -58,7 +58,7 @@ const COPY: Record<LaunchState, LaunchCopy> = {
     faqAccount:
       "Yes. When the app launches, sign in to the same Fixpenses account to use the same data.",
     faqPay:
-      "Once the apps launch, you can upgrade to Pro through the App Store or Google Play. Premium is available on the web.",
+      "Once the apps launch, you can upgrade to Pro or Premium through the App Store or Google Play, or on the web.",
     finalCta: "Start on the web today. iPhone and Android are coming soon.",
   },
   "ios-only": {
@@ -74,7 +74,7 @@ const COPY: Record<LaunchState, LaunchCopy> = {
     faqAccount:
       "Yes. Sign in to the same Fixpenses account on the web and on iPhone to use the same data.",
     faqPay:
-      "On iPhone you can upgrade to Pro through the App Store. Premium is available on the web.",
+      "On iPhone you can upgrade to Pro or Premium through the App Store, or on the web.",
     finalCta: "Use it on the web or iPhone today. Android is coming soon.",
   },
   "android-only": {
@@ -90,7 +90,7 @@ const COPY: Record<LaunchState, LaunchCopy> = {
     faqAccount:
       "Yes. Sign in to the same Fixpenses account on the web and on Android to use the same data.",
     faqPay:
-      "On Android you can upgrade to Pro through Google Play. Premium is available on the web.",
+      "On Android you can upgrade to Pro or Premium through Google Play, or on the web.",
     finalCta: "Use it on the web or Android today. iPhone is coming soon.",
   },
   live: {
@@ -105,7 +105,7 @@ const COPY: Record<LaunchState, LaunchCopy> = {
     faqAccount:
       "Yes. Sign in to the same Fixpenses account on the web and in the app to use the same data.",
     faqPay:
-      "In the app you can upgrade to Pro through the App Store or Google Play. Premium is available on the web.",
+      "In the app you can upgrade to Pro or Premium through the App Store or Google Play, or on the web.",
     finalCta: "Use Fixpenses on the web, iPhone and Android.",
   },
 };

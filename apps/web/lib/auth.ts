@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { bearer } from "better-auth/plugins/bearer";
 import { admin } from "better-auth/plugins/admin";
+import { expo } from "@better-auth/expo";
 import { after } from "next/server";
 import { db } from "./db";
 import { sendPasswordResetEmail, sendVerificationEmail } from "./email";
@@ -93,7 +94,10 @@ export const auth = betterAuth({
   },
 
   // ── CSRF / open-redirect protection ─────────────────────────────
-  trustedOrigins: [env.BETTER_AUTH_URL],
+  // fixpenses:// is the mobile app's URL scheme: Better Auth only redirects an
+  // OAuth sign-in back to the app (with the session) if it is trusted. The expo
+  // plugin adds exp:// for Expo Go by itself, in development only.
+  trustedOrigins: [env.BETTER_AUTH_URL, "fixpenses://"],
 
   // ── Cookie security, client IP ───────────────────────────────────
   advanced: {
@@ -160,7 +164,7 @@ export const auth = betterAuth({
   account: {
     accountLinking: {
       enabled: true,
-      trustedProviders: ["github", "google", "credential"],
+      trustedProviders: ["github", "google", "apple", "credential"],
     },
   },
 
@@ -182,6 +186,26 @@ export const auth = betterAuth({
           },
         }
       : {}),
+    // Sign in with Apple. Registered always: the iOS app's identity token is
+    // verified against the bundle ID (audience) and Apple's public keys, which
+    // needs no secret. A Services ID (APPLE_CLIENT_ID) and its client secret
+    // would only be for a web flow, which has no button yet.
+    apple: {
+      clientId: env.APPLE_CLIENT_ID ?? env.APPLE_APP_BUNDLE_IDENTIFIER,
+      ...(env.APPLE_CLIENT_SECRET
+        ? { clientSecret: env.APPLE_CLIENT_SECRET }
+        : {}),
+      appBundleIdentifier: env.APPLE_APP_BUNDLE_IDENTIFIER,
+      audience: [
+        env.APPLE_APP_BUNDLE_IDENTIFIER,
+        ...(env.APPLE_CLIENT_ID ? [env.APPLE_CLIENT_ID] : []),
+      ],
+      // Apple sends the name only on the first sign-in, and the id token has
+      // none; the mobile app passes it along, else this is the fallback.
+      mapProfileToUser: (profile) => ({
+        name: profile.name?.trim() || "Fixpenses user",
+      }),
+    },
   },
 
   // ── Database hooks ───────────────────────────────────────────────
@@ -207,7 +231,7 @@ export const auth = betterAuth({
     },
   },
 
-  plugins: [bearer(), admin()],
+  plugins: [bearer(), admin(), expo()],
 });
 
 /**

@@ -8,7 +8,7 @@ Each one blocks or shapes later work. The plan's "Decisions needed" table has th
 
 | # | Decision | My recommendation |
 |---|---|---|
-| D4 | GitHub/Google sign-in on mobile. Today the login screen tells those users to set a password on the website. | Add social sign-in through Better Auth's Expo integration with the `fixpenses://` scheme. |
+| D4 | ~~GitHub/Google sign-in on mobile~~ **Decided 2026-12-09:** Apple, Google and GitHub sign-in in the app (Apple requires it, Guideline 4.8). Built; see section 3, item 7 for your setup. | Done. |
 | D6 | Keep each subscription provider's state separately. Today the first active subscription wins and overlaps are only logged in `audit_log`. | Do it before marketing the store subscription widely. Until then, someone who buys in the store while their Stripe plan is still running is charged but gets nothing extra until Stripe ends. Support can see these in `audit_log` (`billing.double_subscription`). |
 | D8 | Should web sessions see a ban immediately? Today it takes up to 5 minutes. | Keep the 5-minute cache. |
 | D9 | How to fix ESLint, which crashes on every file because of the root `brace-expansion` override. It also breaks CI lint. | Find which advisory the `>=5.0.5` pin addresses, then either scope the override or upgrade ESLint's dependencies. |
@@ -66,8 +66,8 @@ The automated tests cover the API and the server. Nobody has tried these screens
    - The status pill is correct.
    - "Carried from previous bill" shows when it applies.
    - Pay and Undo payment work.
-2. **Subscription screen:** as a free user, a default-trial user, and (with sandbox purchases) a store subscriber, check the purchase button, the "Manage in the App Store" button, the trial text and the "Activating your subscription…" state after a purchase.
-3. **Stripe subscriber:** seen from mobile, the screen shows "Managed on the web" and no purchase button.
+2. **Subscription screen:** as a free user, a default-trial user, and (with sandbox purchases) a store subscriber, check the "Upgrade" button (free and trial), "Upgrade to Premium" (store Pro), the "Manage subscription" button, the trial text and the "Activating your subscription…" state after a purchase.
+3. **Stripe subscriber:** seen from mobile, the screen shows "Your plan is active. It's billed through your Fixpenses account." and no purchase or manage button.
 
 ### 2d. Web, in a browser
 1. **Card page** (`/credit-card/[id]`):
@@ -106,12 +106,28 @@ On a fresh mobile-only user, check each of these:
    
    The bundle id and package are `com.fixpenses.app`.
 2. **Staging:** when a staging server exists, replace `https://your-staging-domain.com` in the `preview` profile of `eas.json`. Preview builds refuse to start while the placeholder is there.
-3. **RevenueCat dashboard:**
-   - Check that the current offering contains only Pro products (decision D2).
-   - Point the webhook at `https://fixpenses.com/api/webhooks/revenuecat` with all event types enabled, including TRANSFER and BILLING_ISSUE.
-   - Set its authorization header to the `REVENUECAT_WEBHOOK_SECRET` value.
-4. **App Store Connect / Google Play:** create the Pro subscription products and link them to the "Simple Expenses Pro" entitlement in RevenueCat. Set `EXPO_PUBLIC_REVENUECAT_API_KEY` for the builds.
+3. **RevenueCat dashboard (Pro and Premium are both sold in the app):**
+   - **Entitlements:** create two, named exactly `Simple Expenses Pro` and `Simple Expenses Premium`. If you pick other names, set `EXPO_PUBLIC_REVENUECAT_PRO_ENTITLEMENT` / `EXPO_PUBLIC_REVENUECAT_PREMIUM_ENTITLEMENT` for the app builds and `REVENUECAT_PRO_ENTITLEMENT` / `REVENUECAT_PREMIUM_ENTITLEMENT` on the server.
+   - **Products:** four (Pro monthly, Pro yearly, Premium monthly, Premium yearly). Product ids should contain `pro` or `premium` (for example `fixpenses_pro_monthly`, `fixpenses_premium_yearly`); the server uses that as a fallback when an event has no entitlements.
+   - **Attach products:** Pro products to `Simple Expenses Pro` only. Premium products to BOTH `Simple Expenses Pro` and `Simple Expenses Premium`.
+   - **Offering:** make one offering current and put all four packages in it.
+   - **Paywall:** build a paywall for that offering that shows both plans. The app shows it with `presentPaywall()`, so its content comes from the dashboard.
+   - **SDK keys:** copy the public SDK keys (iOS and Android) and set `EXPO_PUBLIC_REVENUECAT_IOS_KEY` and `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` in the `env` of each profile in `apps/mobile/eas.json` for EAS builds, or in `apps/mobile/.env.local` for local builds.
+   - **Webhook:** point it at `https://fixpenses.com/api/webhooks/revenuecat` with all event types enabled (including TRANSFER, BILLING_ISSUE and PRODUCT_CHANGE), and set its authorization header to `Bearer <REVENUECAT_WEBHOOK_SECRET>`.
+4. **App Store Connect / Google Play:**
+   - **iOS:** create the four subscriptions in ONE subscription group, so a Pro user can upgrade to Premium (and downgrade) inside the store. Rank Premium above Pro, with monthly and yearly levels as you prefer.
+   - **Google Play:** create one subscription with base plans (monthly and yearly) for Pro and another for Premium, or separate subscriptions for each of the four; either works as long as RevenueCat has all four products and the upgrade path is allowed.
+   - Add the products to RevenueCat and complete store review metadata. Reviewers must be able to buy both plans in the app; the app contains no link to the website for payment.
 5. **Build:** run `eas build --profile production` for both platforms. This must be a new binary, because of the Phase 5 native modules.
+
+7. **Social sign-in (Apple, Google, GitHub) in the app:**
+   - **Apple Developer account:** Sign in with Apple needs the paid Apple Developer Program (US$99/year). A free personal team cannot use the capability, so a build signed with one fails and the Apple button cannot work.
+   - **App ID:** in Certificates, Identifiers & Profiles, open the App ID `com.fixpenses.app` (create it if missing) and enable the "Sign in with Apple" capability. EAS builds sync this automatically from `ios.usesAppleSignIn` in `app.json` when you let EAS manage credentials; if you manage them yourself, regenerate the provisioning profile after enabling it.
+   - **Apple env vars:** none are needed for the app. The server checks Apple's identity token against the bundle id `com.fixpenses.app` (override with `APPLE_APP_BUNDLE_IDENTIFIER` only if the id changes).
+   - **Web Sign in with Apple (optional, no web button exists yet):** create a Services ID and a Sign in with Apple key, then set `APPLE_CLIENT_ID` (the Services ID) and `APPLE_CLIENT_SECRET` (a JWT generated from the key, valid at most 6 months, so it must be renewed). Skip this unless you add a web button.
+   - **Google and GitHub consoles:** nothing new. The apps reuse the website's OAuth clients, whose callback stays `https://fixpenses.com/api/auth/callback/google` and `/github`. The app only needs `fixpenses://` as a trusted origin, which the server already sets.
+   - **Vercel env vars:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` must be set in production (Google and GitHub buttons do nothing without them). `BETTER_AUTH_URL` must be `https://fixpenses.com`.
+   - **App Review:** it will test Sign in with Apple; a private-relay email address is fine. Test accounts for email login still work.
 
 6. **Homepage launch switch:** on launch day, open `apps/web/lib/launch.ts`.
    - Set `LAUNCH_STATE` to `"live"`. If only one store is live, use `"ios-only"` or `"android-only"`.

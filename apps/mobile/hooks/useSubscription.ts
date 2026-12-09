@@ -141,10 +141,9 @@ export function useOfferings() {
 export function usePresentPaywall() {
   return useMutation({
     mutationFn: async () => {
-      const result = await RevenueCatUI.presentPaywallIfNeeded({
-        requiredEntitlementIdentifier: "Simple Expenses Pro",
-      });
-      return result;
+      // Always shown (not "if needed"): a Pro user can still upgrade to Premium.
+      // The plans on it come from the current offering in the RevenueCat dashboard.
+      return RevenueCatUI.presentPaywall();
     },
     // The screen starts useActivationPoll when paywallCompleted(result).
   });

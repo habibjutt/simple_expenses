@@ -22,7 +22,7 @@ export function isStoreProvider(sub: Sub | null | undefined): boolean {
   return sub?.provider === "apple" || sub?.provider === "google";
 }
 
-/** An active Stripe (web) subscription: it must be managed on the web, never bought again in a store. */
+/** An active Stripe (web) subscription: billed outside the stores, so it is never bought again in a store. */
 export function isStripeManaged(sub: Sub | null | undefined): boolean {
   if (!sub || sub.provider !== "stripe") return false;
   return sub.status === "active" || sub.status === "trialing" || sub.status === "past_due";
@@ -49,6 +49,11 @@ export function hasPaidPlan(sub: Sub | null | undefined): boolean {
 /** The default 14-day trial: nothing bought yet, so Upgrade stays visible. */
 export function isDefaultTrial(sub: Sub | null | undefined): boolean {
   return !!sub && sub.planTier === "trial" && sub.provider === null && !isStripeManaged(sub);
+}
+
+/** Store Pro subscriber (not Premium, not a trial): the one who can still upgrade to Premium in the store. */
+export function canUpgradeToPremium(sub: Sub | null | undefined): boolean {
+  return !!sub && isStoreProvider(sub) && sub.planTier === "pro" && !isStoreTrial(sub);
 }
 
 /** Whether the purchase buttons may be shown. Stripe subscribers and store subscribers never see them. */
@@ -82,7 +87,7 @@ export function storeNameWithArticle(provider: string | null | undefined): strin
 }
 
 export function paymentProblemText(sub: Sub): string {
-  if (sub.provider === "stripe") return "Your card payment failed. Fix it on the web to get Pro back.";
+  if (sub.provider === "stripe") return "Your last card payment failed. Update your payment details to keep your plan.";
   return `Payment problem. Update your payment in ${storeNameWithArticle(sub.provider)} to keep your plan.`;
 }
 
@@ -127,8 +132,8 @@ export function trialBanner(sub: Sub | null | undefined): { title: string; subti
   return {
     title: trialDaysText(days),
     subtitle: isTrialEndingSoon(days)
-      ? "Ending soon. Upgrade to Pro to keep unlimited access"
-      : "Upgrade to Pro for unlimited access",
+      ? "Ending soon. Upgrade to keep unlimited access"
+      : "Upgrade for unlimited access",
   };
 }
 

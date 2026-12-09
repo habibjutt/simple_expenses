@@ -19,6 +19,14 @@ export const env = createEnv({
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
 
+    // Sign in with Apple. The iOS app signs in natively and Better Auth only
+    // checks the identity token against the app's bundle ID, so none of these
+    // are needed for it. APPLE_CLIENT_ID (a Services ID) and APPLE_CLIENT_SECRET
+    // (a generated JWT, valid 6 months at most) are only for a web flow.
+    APPLE_APP_BUNDLE_IDENTIFIER: z.string().min(1).default("com.fixpenses.app"),
+    APPLE_CLIENT_ID: z.string().min(1).optional(),
+    APPLE_CLIENT_SECRET: z.string().min(1).optional(),
+
     // Stripe
     STRIPE_SECRET_KEY: z.string().startsWith("sk_"),
     STRIPE_WEBHOOK_SECRET: z.string().startsWith("whsec_").optional(),
@@ -51,6 +59,10 @@ export const env = createEnv({
 
     // RevenueCat (mobile IAP webhook verification)
     REVENUECAT_WEBHOOK_SECRET: z.string().min(1).optional(),
+    REVENUECAT_PRO_ENTITLEMENT: z.string().min(1).optional(),
+    REVENUECAT_PREMIUM_ENTITLEMENT: z.string().min(1).optional(),
+    // Comma-separated emails whose RevenueCat Test Store / sandbox purchases count (admins always do)
+    REVENUECAT_SANDBOX_TESTERS: z.string().optional(),
 
     // Cron (only required in production deployments)
     CRON_SECRET: z.string().min(1).optional(),
@@ -81,6 +93,9 @@ export const env = createEnv({
     GITHUB_CLIENT_SECRET: process.env.GITHUB_CLIENT_SECRET,
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+    APPLE_APP_BUNDLE_IDENTIFIER: process.env.APPLE_APP_BUNDLE_IDENTIFIER,
+    APPLE_CLIENT_ID: process.env.APPLE_CLIENT_ID,
+    APPLE_CLIENT_SECRET: process.env.APPLE_CLIENT_SECRET,
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     STRIPE_MONTHLY_PRICE_ID: process.env.STRIPE_MONTHLY_PRICE_ID,
@@ -91,6 +106,9 @@ export const env = createEnv({
       process.env.STRIPE_PREMIUM_MONTHLY_PRICE_ID,
     STRIPE_PREMIUM_YEARLY_PRICE_ID: process.env.STRIPE_PREMIUM_YEARLY_PRICE_ID,
     REVENUECAT_WEBHOOK_SECRET: process.env.REVENUECAT_WEBHOOK_SECRET,
+    REVENUECAT_PRO_ENTITLEMENT: process.env.REVENUECAT_PRO_ENTITLEMENT,
+    REVENUECAT_PREMIUM_ENTITLEMENT: process.env.REVENUECAT_PREMIUM_ENTITLEMENT,
+    REVENUECAT_SANDBOX_TESTERS: process.env.REVENUECAT_SANDBOX_TESTERS,
     EMAIL_PROVIDER: process.env.EMAIL_PROVIDER,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     SMTP_HOST: process.env.SMTP_HOST,
