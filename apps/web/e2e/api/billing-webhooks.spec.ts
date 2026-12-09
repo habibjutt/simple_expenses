@@ -42,7 +42,8 @@ const RC_SECRET =
   process.env.BILLING_TEST_REVENUECAT_SECRET ?? "local-test-revenuecat-secret";
 const CRON_SECRET =
   process.env.BILLING_TEST_CRON_SECRET ?? "local-test-cron-secret";
-const PRICE_ID = process.env.BILLING_TEST_PRICE_ID ?? "price_local_test_billing";
+const PRICE_ID =
+  process.env.BILLING_TEST_PRICE_ID ?? "price_local_test_billing";
 
 const DAY = 86_400_000;
 const stripe = new Stripe("sk_test_unused_no_network_calls");
@@ -101,7 +102,7 @@ async function rcEvent(
         purchased_at_ms: Date.now(),
         expiration_at_ms: Date.now() + 30 * DAY,
         store: "APP_STORE",
-        environment: "SANDBOX",
+        environment: "PRODUCTION",
         ...fields,
       },
     },
@@ -197,7 +198,9 @@ test.describe("RevenueCat events only touch store subscriptions", () => {
   }) => {
     const user = await seedApiUser(request);
     const before = await userRow(request, user.userId);
-    expect((await rcEvent(request, user.userId, "EXPIRATION")).status()).toBe(200);
+    expect((await rcEvent(request, user.userId, "EXPIRATION")).status()).toBe(
+      200,
+    );
     expect(await userRow(request, user.userId)).toEqual(before);
   });
 
@@ -339,18 +342,47 @@ test.describe("RevenueCat plan tiers", () => {
     request,
   }) => {
     const cases: Array<[string, Record<string, unknown>, string]> = [
-      ["premium entitlement", { entitlement_ids: ["Simple Expenses Pro", "Simple Expenses Premium"], product_id: "premium_monthly" }, "premium"],
-      ["premium entitlement only", { entitlement_ids: ["Simple Expenses Premium"] }, "premium"],
+      [
+        "premium entitlement",
+        {
+          entitlement_ids: ["Simple Expenses Pro", "Simple Expenses Premium"],
+          product_id: "premium_monthly",
+        },
+        "premium",
+      ],
+      [
+        "premium entitlement only",
+        { entitlement_ids: ["Simple Expenses Premium"] },
+        "premium",
+      ],
       ["pro entitlement", { entitlement_ids: ["Simple Expenses Pro"] }, "pro"],
-      ["unknown entitlement", { entitlement_ids: ["something_new"], product_id: "premium_monthly" }, "pro"],
-      ["no entitlements, premium product", { entitlement_ids: null, product_id: "fixpenses_premium_yearly" }, "premium"],
-      ["no entitlements, pro product", { entitlement_ids: [], product_id: "fixpenses_pro_monthly" }, "pro"],
-      ["no entitlements, unknown product", { entitlement_ids: null, product_id: "mystery" }, "pro"],
+      [
+        "unknown entitlement",
+        { entitlement_ids: ["something_new"], product_id: "premium_monthly" },
+        "pro",
+      ],
+      [
+        "no entitlements, premium product",
+        { entitlement_ids: null, product_id: "fixpenses_premium_yearly" },
+        "premium",
+      ],
+      [
+        "no entitlements, pro product",
+        { entitlement_ids: [], product_id: "fixpenses_pro_monthly" },
+        "pro",
+      ],
+      [
+        "no entitlements, unknown product",
+        { entitlement_ids: null, product_id: "mystery" },
+        "pro",
+      ],
     ];
     for (const [name, fields, expected] of cases) {
       const user = await seedApiUser(request);
       await rcEvent(request, user.userId, "INITIAL_PURCHASE", fields);
-      expect((await userRow(request, user.userId)).planTier, name).toBe(expected);
+      expect((await userRow(request, user.userId)).planTier, name).toBe(
+        expected,
+      );
     }
   });
 
@@ -454,7 +486,9 @@ test.describe("store trials, grace period and cancellation", () => {
     expect(body.trialDaysRemaining).toBeLessThanOrEqual(14);
   });
 
-  test("a billing issue keeps the tier until expiration", async ({ request }) => {
+  test("a billing issue keeps the tier until expiration", async ({
+    request,
+  }) => {
     const user = await seedApiUser(request);
     await rcEvent(request, user.userId, "INITIAL_PURCHASE", {
       store: "PLAY_STORE",
@@ -633,14 +667,18 @@ test.describe("trial-expiry reminders", () => {
     expect(soonRow.lastTrialReminderAt).not.toBeNull();
     for (const user of [endsLater, ended, stripeConverting, storeTrial]) {
       expect(await countEmailsAfterSettling(request, user.email)).toBe(0);
-      expect((await userRow(request, user.userId)).lastTrialReminderAt).toBeNull();
+      expect(
+        (await userRow(request, user.userId)).lastTrialReminderAt,
+      ).toBeNull();
     }
 
     // A second run doesn't send again
     const second = await cron(request);
     expect(second.status()).toBe(200);
     expect(await countEmailsAfterSettling(request, endsSoon.email)).toBe(1);
-    expect(await countEmailsAfterSettling(request, stripeCancelling.email)).toBe(1);
+    expect(
+      await countEmailsAfterSettling(request, stripeCancelling.email),
+    ).toBe(1);
     expect((await userRow(request, endsSoon.userId)).lastTrialReminderAt).toBe(
       soonRow.lastTrialReminderAt,
     );
@@ -690,7 +728,10 @@ test.describe("RevenueCat webhook input", () => {
 
   test("a wrong secret is a 401", async ({ request }) => {
     const res = await request.post("/api/webhooks/revenuecat", {
-      headers: { Authorization: "Bearer wrong", "X-Forwarded-For": randomTestIp() },
+      headers: {
+        Authorization: "Bearer wrong",
+        "X-Forwarded-For": randomTestIp(),
+      },
       data: {},
     });
     expect(res.status()).toBe(401);
@@ -709,7 +750,10 @@ test.describe("RevenueCat grants need a future end", () => {
       ["INITIAL_PURCHASE", { expiration_at_ms: null }],
       ["RENEWAL", { expiration_at_ms: Date.now() - 1000 }],
       ["NON_RENEWING_PURCHASE", {}],
-      ["NON_RENEWING_PURCHASE", { expiration_at_ms: null, store: "PROMOTIONAL" }],
+      [
+        "NON_RENEWING_PURCHASE",
+        { expiration_at_ms: null, store: "PROMOTIONAL" },
+      ],
     ] as const) {
       const res = await rcEvent(request, user.userId, type, fields);
       expect(res.status(), type).toBe(200);
@@ -803,7 +847,9 @@ test.describe("RevenueCat stores", () => {
     }
     expect(await userRow(request, user.userId)).toEqual(before);
 
-    await rcEvent(request, user.userId, "EXPIRATION", { store: "MAC_APP_STORE" });
+    await rcEvent(request, user.userId, "EXPIRATION", {
+      store: "MAC_APP_STORE",
+    });
     expect(await userRow(request, user.userId)).toMatchObject({
       subscriptionProvider: null,
       planTier: "free",
@@ -820,11 +866,21 @@ test.describe("RevenueCat stores", () => {
     );
   });
 
-  test("events from stores we don't sell on are ignored", async ({ request }) => {
+  test("events from stores we don't sell on are ignored", async ({
+    request,
+  }) => {
     const user = await seedApiUser(request);
     const before = await userRow(request, user.userId);
-    for (const store of ["STRIPE", "RC_BILLING", "PROMOTIONAL", "AMAZON", "SOMEWHERE_NEW"]) {
-      const res = await rcEvent(request, user.userId, "INITIAL_PURCHASE", { store });
+    for (const store of [
+      "STRIPE",
+      "RC_BILLING",
+      "PROMOTIONAL",
+      "AMAZON",
+      "SOMEWHERE_NEW",
+    ]) {
+      const res = await rcEvent(request, user.userId, "INITIAL_PURCHASE", {
+        store,
+      });
       expect(res.status(), store).toBe(200);
     }
     expect(await userRow(request, user.userId)).toEqual(before);
@@ -994,7 +1050,8 @@ test.describe("RevenueCat TRANSFER", () => {
 
       const res = await rcEvent(request, from.userId, "TRANSFER", {
         app_user_id: "$RCAnonymousID:zzz",
-        original_app_user_id: via === "original_app_user_id" ? to.userId : "$RCAnonymousID:yyy",
+        original_app_user_id:
+          via === "original_app_user_id" ? to.userId : "$RCAnonymousID:yyy",
         aliases: via === "aliases" ? ["$RCAnonymousID:www", to.userId] : [],
         transferred_from: [from.userId],
         transferred_to: ["$RCAnonymousID:nobody"],
@@ -1004,7 +1061,9 @@ test.describe("RevenueCat TRANSFER", () => {
         subscriptionProvider: "google",
         planTier: "pro",
       });
-      expect((await userRow(request, from.userId)).subscriptionProvider).toBeNull();
+      expect(
+        (await userRow(request, from.userId)).subscriptionProvider,
+      ).toBeNull();
     }
   });
 
@@ -1038,10 +1097,14 @@ test.describe("RevenueCat TRANSFER", () => {
 });
 
 test.describe("lapsed store subscriptions", () => {
-  test("report no provider and no longer block checkout", async ({ request }) => {
+  test("report no provider and no longer block checkout", async ({
+    request,
+  }) => {
     const user = await seedApiUser(request);
     await rcEvent(request, user.userId, "INITIAL_PURCHASE");
-    expect((await userRow(request, user.userId)).activePaidProvider).toBe("apple");
+    expect((await userRow(request, user.userId)).activePaidProvider).toBe(
+      "apple",
+    );
 
     // The EXPIRATION webhook never arrived and the period ended 3 days ago
     await userRow(request, user.userId, { currentPeriodEnd: iso(-3 * DAY) });
@@ -1085,11 +1148,7 @@ test.describe("store to store", () => {
 });
 
 test.describe("TRANSFER conflicts", () => {
-  const transfer = (
-    request: APIRequestContext,
-    from: ApiUser,
-    to: ApiUser,
-  ) =>
+  const transfer = (request: APIRequestContext, from: ApiUser, to: ApiUser) =>
     rcEvent(request, from.userId, "TRANSFER", {
       app_user_id: "$RCAnonymousID:x",
       transferred_from: [from.userId],
@@ -1102,15 +1161,23 @@ test.describe("TRANSFER conflicts", () => {
     const from = await seedApiUser(request);
     const to = await seedApiUser(request);
     await rcEvent(request, from.userId, "INITIAL_PURCHASE");
-    await rcEvent(request, to.userId, "INITIAL_PURCHASE", { store: "PLAY_STORE" });
+    await rcEvent(request, to.userId, "INITIAL_PURCHASE", {
+      store: "PLAY_STORE",
+    });
     const fromBefore = await userRow(request, from.userId);
     const toBefore = await userRow(request, to.userId);
 
     expect((await transfer(request, from, to)).status()).toBe(200);
     const fromAfter = await userRow(request, from.userId);
     const toAfter = await userRow(request, to.userId);
-    expect({ ...fromAfter, auditActions: [] }).toEqual({ ...fromBefore, auditActions: [] });
-    expect({ ...toAfter, auditActions: [] }).toEqual({ ...toBefore, auditActions: [] });
+    expect({ ...fromAfter, auditActions: [] }).toEqual({
+      ...fromBefore,
+      auditActions: [],
+    });
+    expect({ ...toAfter, auditActions: [] }).toEqual({
+      ...toBefore,
+      auditActions: [],
+    });
     expect(fromAfter.auditActions).toContain("billing.transfer_conflict");
     expect(toAfter.auditActions).toContain("billing.transfer_conflict");
   });
@@ -1165,12 +1232,73 @@ test.describe("TRANSFER conflicts", () => {
       ]);
       for (const r of results) expect(r.status()).toBe(200);
 
-      const rows = [await userRow(request, p.userId), await userRow(request, q.userId)];
+      const rows = [
+        await userRow(request, p.userId),
+        await userRow(request, q.userId),
+      ];
       const owners = rows.filter((r) => r.subscriptionProvider === "apple");
       expect(owners, `round ${round}`).toHaveLength(1);
-      expect(owners[0]).toMatchObject({ planTier: "pro", subscriptionStatus: "active" });
+      expect(owners[0]).toMatchObject({
+        planTier: "pro",
+        subscriptionStatus: "active",
+      });
       const others = rows.filter((r) => r.subscriptionProvider !== "apple");
       expect(others[0].planTier).toBe("free");
     }
+  });
+});
+
+test.describe("test purchases (Test Store / sandbox) only count for testers", () => {
+  test("a sandbox purchase by an ordinary user changes nothing", async ({
+    request,
+  }) => {
+    const user = await seedApiUser(request, { planState: "free" });
+    const res = await rcEvent(request, user.userId, "INITIAL_PURCHASE", {
+      environment: "SANDBOX",
+    });
+    expect(res.status()).toBe(200);
+    const row = await userRow(request, user.userId);
+    expect(row.planTier).toBe("free");
+    expect(row.subscriptionProvider).toBeNull();
+  });
+
+  test("a Test Store purchase by an ordinary user changes nothing", async ({
+    request,
+  }) => {
+    const user = await seedApiUser(request, { planState: "free" });
+    const res = await rcEvent(request, user.userId, "INITIAL_PURCHASE", {
+      store: "TEST_STORE",
+      environment: "SANDBOX",
+    });
+    expect(res.status()).toBe(200);
+    expect((await userRow(request, user.userId)).planTier).toBe("free");
+  });
+
+  test("an admin's Test Store purchase applies, Premium included", async ({
+    request,
+  }) => {
+    const admin = await seedApiUser(request, {
+      planState: "free",
+      role: "admin",
+    });
+    const res = await rcEvent(request, admin.userId, "INITIAL_PURCHASE", {
+      store: "TEST_STORE",
+      environment: "SANDBOX",
+      product_id: "premium_monthly",
+      entitlement_ids: ["Simple Expenses Pro", "Simple Expenses Premium"],
+    });
+    expect(res.status()).toBe(200);
+    const row = await userRow(request, admin.userId);
+    expect(row.planTier).toBe("premium");
+    expect(row.subscriptionStatus).toBe("active");
+    // Test Store subscriptions follow the App Store rules
+    expect(row.subscriptionProvider).toBe("apple");
+
+    // ...and its expiry from the same store ends it
+    await rcEvent(request, admin.userId, "EXPIRATION", {
+      store: "TEST_STORE",
+      environment: "SANDBOX",
+    });
+    expect((await userRow(request, admin.userId)).planTier).toBe("free");
   });
 });

@@ -53,6 +53,8 @@ export const env = createEnv({
     REVENUECAT_WEBHOOK_SECRET: z.string().min(1).optional(),
     REVENUECAT_PRO_ENTITLEMENT: z.string().min(1).optional(),
     REVENUECAT_PREMIUM_ENTITLEMENT: z.string().min(1).optional(),
+    // Comma-separated emails whose RevenueCat Test Store / sandbox purchases count (admins always do)
+    REVENUECAT_SANDBOX_TESTERS: z.string().optional(),
 
     // Cron (only required in production deployments)
     CRON_SECRET: z.string().min(1).optional(),
@@ -95,6 +97,7 @@ export const env = createEnv({
     REVENUECAT_WEBHOOK_SECRET: process.env.REVENUECAT_WEBHOOK_SECRET,
     REVENUECAT_PRO_ENTITLEMENT: process.env.REVENUECAT_PRO_ENTITLEMENT,
     REVENUECAT_PREMIUM_ENTITLEMENT: process.env.REVENUECAT_PREMIUM_ENTITLEMENT,
+    REVENUECAT_SANDBOX_TESTERS: process.env.REVENUECAT_SANDBOX_TESTERS,
     EMAIL_PROVIDER: process.env.EMAIL_PROVIDER,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     SMTP_HOST: process.env.SMTP_HOST,

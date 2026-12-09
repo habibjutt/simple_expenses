@@ -38,3 +38,33 @@ export function resolveStorePlanTier(
   }
   return "pro";
 }
+
+/**
+ * A purchase that charged nobody: RevenueCat's Test Store, or an App Store /
+ * Google Play sandbox purchase. These must never upgrade a real customer on the
+ * live site, or anyone holding a test build would get Pro or Premium for free.
+ */
+export function isRevenueCatTestEvent(event: {
+  environment?: string | null;
+  store?: string | null;
+}): boolean {
+  return event.environment === "SANDBOX" || event.store === "TEST_STORE";
+}
+
+/**
+ * Whether a test purchase may change this user's plan: admins, and the emails
+ * listed in REVENUECAT_SANDBOX_TESTERS (comma-separated, case-insensitive).
+ */
+export function isSandboxTester(
+  user: { email: string | null; role: string | null },
+  testers: string | undefined = env.REVENUECAT_SANDBOX_TESTERS,
+): boolean {
+  if (user.role === "admin") return true;
+  const email = user.email?.trim().toLowerCase();
+  if (!email || !testers) return false;
+  return testers
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(email);
+}

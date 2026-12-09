@@ -9,7 +9,9 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "http://localhost:3000",
-        "DATABASE_URL": "postgresql://build:build@localhost:5432/build"
+        "DATABASE_URL": "postgresql://build:build@localhost:5432/build",
+        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "test_eMoLonlhgtaQvpvpuEjhCBFNNNJ",
+        "EXPO_PUBLIC_REVENUECAT_ANDROID_KEY": "test_eMoLonlhgtaQvpvpuEjhCBFNNNJ"
       },
       "node": "22.17.1"
     },
@@ -20,7 +22,9 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://fixpenses.com",
-        "DATABASE_URL": "postgresql://build:build@localhost:5432/build"
+        "DATABASE_URL": "postgresql://build:build@localhost:5432/build",
+        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "test_eMoLonlhgtaQvpvpuEjhCBFNNNJ",
+        "EXPO_PUBLIC_REVENUECAT_ANDROID_KEY": "test_eMoLonlhgtaQvpvpuEjhCBFNNNJ"
       },
       "node": "22.17.1"
     },
@@ -31,14 +35,17 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "http://localhost:3000",
-        "DATABASE_URL": "postgresql://build:build@localhost:5432/build"
+        "DATABASE_URL": "postgresql://build:build@localhost:5432/build",
+        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "test_eMoLonlhgtaQvpvpuEjhCBFNNNJ",
+        "EXPO_PUBLIC_REVENUECAT_ANDROID_KEY": "test_eMoLonlhgtaQvpvpuEjhCBFNNNJ"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://fixpenses.com",
-        "DATABASE_URL": "postgresql://build:build@localhost:5432/build"
+        "DATABASE_URL": "postgresql://build:build@localhost:5432/build",
+        "EXPO_PUBLIC_REVENUECAT_ANDROID_KEY": "goog_FywzBNLxmnoXMHWnxbhbPAyFUYB"
       },
       "node": "22.17.1"
     }

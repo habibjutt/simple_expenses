@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { isStoreSubscriptionLive } from "@/lib/subscription";
-import { resolveStorePlanTier } from "@/lib/revenuecat-config";
+import {
+  isRevenueCatTestEvent,
+  isSandboxTester,
+  resolveStorePlanTier,
+} from "@/lib/revenuecat-config";
 
 // RevenueCat webhook event types
 // https://www.revenuecat.com/docs/integrations/webhooks/event-types-and-fields
@@ -40,7 +44,8 @@ interface RevenueCatEvent {
     | "AMAZON"
     | "STRIPE"
     | "PROMOTIONAL"
-    | "RC_BILLING";
+    | "RC_BILLING"
+    | "TEST_STORE";
   grace_period_expiration_at_ms?: number | null;
   aliases?: string[];
   transferred_from?: string[];
@@ -75,6 +80,11 @@ function resolveProvider(store: string | undefined): "apple" | "google" | null {
       return "apple";
     case "PLAY_STORE":
       return "google";
+    case "TEST_STORE":
+      // RevenueCat's Test Store has no real store behind it. It is recorded
+      // as an App Store subscription so the usual store rules apply; only
+      // sandbox testers ever get here (see isSandboxTester).
+      return "apple";
     default:
       return null;
   }
@@ -105,7 +115,9 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 function stringList(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  return Array.isArray(v)
+    ? v.filter((x): x is string => typeof x === "string")
+    : [];
 }
 
 /** A finite number of milliseconds as a Date, null when absent, undefined when invalid. */
@@ -120,6 +132,8 @@ const isAnonymous = (id: string) => id.startsWith("$RCAnonymousID");
 
 const SELECT = {
   id: true,
+  email: true,
+  role: true,
   subscriptionProvider: true,
   subscriptionStatus: true,
   stripeSubscriptionId: true,
@@ -193,7 +207,9 @@ function hasLiveSubscription(user: {
 }
 
 async function handleTransfer(event: RevenueCatEvent) {
-  const fromIds = stringList(event.transferred_from).filter((id) => !isAnonymous(id));
+  const fromIds = stringList(event.transferred_from).filter(
+    (id) => !isAnonymous(id),
+  );
   const toUser = await findRealUser([
     ...stringList(event.transferred_to),
     event.app_user_id,
@@ -201,7 +217,9 @@ async function handleTransfer(event: RevenueCatEvent) {
     ...stringList(event.aliases),
   ]);
   if (!toUser) {
-    console.warn("RevenueCat webhook: TRANSFER without a real destination user");
+    console.warn(
+      "RevenueCat webhook: TRANSFER without a real destination user",
+    );
     return;
   }
 
@@ -213,8 +231,14 @@ async function handleTransfer(event: RevenueCatEvent) {
       const ids = [fromId, toUser.id].sort();
       await tx.$queryRaw`SELECT id FROM "user" WHERE id IN (${ids[0]}, ${ids[1]}) ORDER BY id FOR UPDATE`;
 
-      const from = await tx.user.findUnique({ where: { id: fromId }, select: SELECT });
-      const to = await tx.user.findUnique({ where: { id: toUser.id }, select: SELECT });
+      const from = await tx.user.findUnique({
+        where: { id: fromId },
+        select: SELECT,
+      });
+      const to = await tx.user.findUnique({
+        where: { id: toUser.id },
+        select: SELECT,
+      });
       if (!from || !to || !isStore(from.subscriptionProvider)) return;
 
       const audit = (userId: string, action: string, note: string) =>
@@ -235,7 +259,11 @@ async function handleTransfer(event: RevenueCatEvent) {
 
       if (!isStoreSubscriptionLive(from)) {
         // Nothing worth moving: the source subscription already ran out
-        await audit(from.id, "billing.transfer_skipped", `lapsed store subscription not transferred to ${to.id}`);
+        await audit(
+          from.id,
+          "billing.transfer_skipped",
+          `lapsed store subscription not transferred to ${to.id}`,
+        );
         return;
       }
       if (hasLiveSubscription(to)) {
@@ -266,8 +294,16 @@ async function handleTransfer(event: RevenueCatEvent) {
           subscriptionCancelAtPeriodEnd: false,
         },
       });
-      await audit(from.id, "billing.subscription_transferred", `store subscription transferred to ${to.id}`);
-      await audit(to.id, "billing.subscription_transferred", `store subscription transferred from ${from.id}`);
+      await audit(
+        from.id,
+        "billing.subscription_transferred",
+        `store subscription transferred to ${to.id}`,
+      );
+      await audit(
+        to.id,
+        "billing.subscription_transferred",
+        `store subscription transferred from ${from.id}`,
+      );
     });
   }
 }
@@ -278,8 +314,13 @@ export async function POST(req: NextRequest) {
   const expectedSecret = env.REVENUECAT_WEBHOOK_SECRET;
 
   if (!expectedSecret) {
-    console.error("RevenueCat webhook: REVENUECAT_WEBHOOK_SECRET not configured");
-    return NextResponse.json({ error: "Webhook not configured" }, { status: 503 });
+    console.error(
+      "RevenueCat webhook: REVENUECAT_WEBHOOK_SECRET not configured",
+    );
+    return NextResponse.json(
+      { error: "Webhook not configured" },
+      { status: 503 },
+    );
   }
 
   if (authHeader !== `Bearer ${expectedSecret}`) {
@@ -294,7 +335,8 @@ export async function POST(req: NextRequest) {
   }
 
   // Validate the shape before anything reads it
-  if (!isRecord(raw) || !isRecord(raw.event)) return bad("event must be an object");
+  if (!isRecord(raw) || !isRecord(raw.event))
+    return bad("event must be an object");
   const e = raw.event;
   if (typeof e.type !== "string") return bad("event.type must be a string");
   if (e.type !== "TRANSFER" && typeof e.app_user_id !== "string") {
@@ -304,7 +346,8 @@ export async function POST(req: NextRequest) {
     return bad("event.app_user_id must be a string");
   }
   const expiresAt = parseMs(e.expiration_at_ms);
-  if (expiresAt === undefined) return bad("event.expiration_at_ms must be a number or null");
+  if (expiresAt === undefined)
+    return bad("event.expiration_at_ms must be a number or null");
   const graceEnd = parseMs(e.grace_period_expiration_at_ms);
   if (graceEnd === undefined) {
     return bad("event.grace_period_expiration_at_ms must be a number or null");
@@ -344,6 +387,14 @@ export async function POST(req: NextRequest) {
       console.warn(`RevenueCat webhook: no user for ${event.app_user_id}`);
       return ok();
     }
+    // Test Store and sandbox purchases charge nobody: only testers' plans change
+    if (isRevenueCatTestEvent(event) && !isSandboxTester(user)) {
+      console.warn(
+        `RevenueCat webhook: ignoring ${event.type} test purchase (${event.environment}, ${event.store}) for non-tester ${user.id}`,
+      );
+      return ok();
+    }
+
     const userId = user.id;
     const provider = resolveProvider(event.store);
 
@@ -354,13 +405,17 @@ export async function POST(req: NextRequest) {
       case "SUBSCRIPTION_EXTENDED":
       case "PRODUCT_CHANGE": {
         if (!provider) {
-          console.warn(`RevenueCat webhook: ignoring ${event.type} from store ${event.store}`);
+          console.warn(
+            `RevenueCat webhook: ignoring ${event.type} from store ${event.store}`,
+          );
           break;
         }
         // Never grant access without a future end: a past expiry is a late or
         // replayed event, a missing one would be permanent access.
         if (!expiresAt || expiresAt.getTime() <= Date.now()) {
-          console.warn(`RevenueCat webhook: ignoring ${event.type}, expiry missing or past`);
+          console.warn(
+            `RevenueCat webhook: ignoring ${event.type}, expiry missing or past`,
+          );
           break;
         }
         // First active provider wins: a live Stripe subscription is not overwritten
@@ -455,7 +510,10 @@ export async function POST(req: NextRequest) {
     }
   } catch (err) {
     console.error("RevenueCat webhook handler error:", err);
-    return NextResponse.json({ error: "Webhook handler failed" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Webhook handler failed" },
+      { status: 500 },
+    );
   }
 
   return ok();
