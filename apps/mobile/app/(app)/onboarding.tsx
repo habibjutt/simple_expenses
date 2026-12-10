@@ -1,3 +1,4 @@
+import { DEFAULT_CURRENCY } from "@simple-expenses/types";
 import { useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +20,7 @@ export default function OnboardingScreen() {
   const { data: me } = useQuery({ queryKey: qk.me, queryFn: () => auth.me() });
   const [step, setStep] = useState<0 | 1>(0);
   const [currency, setCurrency] = useState<string | null>(null);
-  const chosen = currency ?? me?.preferredCurrency ?? "AED";
+  const chosen = currency ?? me?.preferredCurrency ?? DEFAULT_CURRENCY;
 
   const { data: accounts = [] } = useQuery({ queryKey: qk.bankAccounts.all, queryFn: () => bankAccounts.list(), enabled: step === 1 });
   const { data: cards = [] } = useQuery({ queryKey: qk.creditCards.all, queryFn: () => creditCards.list(), enabled: step === 1 });

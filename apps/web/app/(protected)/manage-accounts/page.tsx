@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_CURRENCY } from "@simple-expenses/types";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
@@ -67,7 +68,7 @@ export default function ManageAccountsPage() {
     null,
   );
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [preferredCurrency, setPreferredCurrency] = useState("AED");
+  const [preferredCurrency, setPreferredCurrency] = useState<string>(DEFAULT_CURRENCY);
 
   useEffect(() => {
     if (!isPending && !session) {

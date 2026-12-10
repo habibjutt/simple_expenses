@@ -1,3 +1,4 @@
+import { getPreferredCurrency } from "@/lib/preferred-currency";
 import { getApiUser, api } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { toCsvRow } from "@/lib/csv";
@@ -55,11 +56,7 @@ export async function GET(request: Request) {
     return toApiResponse(error);
   }
 
-  const dbUser = await db.user.findUnique({
-    where: { id: user.id },
-    select: { preferredCurrency: true },
-  });
-  const fallbackCurrency = dbUser?.preferredCurrency ?? "AED";
+  const fallbackCurrency = await getPreferredCurrency(user.id);
 
   const transactions = await db.transaction.findMany({
     where: creditCardId

@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_CURRENCY } from "@simple-expenses/types";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
@@ -562,7 +563,7 @@ export default function OnboardingPage() {
   const router = useRouter();
 
   const [step, setStep] = useState(0);
-  const [currency, setCurrency] = useState("AED");
+  const [currency, setCurrency] = useState<string>(DEFAULT_CURRENCY);
   const [loading, setLoading] = useState(false);
   const [checkingProfile, setCheckingProfile] = useState(true);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_CURRENCY } from "@simple-expenses/types";
 import { useState, useEffect, useCallback } from "react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -96,7 +97,7 @@ export default function ReportsPage() {
   const [trendData, setTrendData] = useState<MonthlyData[]>([]);
   const [budgetData, setBudgetData] = useState<BudgetItem[]>([]);
   const [exportingCsv, setExportingCsv] = useState(false);
-  const [preferredCurrency, setPreferredCurrency] = useState("AED");
+  const [preferredCurrency, setPreferredCurrency] = useState<string>(DEFAULT_CURRENCY);
 
   useEffect(() => {
     if (!isPending && !session) router.push("/login");

@@ -13,6 +13,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { getStripe } from "@/lib/stripe";
 import { isStoreSubscriptionLive } from "@/lib/subscription";
+import { seedDefaultCategories } from "./categories";
 import { NotFoundError, ServiceError, ValidationError } from "./errors";
 
 /** Wrong passwords allowed per user and window, so a stolen session can't guess one. */
@@ -54,6 +55,74 @@ async function getPasswordHash(userId: string): Promise<string | null> {
   const { internalAdapter } = await auth.$context;
   const account = await internalAdapter.findCredentialAccount(userId);
   return account?.password ?? null;
+}
+
+/**
+ * Checks the account's password, or its email if it has no password (GitHub or
+ * Google sign-in only), so a session left open on a lost device can't wipe the
+ * data. Wrong passwords are rate limited per action.
+ */
+async function confirmIdentity(
+  userId: string,
+  input: unknown,
+  action: "delete" | "reset",
+) {
+  const parsed = DeleteAccountSchema.safeParse(input);
+  if (!parsed.success) throw new ValidationError("Invalid request body");
+  const { password, email } = parsed.data;
+
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { email: true, stripeSubscriptionId: true },
+  });
+  if (!user) throw new NotFoundError("Account not found");
+
+  const hash = await getPasswordHash(userId);
+  if (hash) {
+    if (!password) {
+      throw new ValidationError(`Enter your password to ${action} your account.`);
+    }
+    const attempt = rateLimit(`${action}-account:${userId}`, PASSWORD_ATTEMPTS);
+    if (!attempt.allowed)
+      throw new TooManyAttemptsError(attempt.retryAfterSeconds);
+
+    const { password: passwords } = await auth.$context;
+    if (!(await passwords.verify({ hash, password }))) {
+      throw new ValidationError("Password is incorrect");
+    }
+  } else if (email?.trim().toLowerCase() !== user.email.toLowerCase()) {
+    throw new ValidationError(
+      email
+        ? "Email does not match your account."
+        : `Enter your email to ${action} your account.`,
+    );
+  }
+  return user;
+}
+
+/**
+ * Wipes the user's data (cards, bank accounts and with them every transaction
+ * and invoice, categories, spending limits, savings goals) and gives them the
+ * default categories again. The login, sessions, subscription and settings
+ * stay. Takes the same confirmation as deleteAccount.
+ */
+export async function resetAccount(
+  userId: string,
+  input: unknown,
+): Promise<void> {
+  await confirmIdentity(userId, input, "reset");
+
+  const where = { userId };
+  await db.$transaction([
+    // Cascades remove the cards' and accounts' transactions and invoices
+    db.credit_card.deleteMany({ where }),
+    db.bank_account.deleteMany({ where }),
+    db.category.deleteMany({ where }),
+    db.spending_limit.deleteMany({ where }),
+    db.savings_goal.deleteMany({ where }),
+    db.dismissed_notification.deleteMany({ where }),
+  ]);
+  await seedDefaultCategories(userId);
 }
 
 /** What deleting the user's account will ask for, and what it can't undo. */
@@ -99,36 +168,7 @@ export async function deleteAccount(
   userId: string,
   input: unknown,
 ): Promise<void> {
-  const parsed = DeleteAccountSchema.safeParse(input);
-  if (!parsed.success) throw new ValidationError("Invalid request body");
-  const { password, email } = parsed.data;
-
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { email: true, stripeSubscriptionId: true },
-  });
-  if (!user) throw new NotFoundError("Account not found");
-
-  const hash = await getPasswordHash(userId);
-  if (hash) {
-    if (!password) {
-      throw new ValidationError("Enter your password to delete your account.");
-    }
-    const attempt = rateLimit(`delete-account:${userId}`, PASSWORD_ATTEMPTS);
-    if (!attempt.allowed)
-      throw new TooManyAttemptsError(attempt.retryAfterSeconds);
-
-    const { password: passwords } = await auth.$context;
-    if (!(await passwords.verify({ hash, password }))) {
-      throw new ValidationError("Password is incorrect");
-    }
-  } else if (email?.trim().toLowerCase() !== user.email.toLowerCase()) {
-    throw new ValidationError(
-      email
-        ? "Email does not match your account."
-        : "Enter your email to delete your account.",
-    );
-  }
+  const user = await confirmIdentity(userId, input, "delete");
 
   // A failed cancellation must not stop the user deleting their account
   if (user.stripeSubscriptionId) {

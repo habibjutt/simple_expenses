@@ -19,6 +19,7 @@ import { deleteBankAccount } from "@/app/api/bank-account-action";
 import { seedDefaultCategories } from "@/app/api/category-action";
 import { getReportData } from "@/app/api/reports-action";
 import { getUserProfile, completeOnboarding } from "@/app/api/user-action";
+import { DEFAULT_CURRENCY } from "@simple-expenses/types";
 import { formatCurrency, cn } from "@/lib/utils";
 import { billTotals, dashboardTotals } from "@/lib/services/dashboard-totals";
 import Link from "next/link";
@@ -215,7 +216,7 @@ export default function Home() {
     () =>
       dashboardTotals(
         { creditCards, bankAccounts },
-        preferredCurrency ?? "AED",
+        preferredCurrency ?? DEFAULT_CURRENCY,
       ),
     [creditCards, bankAccounts, preferredCurrency],
   );
@@ -223,7 +224,7 @@ export default function Home() {
     () =>
       billTotals(
         { creditCards, invoices, nextBills },
-        preferredCurrency ?? "AED",
+        preferredCurrency ?? DEFAULT_CURRENCY,
       ),
     [creditCards, invoices, nextBills, preferredCurrency],
   );
@@ -483,8 +484,7 @@ export default function Home() {
                           inv.totalAmount,
                           creditCards.find((c) => c.id === inv.cardId)
                             ?.currency ??
-                            preferredCurrency ??
-                            "AED",
+                            preferredCurrency ?? DEFAULT_CURRENCY,
                         )}
                       </span>
                     </div>
@@ -899,7 +899,7 @@ export default function Home() {
                             <span className="text-sm font-bold text-amber-600">
                               {formatCurrency(
                                 bill.totalAmount,
-                                card?.currency ?? preferredCurrency ?? "AED",
+                                card?.currency ?? preferredCurrency ?? DEFAULT_CURRENCY,
                               )}
                             </span>
                           </div>
@@ -1023,7 +1023,7 @@ export default function Home() {
                             <span className="text-xs font-bold text-slate-800 tabular-nums">
                               {formatCurrency(
                                 cat.amount,
-                                preferredCurrency ?? "AED",
+                                preferredCurrency ?? DEFAULT_CURRENCY,
                               )}
                             </span>
                           </div>
@@ -1112,19 +1112,20 @@ export default function Home() {
         setOpen={setIsModalOpen}
         onSuccess={fetchAll}
         editCard={editCard}
-        preferredCurrency={preferredCurrency ?? "AED"}
+        preferredCurrency={preferredCurrency ?? DEFAULT_CURRENCY}
       />
       <BankAccountModal
         open={isBankAccountModalOpen}
         setOpen={setIsBankAccountModalOpen}
         onSuccess={fetchAll}
         editAccount={editAccount}
-        preferredCurrency={preferredCurrency ?? "AED"}
+        preferredCurrency={preferredCurrency ?? DEFAULT_CURRENCY}
       />
       <TransactionModal
         open={isTransactionModalOpen}
         setOpen={setIsTransactionModalOpen}
         onSuccess={fetchAll}
+        preferredCurrency={preferredCurrency ?? DEFAULT_CURRENCY}
         creditCards={creditCards.map((c) => ({
           id: c.id,
           name: c.name,

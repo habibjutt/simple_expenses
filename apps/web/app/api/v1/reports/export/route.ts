@@ -1,5 +1,5 @@
+import { getPreferredCurrency } from "@/lib/preferred-currency";
 import { getApiUser, api } from "@/lib/api-auth";
-import { db } from "@/lib/db";
 import { toCsvRow } from "@/lib/csv";
 import { checkCanExport } from "@/lib/plan-guards";
 import {
@@ -40,11 +40,7 @@ export async function GET(request: Request) {
   if (tab !== "categories" && tab !== "trend" && tab !== "budget")
     return api.badRequest('tab must be "categories", "trend", or "budget"');
 
-  const dbUser = await db.user.findUnique({
-    where: { id: user.id },
-    select: { preferredCurrency: true },
-  });
-  const currency = dbUser?.preferredCurrency ?? "AED";
+  const currency = await getPreferredCurrency(user.id);
 
   if (tab === "trend") {
     if (!yearStr || Number.isNaN(year) || year < 1900 || year > 2100)

@@ -63,6 +63,7 @@ export default function TransactionModal({
   editTransaction,
   defaultBankAccountId,
   defaultCreditCardId,
+  preferredCurrency,
 }: {
   open: boolean;
   setOpen: (v: boolean) => void;
@@ -82,6 +83,8 @@ export default function TransactionModal({
   editTransaction?: EditTransaction | null;
   defaultBankAccountId?: string;
   defaultCreditCardId?: string;
+  /** Shown for the amount until a card or account is picked. */
+  preferredCurrency: string;
 }) {
   const [transactionType, setTransactionType] =
     useState<TransactionType>("expense");
@@ -113,6 +116,15 @@ export default function TransactionModal({
   const [suggestions, setSuggestions] = useState<TransactionSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const suggestDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // The amount is in the currency of the card or account it goes to
+  const amountCurrency =
+    (transactionType === "transfer"
+      ? bankAccounts.find((a) => a.id === fromAccountId)?.currency
+      : paymentType === "creditCard"
+        ? creditCards.find((c) => c.id === creditCardId)?.currency
+        : bankAccounts.find((a) => a.id === bankAccountId)?.currency) ??
+    preferredCurrency;
 
   // Load categories filtered by type; cancel stale fetches on cleanup
   useEffect(() => {
@@ -474,7 +486,7 @@ export default function TransactionModal({
               <Field label="Amount" required>
                 <div className="relative">
                   <span className="absolute text-sm font-medium -translate-y-1/2 left-3 top-1/2 text-muted-foreground">
-                    AED
+                    {amountCurrency}
                   </span>
                   <Input
                     type="number"

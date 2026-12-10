@@ -10,6 +10,7 @@
 import { checkCanAddBankAccount, withUserPlanLock } from "@/lib/plan-guards";
 import { BankAccountSchema } from "@/lib/validations/bank-account";
 import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
+import { getPreferredCurrency } from "@/lib/preferred-currency";
 import { NotFoundError, PlanLimitError, ValidationError } from "./errors";
 
 function asRecord(input: unknown): Record<string, unknown> {
@@ -40,7 +41,11 @@ export async function createBankAccount(userId: string, input: unknown) {
   const guard = await checkCanAddBankAccount(userId);
   if (!guard.allowed) throw new PlanLimitError(guard);
 
-  const data = parseBankAccount(asRecord(input));
+  const fields = asRecord(input);
+  const data = parseBankAccount({
+    ...fields,
+    currency: fields.currency ?? (await getPreferredCurrency(userId)),
+  });
 
   // Parallel requests all pass the check above before any of them inserts, so
   // check again, and insert, under the user's plan lock

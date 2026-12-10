@@ -686,6 +686,7 @@ export default function BankAccountDetailsPage() {
         onSuccess={handleTransactionSuccess}
         editTransaction={editingTransaction}
         defaultBankAccountId={accountId}
+        preferredCurrency={account.currency}
       />
 
       {/* Delete Transaction Confirmation Modal */}

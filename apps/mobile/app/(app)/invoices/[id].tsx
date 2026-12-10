@@ -9,6 +9,7 @@ import { bankAccounts, creditCards, invoices, transactions as txApi } from "@sim
 import type { Invoice, Transaction } from "@simple-expenses/types";
 import { formatCurrency, formatDate, formatShortDateUTC, toUTCISODate } from "@simple-expenses/utils";
 import { billStatus } from "../../../lib/bill-payment";
+import { useCurrency } from "../../../hooks/useCurrency";
 import PayBillModal, { canUnpay, useUnpayBill } from "../../../components/PayBillModal";
 import { colors, fonts, gradients } from "../../../lib/theme";
 import { invalidateMoney, qk } from "../../../lib/query-keys";
@@ -24,6 +25,7 @@ function formatDateUTC(date: string) {
  * periodEnd for a bill nothing has been paid on yet (it has no stored row).
  */
 export default function InvoiceDetailScreen() {
+  const preferredCurrency = useCurrency();
   const { id, cardId, periodEnd } = useLocalSearchParams<{ id: string; cardId?: string; periodEnd?: string }>();
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
@@ -121,7 +123,7 @@ export default function InvoiceDetailScreen() {
     );
   }
 
-  const currency = bill?.creditCard.currency ?? "AED";
+  const currency = bill?.creditCard.currency ?? preferredCurrency;
   const status = bill ? billStatus(bill, todayISO) : null;
   const busy = unpaying || remove.isPending;
 

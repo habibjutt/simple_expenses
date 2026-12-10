@@ -117,3 +117,21 @@ export async function deleteAccount(input: {
   }
   return { success: true };
 }
+
+export async function resetAccount(input: {
+  password?: string;
+  email?: string;
+}) {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user?.id) {
+    return { error: "Unauthorized" };
+  }
+
+  try {
+    await accountService.resetAccount(session.user.id, input);
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidatePath("/", "layout");
+  return { success: true };
+}

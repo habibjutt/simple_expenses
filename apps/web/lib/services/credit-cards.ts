@@ -10,6 +10,7 @@
 import { checkCanAddCreditCard, withUserPlanLock } from "@/lib/plan-guards";
 import { CreditCardSchema } from "@/lib/validations/credit-card";
 import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
+import { getPreferredCurrency } from "@/lib/preferred-currency";
 import { NotFoundError, PlanLimitError, ValidationError } from "./errors";
 
 function asRecord(input: unknown): Record<string, unknown> {
@@ -40,7 +41,11 @@ export async function createCreditCard(userId: string, input: unknown) {
   const guard = await checkCanAddCreditCard(userId);
   if (!guard.allowed) throw new PlanLimitError(guard);
 
-  const data = parseCreditCard(asRecord(input));
+  const fields = asRecord(input);
+  const data = parseCreditCard({
+    ...fields,
+    currency: fields.currency ?? (await getPreferredCurrency(userId)),
+  });
 
   // Parallel requests all pass the check above before any of them inserts, so
   // check again, and insert, under the user's plan lock

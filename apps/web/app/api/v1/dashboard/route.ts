@@ -1,5 +1,5 @@
+import { getPreferredCurrency } from "@/lib/preferred-currency";
 import { getApiUser, api } from "@/lib/api-auth";
-import { db } from "@/lib/db";
 import { dashboardTotals, getDashboardData } from "@/lib/services/dashboard";
 
 // GET /api/v1/dashboard
@@ -9,14 +9,10 @@ export async function GET(request: Request) {
   const user = await getApiUser(request);
   if (!user) return api.unauthorized();
 
-  const [data, profile] = await Promise.all([
+  const [data, preferredCurrency] = await Promise.all([
     getDashboardData(user.id),
-    db.user.findUnique({
-      where: { id: user.id },
-      select: { preferredCurrency: true },
-    }),
+    getPreferredCurrency(user.id),
   ]);
-  const preferredCurrency = profile?.preferredCurrency ?? "AED";
 
   return api.ok({
     ...data,

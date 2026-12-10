@@ -1480,6 +1480,7 @@ export default function CreditCardDetailsPage() {
         bankAccounts={bankAccounts}
         onSuccess={handleTransactionSuccess}
         editTransaction={editingTransaction}
+        preferredCurrency={card.currency}
         defaultCreditCardId={cardId}
       />
 

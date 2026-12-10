@@ -31,13 +31,13 @@ export default function BankAccountModal({
   setOpen,
   onSuccess,
   editAccount,
-  preferredCurrency = "AED",
+  preferredCurrency,
 }: {
   open: boolean;
   setOpen: (v: boolean) => void;
   onSuccess?: () => void;
   editAccount?: BankAccount | null;
-  preferredCurrency?: string;
+  preferredCurrency: string;
 }) {
   const [name, setName] = useState("");
   const [initialBalance, setInitialBalance] = useState("");
