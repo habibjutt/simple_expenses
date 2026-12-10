@@ -36,7 +36,7 @@ Also, for each calculator:
 
 ## Status
 
-### Phase 1 quick wins (branch `seo/phase-1-quick-wins`, not yet committed or deployed)
+### Phase 1 quick wins (branch `seo/phase-1-quick-wins`, pushed 2026-12-10, not merged or deployed to production)
 | Item | Status |
 |---|---|
 | Header nav: Features/Pricing pointed to `/#features`, `/#pricing` anchors; now `/features`, `/pricing` | Done (code) |
@@ -53,7 +53,7 @@ Also, for each calculator:
 ### Calculators (see `fixpenses.com-audit/findings/calculators.md`)
 | # | Calculator | Status |
 |---|---|---|
-| 1 | UAE gratuity: `/calculators/gratuity-uae` + compact embed in `/blog/gratuity-calculation-uae` | **Built 2026-12-10** (same branch, uncommitted). Check script passes. Needs a lawyer review of the rules before or soon after launch |
+| 1 | UAE gratuity: `/calculators/gratuity-uae` + compact embed in `/blog/gratuity-calculation-uae` | **Built 2026-12-10** (same branch, pushed). Check script passes. Needs a lawyer review of the rules before or soon after launch |
 | 2 | Dubai RERA rent increase | Next. Verify Decree 43/2013 bands and the current Smart Rental Index first |
 | 3 | Leave salary / overtime / final settlement (siblings of #1) | Planned |
 | 4 | Tabby/BNPL true-cost widget in the Tabby post | Planned |
@@ -66,6 +66,7 @@ Also, for each calculator:
 - Mobile apps: still `coming-soon` in `launch.ts`.
 
 ## Log
+- **2026-12-10.** Committed (audit docs + code) and pushed branch `seo/phase-1-quick-wins` to GitHub. The repo is **public**, so raw data dumps (`findings/google-data.json`, `crawl-data.json`, `homepage-render.json`) were deliberately left uncommitted. Next: open a PR and merge to deploy; the production DB edits go live with that deploy.
 - **2026-12-10.** With owner approval, updated the gratuity post FAQ "Is there an official calculator…" in the production DB to link to `/calculators/gratuity-uae` (guarded transaction, `updatedAt` bumped). Live after the next deploy. Original text: "…There are also many news and HR sites. Most use the divide by 30 method. Using the 4 steps above will give the same answer. All the numbers can be checked."
 - **2026-12-10.** Recommended to the owner (not yet decided): launch with the disclaimer, then add a "Reviewed by" line and `reviewedBy` schema once a UAE employment lawyer has checked the rules (pre-2022 unlimited-contract split, ADGM, counting part years by day, part-time, probation).
 - **2026-12-10.** Built the UAE gratuity calculator (logic, component, page, blog embed via `POST_WIDGETS`, sitemap, footer link). Verified in the browser: shared URL loads, live recalculation, ÷365 method, DIFC notice, no console errors.
