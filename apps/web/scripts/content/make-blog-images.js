@@ -165,6 +165,13 @@ const calculators = {
     rows: [["Unpaid salary, 15 days", "AED 4,500", 0.16], ["Gratuity, 3 years", "AED 12,600", 0.45, "#0ea5e9"], ["Unused leave, 10 days", "AED 2,000", 0.07, "#f59e0b"], ["Notice pay, 30 days", "AED 9,000", 0.32], ["Pay by", "14 days after", null]],
     chip1: "Must be paid within", chip2: "14 days of your last day",
   },
+  "installment-cost-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "Installment cost", line2: "calculator, UAE",
+    sub1: "Tabby, Tamara and bank 0% plans,", sub2: "compared on what they really cost",
+    cardLabel: "AED 2,400 phone, 1% cashback card", cardValue: "AED 75.45", badge: "5.9% a year",
+    rows: [["Split in 4, no fee", "AED 0", 0.02, "#94a3b8"], ["Bank 0% plan, 12 months", "AED 200 a month", null], ["Processing fee", "AED 51.45", 0.68, "#f59e0b"], ["Cashback lost", "AED 24", 0.32, "#ef4444"], ["True cost of the bank plan", "AED 75.45", 1]],
+    chip1: "0% interest", chip2: "isn't always free",
+  },
 };
 
 const groups = [
