@@ -35,6 +35,7 @@ test("GET says the password is needed and no store subscription is involved", as
   expect(await res.json()).toEqual({
     hasPassword: true,
     storeSubscription: null,
+    appleSignIn: false,
   });
 });
 

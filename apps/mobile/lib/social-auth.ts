@@ -9,7 +9,7 @@ import { tokenManager } from "./auth-token";
 import { loginRevenueCat } from "./revenuecat";
 
 /**
- * Sign in with Google, GitHub and Apple, through Better Auth.
+ * Sign in with Google and Apple, through Better Auth.
  *
  * The app's own session token lives in tokenManager only. Better Auth's Expo
  * client needs somewhere to keep the session cookie while a sign-in is running
@@ -37,7 +37,7 @@ const authClient = createAuthClient({
   ],
 });
 
-export type SocialProvider = "google" | "github";
+export type SocialProvider = "google";
 
 /** The user cancelled (closed the browser or the Apple sheet): not an error to show. */
 export class SocialSignInCancelled extends Error {
@@ -83,7 +83,7 @@ async function finishSignIn(token: string): Promise<User> {
   return user;
 }
 
-/** Google or GitHub: opens the provider's page in the system browser sheet. */
+/** Google: opens the provider's page in the system browser sheet. */
 export async function signInWithProvider(provider: SocialProvider): Promise<User> {
   memory.clear();
   const { error } = await authClient.signIn.social({ provider, callbackURL: "/" });

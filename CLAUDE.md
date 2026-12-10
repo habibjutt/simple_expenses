@@ -61,7 +61,7 @@ npm run build:ios       # eas build --platform ios
 
 ## Environment Setup
 
-**Web** (`apps/web/.env.local`): requires `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_BETTER_AUTH_URL`, `STRIPE_SECRET_KEY`, and email settings (`EMAIL_PROVIDER` defaults to `"smtp"`, set to `"resend"` to use Resend). Optional: `GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `CRON_SECRET`, `REVENUECAT_WEBHOOK_SECRET`.
+**Web** (`apps/web/.env.local`): requires `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_BETTER_AUTH_URL`, `STRIPE_SECRET_KEY`, and email settings (`EMAIL_PROVIDER` defaults to `"smtp"`, set to `"resend"` to use Resend). Optional: `GOOGLE_CLIENT_ID/SECRET`, `APPLE_CLIENT_ID/SECRET`, `CRON_SECRET`, `REVENUECAT_WEBHOOK_SECRET`.
 
 Set `SKIP_ENV_VALIDATION=1` to bypass `@t3-oss/env-nextjs` validation during CI builds or when env vars are unavailable. Env vars are defined and validated in `lib/env.ts`.
 
@@ -86,7 +86,7 @@ Set `SKIP_ENV_VALIDATION=1` to bypass `@t3-oss/env-nextjs` validation during CI 
 - Both paths hit the same Prisma client (`lib/db.ts`)
 
 **Key library files (`apps/web/lib/`):**
-- `auth.ts` — Better Auth config (Prisma adapter, sessions, rate limiting, email verification, OAuth, `bearer` + `admin` plugins)
+- `auth.ts` — Better Auth config (Prisma adapter, sessions, rate limiting, email verification, Google/Apple OAuth, `bearer` + `admin` + `expo` plugins)
 - `auth-client.ts` — Better Auth browser client (`signIn`, `signOut`, `useSession`)
 - `db.ts` — PrismaClient singleton using `@prisma/adapter-pg` (native PostgreSQL driver)
 - `env.ts` — `@t3-oss/env-nextjs` validated env vars (source of truth for all env vars)
@@ -112,7 +112,7 @@ Set `SKIP_ENV_VALIDATION=1` to bypass `@t3-oss/env-nextjs` validation during CI 
 
 ### Authentication
 
-Uses **Better Auth** with `bearer` (API token auth for mobile) and `admin` (RBAC) plugins. Providers: email/password (verification required), GitHub OAuth, Google OAuth. Account linking enabled across all providers.
+Uses **Better Auth** with `bearer` (API token auth for mobile) and `admin` (RBAC) plugins. Providers: email/password (verification required), Google OAuth, Sign in with Apple. (GitHub sign-in was removed.) Account linking enabled across all providers.
 
 ```ts
 // Server-side

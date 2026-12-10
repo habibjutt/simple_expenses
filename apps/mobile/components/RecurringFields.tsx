@@ -85,6 +85,9 @@ export default function RecurringFields({
           </View>
           {picking && Platform.OS !== "web" && (
             <DateTimePicker
+              // The app is light-only: a dark-mode phone would draw white text on the light sheet
+              themeVariant="light"
+              accentColor={colors.primary}
               value={endDate ?? new Date()}
               mode="date"
               onChange={(_, d) => {

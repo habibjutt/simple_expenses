@@ -169,20 +169,12 @@ export const auth = betterAuth({
   account: {
     accountLinking: {
       enabled: true,
-      trustedProviders: ["github", "google", "apple", "credential"],
+      trustedProviders: ["google", "apple", "credential"],
     },
   },
 
   // ── Social providers (only registered when credentials are set) ──
   socialProviders: {
-    ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
-      ? {
-          github: {
-            clientId: env.GITHUB_CLIENT_ID,
-            clientSecret: env.GITHUB_CLIENT_SECRET,
-          },
-        }
-      : {}),
     ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ? {
           google: {
@@ -214,7 +206,7 @@ export const auth = betterAuth({
   },
 
   // ── Database hooks ───────────────────────────────────────────────
-  // Runs for every way a user is created: email sign-up, GitHub/Google, and the
+  // Runs for every way a user is created: email sign-up, Google/Apple, and the
   // admin createUser. Mobile users never open the web dashboard, so this is
   // where they get their categories. A failure is logged and swallowed, not
   // thrown, so it can't fail the sign-up; the dashboard and categories pages

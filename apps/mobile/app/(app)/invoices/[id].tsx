@@ -139,9 +139,10 @@ export default function InvoiceDetailScreen() {
           <Ionicons name="arrow-back" size={18} color={colors.onPrimary} />
         </TouchableOpacity>
         <Text style={s.title}>{bill?.creditCard.name ?? "Bill"}</Text>
-        {bill && (
+        {/* The purchases on this bill, not the stored row's dates (which read as the next month) */}
+        {bill && billWindow && (
           <Text style={s.subtitle}>
-            {formatDateUTC(bill.billStartDate)} – {formatDateUTC(bill.billEndDate)}
+            Purchases {formatDateUTC(billWindow.firstDay)} – {formatDateUTC(billWindow.upTo)}
           </Text>
         )}
       </LinearGradient>

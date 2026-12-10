@@ -94,7 +94,7 @@ function CategoryFormModal({
             </TouchableOpacity>
           </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView style={s.sheetBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={s.label}>Name</Text>
             <TextInput
               style={s.input}
@@ -151,7 +151,10 @@ function CategoryFormModal({
                 </View>
               </View>
             ))}
+          </ScrollView>
 
+          {/* Kept outside the scroll so the action is always visible */}
+          <View style={s.sheetFooter}>
             {error && <Text style={s.error}>{error}</Text>}
 
             <TouchableOpacity
@@ -167,7 +170,7 @@ function CategoryFormModal({
                 )}
               </LinearGradient>
             </TouchableOpacity>
-          </ScrollView>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -306,6 +309,8 @@ const s = StyleSheet.create({
     paddingBottom: 32,
     maxHeight: "90%",
   },
+  sheetBody: { flexShrink: 1 },
+  sheetFooter: { paddingTop: 4 },
   sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
   sheetTitle: { fontSize: 18, fontFamily: fonts.extrabold, color: colors.text },
   label: {

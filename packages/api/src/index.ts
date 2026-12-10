@@ -232,6 +232,8 @@ const signupResponseSchema = z.object({ requiresVerification: z.boolean() });
 const deleteAccountInfoSchema = z.object({
   hasPassword: z.boolean(),
   storeSubscription: z.enum(["apple", "google"]).nullable(),
+  // Older servers don't send it
+  appleSignIn: z.boolean().optional().default(false),
 });
 
 export interface LoginResponse {
@@ -253,11 +255,15 @@ export interface DeleteAccountInfo {
    * Play. Deleting the account doesn't cancel it; they do that in the store.
    */
   storeSubscription: "apple" | "google" | null;
+  /** The account uses Sign in with Apple, so deleting it revokes that (iOS asks Apple for a code). */
+  appleSignIn: boolean;
 }
 
 export interface DeleteAccountInput {
   password?: string;
   email?: string;
+  /** From a fresh Sign in with Apple, so the server can revoke the user's Apple tokens. */
+  appleAuthorizationCode?: string;
 }
 
 export const auth = {

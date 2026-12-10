@@ -451,6 +451,9 @@ export default function AddTransactionScreen() {
                       </TouchableOpacity>
                     </View>
                     <DateTimePicker
+                      // The app is light-only: a dark-mode phone would draw white text on the light sheet
+                      themeVariant="light"
+                      accentColor={colors.primary}
                       value={date}
                       mode="date"
                       display="inline"

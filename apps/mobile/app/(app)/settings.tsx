@@ -4,6 +4,7 @@ import {
   Alert,
   Linking,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +23,9 @@ import { endSession, signOut } from "../../lib/api";
 import { colors, fonts, shadow } from "../../lib/theme";
 import { qk } from "../../lib/query-keys";
 import { ErrorState } from "../../components/ErrorState";
+import Constants from "expo-constants";
+import * as AppleAuthentication from "expo-apple-authentication";
+import { openLegal } from "../../lib/legal";
 import { ApiError, auth } from "@simple-expenses/api";
 import type { DeleteAccountInfo } from "@simple-expenses/api";
 import { SUPPORTED_CURRENCIES } from "@simple-expenses/types";
@@ -56,6 +60,8 @@ function SettingsRow({
     </TouchableOpacity>
   );
 }
+
+const APP_VERSION = Constants.expoConfig?.version ?? "1.0.0";
 
 function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -228,8 +234,27 @@ function DeleteAccountModal({
   async function handleDelete() {
     if (!info) return;
     setDeleting(true); setError(null);
+    // Sign in with Apple accounts: confirm with Apple once more, so the server
+    // can revoke the app's access to the Apple ID (App Review 5.1.1(v)).
+    // Cancelling stops the deletion; if Apple is unavailable, delete anyway.
+    let appleAuthorizationCode: string | undefined;
+    if (info.appleSignIn && Platform.OS === "ios") {
+      try {
+        const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+        appleAuthorizationCode = credential.authorizationCode ?? undefined;
+      } catch (e: unknown) {
+        if ((e as { code?: string })?.code === "ERR_REQUEST_CANCELED") {
+          setError("Confirm with Apple to delete your account.");
+          setDeleting(false);
+          return;
+        }
+      }
+    }
     try {
-      await auth.deleteAccount(info.hasPassword ? { password } : { email: typedEmail.trim() });
+      await auth.deleteAccount({
+        ...(info.hasPassword ? { password } : { email: typedEmail.trim() }),
+        ...(appleAuthorizationCode ? { appleAuthorizationCode } : {}),
+      });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not delete your account.");
       // The session is gone if the server says so; endSession already ran then
@@ -600,8 +625,26 @@ export default function SettingsScreen() {
             iconBg={colors.primaryDim}
             iconColor={colors.primary}
             label="About Fixpenses"
-            sublabel="Version 1.0.0"
-            rightEl={<Text style={s.versionBadge}>v1.0</Text>}
+            sublabel={`Version ${APP_VERSION}`}
+            rightEl={<Text style={s.versionBadge}>v{APP_VERSION}</Text>}
+          />
+          <Divider />
+          <SettingsRow
+            icon="shield-checkmark-outline"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
+            label="Privacy Policy"
+            sublabel="What we collect and how we use it"
+            onPress={() => openLegal("privacy")}
+          />
+          <Divider />
+          <SettingsRow
+            icon="document-text-outline"
+            iconBg={colors.primaryDim}
+            iconColor={colors.primary}
+            label="Terms of Use"
+            sublabel="Including subscription terms"
+            onPress={() => openLegal("terms")}
           />
         </SectionCard>
 

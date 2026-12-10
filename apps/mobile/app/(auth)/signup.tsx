@@ -7,6 +7,7 @@ import { signupSchema, type SignupInput } from "@simple-expenses/types";
 import AuthInput from "../../components/AuthInput";
 import AuthButton from "../../components/AuthButton";
 import SocialAuthButtons from "../../components/SocialAuthButtons";
+import { LegalLinks } from "../../components/LegalLinks";
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, fonts } from "../../lib/theme";
@@ -70,6 +71,7 @@ export default function SignupScreen() {
             <SocialAuthButtons onError={setServerError} disabled={isSubmitting} />
 
             <AuthButton label="Already have an account? Sign in" variant="ghost" onPress={() => router.push("/(auth)/login")} />
+            <LegalLinks prefix="By creating an account, you agree to our" />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

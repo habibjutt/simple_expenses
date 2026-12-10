@@ -35,7 +35,7 @@ const PRESET_COLORS = [
   "#d97706",
   "#8b5cf6",
   "#ec4899",
-  "#1A9E5C",
+  "#14B8A6", // teal (this was "#1A9E5C", the same as colors.primary, which gave two swatches one key)
 ];
 
 /** A stored deadline is the UTC midnight of the chosen day, so read that day, not the local one. */
@@ -192,6 +192,9 @@ function CreateGoalModal({
           </View>
           {pickingDate && Platform.OS !== "web" && (
             <DateTimePicker
+              // The app is light-only: a dark-mode phone would draw white text on the light sheet
+              themeVariant="light"
+              accentColor={colors.primary}
               value={deadline ?? new Date()}
               mode="date"
               display={Platform.OS === "ios" ? "inline" : "calendar"}
@@ -241,6 +244,15 @@ function ContributeModal({
   const [amount, setAmount] = useState("");
   const currency = useCurrency();
 
+  // Start empty every time the sheet opens. Clearing only on the close button
+  // left the last amount in place after a successful contribution.
+  const openFor = goal?.id ?? null;
+  const [seeded, setSeeded] = useState<string | null>(null);
+  if (openFor !== seeded) {
+    setSeeded(openFor);
+    if (openFor) setAmount("");
+  }
+
   function handleSubmit() {
     if (!goal) return;
     const val = parseFloat(amount);
@@ -257,7 +269,7 @@ function ContributeModal({
         <View style={[s.modalCard, { paddingBottom: 24 }]}>
           <View style={s.modalHeader}>
             <Text style={s.modalTitle}>Add to "{goal?.name}"</Text>
-            <TouchableOpacity onPress={() => { setAmount(""); onClose(); }} hitSlop={12}>
+            <TouchableOpacity onPress={onClose} hitSlop={12}>
               <Ionicons name="close" size={22} color={colors.textSub} />
             </TouchableOpacity>
           </View>

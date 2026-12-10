@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -17,6 +18,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { formatShortDateUTC } from "@simple-expenses/utils";
 
 import { ErrorState } from "../../components/ErrorState";
+import { LegalLinks } from "../../components/LegalLinks";
 import { colors, fonts, shadow } from "../../lib/theme";
 import { openStoreManagement, purchasesAvailable } from "../../lib/revenuecat";
 import {
@@ -285,7 +287,7 @@ export default function SubscriptionScreen() {
               <Ionicons name="information-circle-outline" size={22} color={colors.textSub} />
               <View style={{ flex: 1, marginLeft: 12 }}>
                 <Text style={s.noticeBody}>
-                  Subscriptions aren't available in this version of the app yet.
+                  Subscriptions can't be loaded right now. Check your connection and try again later.
                 </Text>
               </View>
             </View>
@@ -371,11 +373,17 @@ export default function SubscriptionScreen() {
           </TouchableOpacity>
         </View>}
 
-        {/* Legal Links */}
+        {/* Subscription terms and legal links (App Store 3.1.2, Google Play subscriptions policy) */}
         <View style={s.section}>
           <Text style={s.legalText}>
-            Subscriptions auto-renew unless canceled at least 24 hours before the end of the current period. Manage subscriptions in your device settings.
+            Pro and Premium are auto-renewing monthly or yearly subscriptions. Payment is charged to your{" "}
+            {Platform.OS === "ios" ? "Apple ID" : "Google Play"} account when you confirm the purchase. A
+            subscription renews automatically at the same price unless it is cancelled at least 24 hours
+            before the end of the current period. Manage or cancel it in your{" "}
+            {Platform.OS === "ios" ? "App Store account settings" : "Google Play subscriptions"}.
           </Text>
+          <View style={{ height: 8 }} />
+          <LegalLinks prefix="See our" />
         </View>
       </ScrollView>
     </View>

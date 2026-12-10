@@ -15,7 +15,7 @@ import {
 type Busy = SocialProvider | "apple" | null;
 
 /**
- * Apple (iOS), Google and GitHub sign-in, for the login and sign-up screens.
+ * Apple (iOS) and Google sign-in, for the login and sign-up screens.
  * A finished sign-in goes to the dashboard (new users land in onboarding from
  * there); a failure is passed to onError, a cancel is silent.
  */
@@ -76,13 +76,6 @@ export default function SocialAuthButtons({
         disabled={locked}
         onPress={() => run("google", () => signInWithProvider("google"))}
       />
-      <ProviderButton
-        label="Continue with GitHub"
-        icon="logo-github"
-        loading={busy === "github"}
-        disabled={locked}
-        onPress={() => run("github", () => signInWithProvider("github"))}
-      />
     </View>
   );
 }
@@ -95,7 +88,7 @@ function ProviderButton({
   onPress,
 }: {
   label: string;
-  icon: "logo-google" | "logo-github";
+  icon: "logo-google";
   loading: boolean;
   disabled: boolean;
   onPress: () => void;
