@@ -65,9 +65,8 @@ export default function CreditCardDetailScreen() {
     if (bills.length === 0) return -1;
     const owing = bills.findIndex((b) => b.remainingAmount > 0);
     if (owing >= 0) return owing;
-    const current = bills.findIndex(
-      (b) => toUTCISODate(b.billStartDate) <= todayISO && todayISO <= toUTCISODate(b.billEndDate),
-    );
+    // The bill today's purchases go on: the first whose statement day is today or later
+    const current = bills.findIndex((b) => toUTCISODate(b.billStartDate) >= todayISO);
     return current >= 0 ? current : bills.length - 1;
   }, [bills, todayISO]);
   const selectedIndex = useMemo(() => {
@@ -92,6 +91,13 @@ export default function CreditCardDetailScreen() {
     const after = new Date(Date.UTC(y, m - 1, Math.min(card.billGenerationDate, last)));
     return { after: toUTCISODate(after), upTo: toUTCISODate(start), firstDay: toUTCISODate(new Date(after.getTime() + 86400000)) };
   }, [activeInvoice, card]);
+
+  // What the user recognises: the days whose purchases are on this bill (e.g.
+  // Nov 23 – Dec 22 for a bill issued on Dec 22 and due Jan 14). The stored
+  // row's own dates (statement day to next statement day) read as the wrong month.
+  const purchaseWindow = billWindow
+    ? `${formatShortDateUTC(billWindow.firstDay)} – ${formatShortDateUTC(billWindow.upTo)}`
+    : "";
 
   // The transactions list is per calendar month, so fetch the one or two
   // months the window spans and keep what falls inside it
@@ -222,7 +228,7 @@ export default function CreditCardDetailScreen() {
           <Text style={st.progressPct}>{Math.round(availPercent)}%</Text>
         </View>
         <View style={st.heroRow}>
-          <Text style={st.heroMeta}>Used: {formatCurrency(card.cardLimit - card.availableBalance, card.currency)}</Text>
+          <Text style={st.heroMeta}>Outstanding: {formatCurrency(card.cardLimit - card.availableBalance, card.currency)}</Text>
           <Text style={st.heroMeta}>Limit: {formatCurrency(card.cardLimit, card.currency)}</Text>
         </View>
 
@@ -256,7 +262,7 @@ export default function CreditCardDetailScreen() {
           </TouchableOpacity>
           <View style={st.monthCenter}>
             <Text style={st.monthText}>
-              {formatShortDateUTC(activeInvoice.billStartDate)} – {formatShortDateUTC(activeInvoice.billEndDate)}
+              {purchaseWindow}
             </Text>
             {selectedIndex === defaultIndex && <View style={st.currentDot} />}
           </View>
@@ -287,9 +293,7 @@ export default function CreditCardDetailScreen() {
               <View style={[st.statusPill, { backgroundColor: billStatus(activeInvoice, todayISO).bg }]}>
                 <Text style={[st.statusText, { color: billStatus(activeInvoice, todayISO).color }]}>{billStatus(activeInvoice, todayISO).label}</Text>
               </View>
-              <Text style={st.invoicePeriod}>
-                {formatShortDateUTC(activeInvoice.billStartDate)} – {formatShortDateUTC(activeInvoice.billEndDate)}
-              </Text>
+              <Text style={st.invoicePeriod}>Purchases {purchaseWindow}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <Text style={[st.invoiceTotal, !activeInvoice.isPaid && { color: colors.warning }]}>
@@ -302,6 +306,12 @@ export default function CreditCardDetailScreen() {
           <View style={st.invoiceDivider} />
 
           <View style={st.invoiceGrid}>
+            <InvoiceStat
+              icon="document-text-outline"
+              label="Bill Date"
+              value={formatDateUTC(activeInvoice.billStartDate)}
+              color={colors.textSub}
+            />
             <InvoiceStat
               icon="calendar-outline"
               label="Due Date"

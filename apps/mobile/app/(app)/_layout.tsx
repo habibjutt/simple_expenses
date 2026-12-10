@@ -10,6 +10,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { colors, fonts, shadow } from "../../lib/theme";
 import { qk } from "../../lib/query-keys";
+import { loginRevenueCat } from "../../lib/revenuecat";
 
 function AddTabButton() {
   return (
@@ -66,6 +67,13 @@ export default function AppLayout() {
     enabled: isAuthenticated,
   });
   const unfinished = me?.onboardingCompleted === false;
+  // Link RevenueCat to this account on every launch, not only at sign-in: a
+  // session restored from the keychain (e.g. after a reinstall) would
+  // otherwise buy as an anonymous RevenueCat user the server can't match.
+  const meId = me?.id;
+  useEffect(() => {
+    if (meId) loginRevenueCat(meId).catch(() => {});
+  }, [meId]);
   const accountsQ = useQuery({ queryKey: qk.bankAccounts.all, queryFn: () => bankAccounts.list(), enabled: isAuthenticated && unfinished });
   const cardsQ = useQuery({ queryKey: qk.creditCards.all, queryFn: () => creditCards.list(), enabled: isAuthenticated && unfinished });
   const checked = accountsQ.isSuccess && cardsQ.isSuccess;
@@ -84,25 +92,29 @@ export default function AppLayout() {
     }
   }, [unfinished, atDashboard, hasAny, autoComplete]);
 
+  // The tab navigator is never swapped out for a spinner or a <Redirect>:
+  // unmounting it throws away its state, so it came back on the dashboard and
+  // the check ran again — an endless dashboard/onboarding loop after adding a
+  // card during onboarding. A cover over the tabs and one replace() instead.
+  // Lists being refetched (just after a card or account was added) are not
+  // trusted until fresh, so a stale empty list can't send the user back.
+  const listsFresh = !accountsQ.isFetching && !cardsQ.isFetching;
+  const needsOnboarding = unfinished && checked && listsFresh && !hasAny;
+  useEffect(() => {
+    if (atDashboard && needsOnboarding) router.replace("/(app)/onboarding");
+  }, [atDashboard, needsOnboarding]);
+
   if (checking) return null;
   if (!isAuthenticated) return <Redirect href="/(auth)/login" />;
-  if (atDashboard) {
-    // A plain loading state instead of flashing the dashboard first. A failed
-    // check (offline) falls through to the dashboard rather than blocking it.
-    const checkingMe = meLoading;
-    const checkingAny = unfinished && !checked && !accountsQ.isError && !cardsQ.isError;
-    const completing = unfinished && hasAny && !autoComplete.isError;
-    if (checkingMe || checkingAny || completing) {
-      return (
-        <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.primary} size="large" />
-        </View>
-      );
-    }
-    if (unfinished && checked && !hasAny) return <Redirect href="/(app)/onboarding" />;
-  }
+
+  // A plain loading state instead of flashing the dashboard first. A failed
+  // check (offline) falls through to the dashboard rather than blocking it.
+  const checkingAny = unfinished && (!checked || !listsFresh) && !accountsQ.isError && !cardsQ.isError;
+  const completing = unfinished && hasAny && !autoComplete.isError;
+  const covered = atDashboard && (meLoading || checkingAny || completing || needsOnboarding);
 
   return (
+    <View style={{ flex: 1 }}>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -127,10 +139,17 @@ export default function AppLayout() {
       <Tabs.Screen name="subscription" options={{ href: null }} />
       <Tabs.Screen name="settings" options={{ title: "Settings", tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" size={size} color={color} /> }} />
     </Tabs>
+      {covered && (
+        <View style={[StyleSheet.absoluteFill, s.cover]}>
+          <ActivityIndicator color={colors.primary} size="large" />
+        </View>
+      )}
+    </View>
   );
 }
 
 const s = StyleSheet.create({
+  cover: { backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
   tabBar: {
     backgroundColor: "transparent",
     borderTopWidth: 0,
