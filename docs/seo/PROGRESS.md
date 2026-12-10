@@ -55,8 +55,8 @@ Also, for each calculator:
 | # | Calculator | Status |
 |---|---|---|
 | 1 | UAE gratuity: `/calculators/gratuity-uae` + compact embed in `/blog/gratuity-calculation-uae` | **Built 2026-12-10**, merged to `main` in PR #122. Check script passes. Needs a lawyer review of the rules before or soon after launch |
-| 2 | Dubai rent increase (RERA): `/calculators/dubai-rent-increase` + compact embed in `/blog/rent-cheques-dubai` | **Built 2026-12-10, not committed yet.** Check script passes (17 cases) |
-| — | `/calculators` hub + "Calculators" in header nav and footer | **Built 2026-12-10, not committed yet** |
+| 2 | Dubai rent increase (RERA): `/calculators/dubai-rent-increase` + compact embed in `/blog/rent-cheques-dubai` | **Live 2026-12-10** (commit 6e8aca0). Check script passes (17 cases) |
+| — | `/calculators` hub + "Calculators" in header nav and footer | **Live 2026-12-10** (commit 6e8aca0) |
 | 3 | Leave salary / overtime / final settlement (siblings of #1) | Planned |
 | 4 | Tabby/BNPL true-cost widget in the Tabby post | Planned |
 | 5 | Zakat (live by mid-January for Ramadan) | Planned |
@@ -68,6 +68,7 @@ Also, for each calculator:
 - Mobile apps: still `coming-soon` in `launch.ts`.
 
 ## Log
+- **2026-12-10.** Pushed the rent increase calculator and hub to `main` (6e8aca0). Production verified: `/calculators`, `/calculators/dubai-rent-increase` (right title and canonical), the `/blog/rent-cheques-dubai` embed, all three URLs in the sitemap, "Calculators" in the nav. Owner to do: request indexing for `/calculators` and `/calculators/dubai-rent-increase` in GSC.
 - **2026-12-10.** Built the Dubai rent increase calculator, the `/calculators` hub (`lib/calculators/registry.ts`, ItemList + breadcrumb JSON-LD), the "Calculators" header-nav link, and the footer link to the hub (replaces the single gratuity link). The sitemap now reads from the registry. The gratuity page gained a Calculators breadcrumb level and a cross-link. Rules used: Decree 43/2013 bands (≤10% gap → 0%, ≤20% → 5%, ≤30% → 10%, ≤40% → 15%, >40% → 20%; exactly 10% = no increase, following the DLD table, with a caveat on the page because some news sites say "less than 10%"), 90-day written notice (Law 26/2007 as amended), Smart Rental Index since January 2025 (changes how the average is set, not the bands). Dubai only; Abu Dhabi rules were not stated because the sources disagreed. Checked with Playwright (Chrome extension was not connected): shared URL, live recalculation, blog embed, hub, no console errors. Not committed.
 - **2026-12-10.** Production deploy verified on fixpenses.com: `/calculators/gratuity-uae` returns 200 with the right title, canonical and WebApplication schema; the blog embed renders; the nav and footer link to `/pricing`, `/features` and the calculator; the calculator is in the sitemap; the 404 page returns 404. Owner to do: request indexing for `/blog` and `/calculators/gratuity-uae` in GSC.
 - **2026-12-10.** Habib merged `seo/phase-1-quick-wins` into `main` as PR #122. Production deploy triggered. The team also gitignored `fixpenses.com-audit/`. From now on, commit SEO work directly on `main` (owner's request).
