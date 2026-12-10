@@ -141,9 +141,9 @@ export default function CreditCardsPage() {
             <p className="se-hero-desc text-lg text-muted-foreground leading-relaxed max-w-xl mx-auto">
               Keeping track of two or three credit cards usually means
               switching between banking apps just to check a balance or a due
-              date. Fixpenses pulls every card into one dashboard, so you can
-              see balances, limits, and due dates without logging into each
-              bank separately.
+              date. Add each card to Fixpenses once and see them all in one
+              dashboard, with balances, limits and due dates side by side and
+              no bank login needed.
             </p>
             <div className="se-hero-btns flex flex-col sm:flex-row gap-3 justify-center pt-2">
               <Button

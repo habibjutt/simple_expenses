@@ -5,9 +5,9 @@ import MobileMenu, { type NavLink } from "@/components/home/MobileMenu";
 import { launch } from "@/lib/launch";
 
 const NAV_LINKS: NavLink[] = [
-  { href: "/#features", label: "Features" },
+  { href: "/features", label: "Features" },
   { href: "/#app", label: "Mobile app" },
-  { href: "/#pricing", label: "Pricing" },
+  { href: "/pricing", label: "Pricing" },
   { href: "/#faq", label: "FAQ" },
 ];
 

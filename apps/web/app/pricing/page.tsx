@@ -14,7 +14,7 @@ import { softwareApplicationSchema, breadcrumbSchema } from "@/lib/structured-da
 
 export const metadata: Metadata = {
   title: "Pricing: Free & Pro Plans in AED",
-  description: `Fixpenses pricing in AED — Starter free forever, Pro and Premium monthly or annual. Compare account limits, card limits and features, plus a ${TRIAL_DAYS}-day free trial with no card required.`,
+  description: `Fixpenses pricing in AED: free Starter plan, Pro and Premium monthly or yearly. Compare limits and features. ${TRIAL_DAYS}-day free trial, no card needed.`,
   keywords: [
     "Fixpenses pricing",
     "personal finance software UAE pricing",

@@ -2,17 +2,22 @@ import Image from "next/image";
 import Link from "next/link";
 import ThemeModeButton from "@/components/home/ThemeModeButton";
 import { COMPANY_LINKEDIN, OPERATOR_NAME } from "@/lib/seo";
+import { FEATURE_LINKS } from "@/lib/feature-links";
 
 const COLUMNS = [
   {
     title: "Product",
     links: [
-      { href: "/#features", label: "Features" },
-      { href: "/#app", label: "Mobile app" },
-      { href: "/#pricing", label: "Pricing" },
       { href: "/features", label: "All features" },
+      { href: "/pricing", label: "Pricing" },
+      { href: "/calculators/gratuity-uae", label: "Gratuity calculator" },
+      { href: "/#app", label: "Mobile app" },
       { href: "/request-feature", label: "Request a Feature" },
     ],
+  },
+  {
+    title: "Features",
+    links: FEATURE_LINKS.map(({ href, label }) => ({ href, label })),
   },
   {
     title: "Account",
@@ -39,7 +44,7 @@ const link =
 export default function LandingFooter() {
   return (
     <footer className="hp-focus hp-focus-night bg-hp-night text-[#f0f7ef]">
-      <div className="hp-shell grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-5 pt-[39px] pb-7 max-[690px]:grid-cols-2 max-[690px]:gap-3.5 max-[690px]:pt-[26px] max-[690px]:pb-[19px]">
+      <div className="hp-shell grid grid-cols-[1.4fr_1.3fr_1fr_1fr_1fr] gap-5 pt-[39px] pb-7 max-[690px]:grid-cols-2 max-[690px]:gap-3.5 max-[690px]:pt-[26px] max-[690px]:pb-[19px]">
         <div className="flex flex-col items-start gap-0.5 max-[690px]:col-span-full">
           <Link href="/" aria-label="Fixpenses home" className="inline-flex min-h-11 w-max items-center">
             <Image src="/fixpenses-logo-white.svg" alt="" width={147} height={36} unoptimized className="h-auto w-[147px]" />

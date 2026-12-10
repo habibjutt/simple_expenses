@@ -23,9 +23,10 @@ export async function generateMetadata({
   if (!category) return {};
 
   return {
-    title: `${category.name} Guides for UAE Residents`,
+    title: `${category.name}: Guides for UAE Residents`,
     description:
-      category.description || `Posts about ${category.name} on the Fixpenses blog.`,
+      category.description ||
+      `${category.name} guides for UAE residents: practical, AED-based explanations and worked examples from the Fixpenses blog.`,
     alternates: { canonical: `${SITE_URL}/blog/category/${category.slug}` },
   };
 }
