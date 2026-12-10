@@ -12,6 +12,7 @@ import AuthButton from "../../components/AuthButton";
 import { useState } from "react";
 import { colors, fonts } from "../../lib/theme";
 import SocialAuthButtons from "../../components/SocialAuthButtons";
+import { LegalLinks } from "../../components/LegalLinks";
 import { Ionicons } from "@expo/vector-icons";
 
 function ControlledInput<T extends FieldValues>({ control, name, ...props }: Parameters<typeof AuthInput>[0] & { control: Control<T>; name: Path<T> }) {
@@ -97,6 +98,7 @@ export default function LoginScreen() {
 
             <View style={{ height: 8 }} />
             <AuthButton label="Create an account" variant="ghost" onPress={() => router.push("/(auth)/signup")} />
+            <LegalLinks />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

@@ -13,6 +13,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { getStripe } from "@/lib/stripe";
 import { isStoreSubscriptionLive } from "@/lib/subscription";
+import { appleRevokeConfigured, revokeAppleSignIn } from "@/lib/apple-revoke";
 import { seedDefaultCategories } from "./categories";
 import { NotFoundError, ServiceError, ValidationError } from "./errors";
 
@@ -43,14 +44,26 @@ export interface DeleteAccountInfo {
    * left to be charged for.
    */
   storeSubscription: "apple" | "google" | null;
+  /**
+   * The account uses Sign in with Apple. The iOS app then asks the user to
+   * confirm with Apple and sends the authorization code, so the server can
+   * revoke the user's Apple tokens (App Review 5.1.1(v)).
+   */
+  appleSignIn: boolean;
 }
 
 const DeleteAccountSchema = z.object({
   password: z.string().optional(),
   email: z.string().optional(),
+  appleAuthorizationCode: z.string().min(1).max(4096).optional(),
 });
 
-/** The hash of the user's email-and-password login; null for GitHub or Google only. */
+async function hasAppleSignIn(userId: string): Promise<boolean> {
+  const n = await db.account.count({ where: { userId, providerId: "apple" } });
+  return n > 0;
+}
+
+/** The hash of the user's email-and-password login; null for Google or Apple only. */
 async function getPasswordHash(userId: string): Promise<string | null> {
   const { internalAdapter } = await auth.$context;
   const account = await internalAdapter.findCredentialAccount(userId);
@@ -58,8 +71,8 @@ async function getPasswordHash(userId: string): Promise<string | null> {
 }
 
 /**
- * Checks the account's password, or its email if it has no password (GitHub or
- * Google sign-in only), so a session left open on a lost device can't wipe the
+ * Checks the account's password, or its email if it has no password (Google or
+ * Apple sign-in only), so a session left open on a lost device can't wipe the
  * data. Wrong passwords are rate limited per action.
  */
 async function confirmIdentity(
@@ -129,8 +142,9 @@ export async function resetAccount(
 export async function getDeleteAccountInfo(
   userId: string,
 ): Promise<DeleteAccountInfo> {
-  const [hash, user] = await Promise.all([
+  const [hash, apple, user] = await Promise.all([
     getPasswordHash(userId),
+    hasAppleSignIn(userId),
     db.user.findUnique({
       where: { id: userId },
       select: {
@@ -148,6 +162,7 @@ export async function getDeleteAccountInfo(
   const isLive = isStoreSubscriptionLive(user);
   return {
     hasPassword: hash !== null,
+    appleSignIn: apple,
     storeSubscription:
       isLive && (provider === "apple" || provider === "google")
         ? provider
@@ -158,7 +173,7 @@ export async function getDeleteAccountInfo(
 /**
  * Deletes the user's account and everything in it. Whoever holds the session
  * must also give the account's password, or its email if it has no password
- * (GitHub or Google sign-in only), so a session left open on a lost device
+ * (Google or Apple sign-in only), so a session left open on a lost device
  * can't wipe the data.
  *
  * Cancels a Stripe subscription. An App Store or Google Play one can't be
@@ -169,6 +184,8 @@ export async function deleteAccount(
   input: unknown,
 ): Promise<void> {
   const user = await confirmIdentity(userId, input, "delete");
+  // confirmIdentity has already checked the body parses
+  const { appleAuthorizationCode } = DeleteAccountSchema.parse(input);
 
   // A failed cancellation must not stop the user deleting their account
   if (user.stripeSubscriptionId) {
@@ -178,6 +195,25 @@ export async function deleteAccount(
       console.error(
         "Failed to cancel Stripe subscription during account deletion:",
         err,
+      );
+    }
+  }
+
+  // Sign in with Apple: revoke the user's Apple tokens. Like the Stripe
+  // cancellation, a failure is logged and doesn't stop the deletion. Without a
+  // code (deleted on the website or Android) there is nothing to revoke with.
+  if (await hasAppleSignIn(userId)) {
+    if (appleAuthorizationCode && appleRevokeConfigured()) {
+      try {
+        await revokeAppleSignIn(appleAuthorizationCode);
+      } catch (err) {
+        console.error("Failed to revoke Sign in with Apple during account deletion:", err);
+      }
+    } else {
+      console.warn(
+        `Account deletion for ${userId}: Apple sign-in not revoked (${
+          appleAuthorizationCode ? "APPLE_TEAM_ID/KEY_ID/PRIVATE_KEY not set" : "no authorization code"
+        })`,
       );
     }
   }

@@ -170,3 +170,58 @@ Follow "Release steps" in the plan. In short:
   PLAYWRIGHT_BASE_URL=http://localhost:3002 \
   npx playwright test --project=api
   ```
+
+## 6. App Store and Google Play launch (added 2026-12-10)
+
+The code side is done: Privacy Policy and Terms links in the app (Settings, login, signup, subscription screen), the auto-renew wording, a rewritten privacy policy and terms (with the app EULA), a public `/delete-account` page, Apple sign-in revoked when an account is deleted, iPad support off, the unused Face ID and Android permissions removed, and the encryption export declaration. What's left is yours.
+
+### 6a. Accounts and money
+- [ ] Join the **Apple Developer Program** ($99/year). Sign in with Apple, push notifications and store release all need it.
+- [ ] Open a **Google Play Console** account ($25 once) and finish identity verification.
+- [ ] App Store Connect → Business: sign the **Paid Apps Agreement** and add your **bank and tax** details. Subscriptions can't be sold without them.
+- [ ] Play Console → **Payments profile**: add your bank and tax details.
+
+### 6b. Leave out the EU for now
+- [ ] App Store Connect → the app → **Pricing and Availability**: untick every EU country. Without a "trader" declaration, Apple won't list the app in the EU.
+- [ ] Play Console → **Production → Countries/regions**: leave out the EU countries too.
+
+### 6c. Apple setup
+- [ ] Create the app in App Store Connect: bundle ID `com.fixpenses.app`, name "Fixpenses".
+- [ ] Turn on **Sign in with Apple** for App ID `com.fixpenses.app`.
+- [ ] Create a **key** with Sign in with Apple. In Vercel (Production), set `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (the .p8 contents). Without these, an Apple account can still be deleted, but Apple's access isn't revoked.
+- [ ] **Subscriptions**: put Pro and Premium (monthly and yearly) in **one subscription group**. Add each product's name, price and a review screenshot (a screenshot of the in-app paywall).
+- [ ] In RevenueCat, add the **App Store app** and send me its **`appl_…` public key**. It goes in the production build. Without it, the iPhone app can't sell anything and will be rejected.
+- [ ] RevenueCat paywall: make sure the price, period, **Restore** and the **Terms and Privacy links** are shown.
+- [ ] App Information:
+  - Privacy Policy URL `https://fixpenses.com/privacy`
+  - Support URL `https://fixpenses.com/contact`
+  - Licence Agreement: the custom EULA `https://fixpenses.com/terms`, or Apple's standard one
+- [ ] **App Privacy** labels:
+  - Collected: Contact Info (name, email), Financial Info (what the user enters), User ID, Purchases.
+  - All of it is "linked to the user", "App Functionality", and **not** used for tracking.
+- [ ] Age rating questionnaire. Category: Finance.
+- [ ] Screenshots: **6.9" iPhone (1320×2868)**. The demo data (Aisha) is fine. iPad is off, so no iPad screenshots.
+- [ ] **App Review Information**: give the demo account's email and password, plus this note: "Manual expense tracker: no bank connection, no money movement; subscriptions via in-app purchase."
+
+### 6d. Google Play setup
+- [ ] Create the app (`com.fixpenses.app`). Add the subscriptions (Pro and Premium, monthly and yearly base plans) and the license testers.
+- [ ] **Closed testing: 12 testers for 14 days in a row** (personal account). Only then can you apply for Production. Allow 3–4 weeks.
+- [ ] App content:
+  - Privacy policy `https://fixpenses.com/privacy`
+  - **Data deletion URL** `https://fixpenses.com/delete-account`
+  - **Data safety**: name, email, user IDs, financial info, purchase history. Encrypted in transit; users can delete; nothing sold or shared for ads.
+  - **Financial features**: "My app doesn't provide any financial features".
+  - Ads: none
+  - Content rating
+  - Target audience: 18+
+  - **App access**: the demo account
+- [ ] Store listing: 512×512 icon, 1024×500 feature graphic, phone screenshots, short and full descriptions. Don't say "bank" or "investment".
+- [ ] A Play **service account JSON** for `eas submit`.
+
+### 6e. Demo account for the reviewers (both stores)
+- [ ] On **live**, make a demo account that is **already verified**, with a few cards, transactions and goals, and on the **Free** plan so the reviewer can see the purchase. Put its details in both stores. I can make it for you.
+
+### 6f. Before the build
+- [ ] Fill in `eas.json` → `submit.production`: your Apple ID, App Store Connect app ID and team ID, and the path to the Play service account JSON.
+- [ ] Vercel: `REVENUECAT_WEBHOOK_SECRET`, `REVENUECAT_SANDBOX_TESTERS`, the `APPLE_*` values from 6c, `GOOGLE_CLIENT_ID/SECRET`, and `BETTER_AUTH_URL=https://fixpenses.com`. You can remove `GITHUB_CLIENT_ID/SECRET`.
+- [ ] RevenueCat: the webhook `https://fixpenses.com/api/webhooks/revenuecat` with the `Bearer <secret>` header.

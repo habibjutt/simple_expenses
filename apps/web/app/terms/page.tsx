@@ -60,11 +60,11 @@ export default function TermsPage() {
             </h1>
             <p className="text-sm text-muted-foreground">
               Last updated:{" "}
-              <strong className="text-foreground">1 March 2025</strong>
+              <strong className="text-foreground">10 December 2026</strong>
             </p>
             <p className="text-muted-foreground leading-relaxed">
-              Please read these Terms of Service carefully before using Simple
-              Expenses. By accessing or using the Service, you agree to be bound
+              Please read these Terms of Service carefully before using Fixpenses
+              (the website and the iOS and Android apps). By accessing or using the Service, you agree to be bound
               by these Terms. If you do not agree, do not use the Service.
             </p>
           </div>
@@ -139,8 +139,15 @@ export default function TermsPage() {
 
             <Section title="5. Subscription Plans and Billing">
               <p>
-                Fixpenses offers a free Starter plan and paid Pro and
-                Premium plans billed in AED (UAE Dirham).
+                Fixpenses offers a free Starter plan and paid Pro and Premium
+                plans, billed monthly or yearly. Where you buy determines who
+                bills you.
+              </p>
+              <h3 className="text-base font-semibold text-foreground">
+                5.1 Website subscriptions (Stripe)
+              </h3>
+              <p>
+                Subscriptions bought on the website are billed in AED by Stripe.
               </p>
               <ul className="list-disc pl-5 space-y-1">
                 <li>
@@ -160,11 +167,62 @@ export default function TermsPage() {
                 <li>
                   <strong className="text-foreground">Cancellation:</strong> You
                   may cancel your subscription anytime. Access continues until
-                  the end of the billing period.
+                  the end of the billing period. Deleting your account cancels a
+                  website subscription automatically.
                 </li>
                 <li>
                   <strong className="text-foreground">Price changes:</strong> We
                   will notify you at least 30 days before any pricing change.
+                </li>
+              </ul>
+              <h3 className="text-base font-semibold text-foreground">
+                5.2 Subscriptions bought in the iOS or Android app
+              </h3>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>
+                  Pro and Premium can be bought in the app as monthly or yearly
+                  auto-renewing subscriptions. Payment is charged to your Apple
+                  ID or Google Play account at confirmation of purchase, and is
+                  billed by Apple or Google, not by us.
+                </li>
+                <li>
+                  Your subscription renews automatically unless you cancel at
+                  least 24 hours before the end of the current period. Your
+                  account is charged for renewal within 24 hours before the
+                  period ends.
+                </li>
+                <li>
+                  Manage or cancel in your store account settings. On iPhone:
+                  Settings → Apple ID → Subscriptions (
+                  <a
+                    href="https://apps.apple.com/account/subscriptions"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline"
+                  >
+                    apps.apple.com/account/subscriptions
+                  </a>
+                  ). On Android: Google Play → Payments &amp; subscriptions →
+                  Subscriptions (
+                  <a
+                    href="https://play.google.com/store/account/subscriptions"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline"
+                  >
+                    play.google.com/store/account/subscriptions
+                  </a>
+                  ). Cancelling stops future renewals; access continues until the
+                  end of the paid period.
+                </li>
+                <li>
+                  Refunds for in-app purchases are handled by Apple or Google
+                  under their policies; we cannot issue them.
+                </li>
+                <li>
+                  Deleting your Fixpenses account does{" "}
+                  <strong className="text-foreground">not</strong> cancel an App
+                  Store or Google Play subscription. Cancel it in the store.
                 </li>
               </ul>
             </Section>
@@ -237,7 +295,7 @@ export default function TermsPage() {
             <Section title="11. Termination">
               <p>
                 We may suspend or terminate your account if you breach these
-                Terms. You may delete your account at any time from Settings.
+                Terms. You may delete your account at any time from Settings in the app or on the website.
                 Upon termination, your data will be deleted per our{" "}
                 <Link href="/privacy" className="text-primary hover:underline">
                   Privacy Policy
@@ -246,7 +304,34 @@ export default function TermsPage() {
               </p>
             </Section>
 
-            <Section title="12. Changes to Terms">
+            <Section title="12. Mobile Apps: End User License Agreement">
+              <p>
+                For the Fixpenses iOS and Android apps, these Terms are also the
+                End User License Agreement (EULA) between you and Fixpenses. We
+                grant you a limited, non-exclusive, non-transferable, revocable
+                licence to use the app on devices you own or control, for
+                personal use, subject to these Terms.
+              </p>
+              <p>
+                <strong className="text-foreground">For iOS users:</strong> you
+                and Fixpenses acknowledge that these Terms are between you and
+                Fixpenses only, not Apple, and that Apple is not responsible for
+                the app or its content. Apple has no obligation to provide
+                maintenance or support for the app. If the app fails to conform
+                to any applicable warranty, you may notify Apple for a refund of
+                the purchase price (if any); Apple has no other warranty
+                obligation. Fixpenses, not Apple, is responsible for addressing
+                any claims relating to the app, including product liability,
+                legal or regulatory compliance, and intellectual property
+                claims. Apple and its subsidiaries are third-party beneficiaries
+                of these Terms and may enforce them against you. Apple&apos;s
+                standard Licensed Application End User License Agreement minimum
+                terms apply in addition to these Terms; if they conflict, the
+                Apple terms prevail for the iOS app.
+              </p>
+            </Section>
+
+            <Section title="13. Changes to Terms">
               <p>
                 We may update these Terms periodically. We will provide at least
                 14 days notice via email before material changes take effect.
@@ -255,7 +340,7 @@ export default function TermsPage() {
               </p>
             </Section>
 
-            <Section title="13. Governing Law and Disputes">
+            <Section title="14. Governing Law and Disputes">
               <p>
                 These Terms are governed by the laws of the{" "}
                 <strong className="text-foreground">
@@ -267,7 +352,7 @@ export default function TermsPage() {
               </p>
             </Section>
 
-            <Section title="14. Contact">
+            <Section title="15. Contact">
               <p>
                 For questions about these Terms:{" "}
                 <a
