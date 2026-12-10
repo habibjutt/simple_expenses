@@ -8,6 +8,7 @@ import LeaveSalaryCalculator from "@/components/calculators/LeaveSalaryCalculato
 import { LEAVE_SALARY_CALCULATOR_PATH } from "@/lib/calculators/leave-salary";
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
 import { OVERTIME_CALCULATOR_PATH } from "@/lib/calculators/overtime";
+import { FINAL_SETTLEMENT_CALCULATOR_PATH } from "@/lib/calculators/final-settlement";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
 import { SITE_URL, SITE_NAME } from "@/lib/seo";
 import { breadcrumbSchema, ORGANIZATION_ID } from "@/lib/structured-data";
@@ -197,7 +198,9 @@ export default function LeaveSalaryCalculatorPage() {
               for unused leave and your end-of-service gratuity. Use our{" "}
               <Link href={GRATUITY_CALCULATOR_PATH}>UAE gratuity calculator</Link> for the gratuity part. Both use
               basic salary, so a package with a low basic gives a smaller payout than the total salary suggests. Overtime works the same way: check yours with the{" "}
-              <Link href={OVERTIME_CALCULATOR_PATH}>UAE overtime calculator</Link>.
+              <Link href={OVERTIME_CALCULATOR_PATH}>UAE overtime calculator</Link>. To add everything up in one go,
+              notice pay included, use the{" "}
+              <Link href={FINAL_SETTLEMENT_CALCULATOR_PATH}>UAE final settlement calculator</Link>.
             </p>
 
             <h2>Who this calculator doesn&apos;t cover</h2>

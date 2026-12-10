@@ -158,6 +158,13 @@ const calculators = {
     rows: [["Cash and bank", "AED 50,000", 1], ["Debts due now", "− AED 5,000", 0.1, "#ef4444"], ["Net zakatable wealth", "AED 45,000", 0.9, "#0ea5e9"], ["Nisab (85 g of gold)", "AED 34,000", 0.68, "#f59e0b"], ["Zakat at 2.5%", "AED 1,125", null]],
     chip1: "Due after", chip2: "A full lunar year",
   },
+  "final-settlement-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "Final settlement", line2: "calculator, UAE",
+    sub1: "Salary, gratuity, leave and notice", sub2: "pay, added up in one place",
+    cardLabel: "Basic AED 6,000 + 3,000, 3 years", cardValue: "AED 28,100", badge: "14 days",
+    rows: [["Unpaid salary, 15 days", "AED 4,500", 0.16], ["Gratuity, 3 years", "AED 12,600", 0.45, "#0ea5e9"], ["Unused leave, 10 days", "AED 2,000", 0.07, "#f59e0b"], ["Notice pay, 30 days", "AED 9,000", 0.32], ["Pay by", "14 days after", null]],
+    chip1: "Must be paid within", chip2: "14 days of your last day",
+  },
 };
 
 const groups = [

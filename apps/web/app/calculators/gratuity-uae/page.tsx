@@ -8,6 +8,7 @@ import GratuityCalculator from "@/components/calculators/GratuityCalculator";
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
 import { RENT_INCREASE_CALCULATOR_PATH } from "@/lib/calculators/rent-increase";
 import { LEAVE_SALARY_CALCULATOR_PATH } from "@/lib/calculators/leave-salary";
+import { FINAL_SETTLEMENT_CALCULATOR_PATH } from "@/lib/calculators/final-settlement";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
 import { SITE_URL, SITE_NAME } from "@/lib/seo";
 import { breadcrumbSchema, ORGANIZATION_ID } from "@/lib/structured-data";
@@ -193,7 +194,9 @@ export default function GratuityCalculatorPage() {
             </p>
             <p>
               Your settlement should also pay you for any annual leave you haven&apos;t taken, on basic salary. Work
-              out that part with our <Link href={LEAVE_SALARY_CALCULATOR_PATH}>UAE leave salary calculator</Link>.
+              out that part with our <Link href={LEAVE_SALARY_CALCULATOR_PATH}>UAE leave salary calculator</Link>, or add
+              up salary, gratuity, leave and notice pay together with the{" "}
+              <Link href={FINAL_SETTLEMENT_CALCULATOR_PATH}>UAE final settlement calculator</Link>.
             </p>
 
             <h2>Questions about UAE gratuity</h2>
