@@ -6,6 +6,7 @@ import JsonLd from "@/components/JsonLd";
 import GratuityCalculator from "@/components/calculators/GratuityCalculator";
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
 import { RENT_INCREASE_CALCULATOR_PATH } from "@/lib/calculators/rent-increase";
+import { LEAVE_SALARY_CALCULATOR_PATH } from "@/lib/calculators/leave-salary";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
 import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { breadcrumbSchema, ORGANIZATION_ID } from "@/lib/structured-data";
@@ -188,6 +189,10 @@ export default function GratuityCalculatorPage() {
               or credit card tied to your salary transfer, your bank may have arranged for your final settlement to
               go towards repaying it, so contact your bank before your last day. Unpaid leave and the ÷ 365 daily-rate
               method also lower the figure.
+            </p>
+            <p>
+              Your settlement should also pay you for any annual leave you haven&apos;t taken, on basic salary. Work
+              out that part with our <Link href={LEAVE_SALARY_CALCULATOR_PATH}>UAE leave salary calculator</Link>.
             </p>
 
             <h2>Questions about UAE gratuity</h2>

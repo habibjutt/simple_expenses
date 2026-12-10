@@ -11,7 +11,7 @@ import { breadcrumbSchema } from "@/lib/structured-data";
 const PAGE_URL = `${SITE_URL}${CALCULATORS_HUB_PATH}`;
 const TITLE = "Free UAE Money Calculators";
 const DESCRIPTION =
-  "Free calculators for life in the UAE: work out your end-of-service gratuity and check the maximum Dubai rent increase allowed at renewal.";
+  "Free calculators for life in the UAE: end-of-service gratuity, annual leave salary and the maximum Dubai rent increase allowed at renewal.";
 
 export const metadata: Metadata = {
   title: TITLE,
