@@ -66,6 +66,7 @@ Also, for each calculator:
 - Mobile apps: still `coming-soon` in `launch.ts`.
 
 ## Log
+- **2026-12-10.** Production deploy verified on fixpenses.com: `/calculators/gratuity-uae` returns 200 with the right title, canonical and WebApplication schema; the blog embed renders; the nav and footer link to `/pricing`, `/features` and the calculator; the calculator is in the sitemap; the 404 page returns 404. Owner to do: request indexing for `/blog` and `/calculators/gratuity-uae` in GSC.
 - **2026-12-10.** Habib merged `seo/phase-1-quick-wins` into `main` as PR #122. Production deploy triggered. The team also gitignored `fixpenses.com-audit/`. From now on, commit SEO work directly on `main` (owner's request).
 - **2026-12-10.** Vercel preview of `seo/phase-1-quick-wins` built successfully: https://simple-expenses-3cj3l3sxq-habibjutts-projects.vercel.app (behind Vercel login). Waiting on the owner to merge into `main` (deploys to production). Owner wants future work committed directly on `main`.
 - **2026-12-10.** Committed (audit docs + code) and pushed branch `seo/phase-1-quick-wins` to GitHub. The repo is **public**, so raw data dumps (`findings/google-data.json`, `crawl-data.json`, `homepage-render.json`) were deliberately left uncommitted. Next: open a PR and merge to deploy; the production DB edits go live with that deploy.
