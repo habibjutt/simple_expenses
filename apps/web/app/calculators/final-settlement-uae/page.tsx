@@ -9,6 +9,7 @@ import { FINAL_SETTLEMENT_CALCULATOR_PATH } from "@/lib/calculators/final-settle
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
 import { LEAVE_SALARY_CALCULATOR_PATH } from "@/lib/calculators/leave-salary";
 import { OVERTIME_CALCULATOR_PATH } from "@/lib/calculators/overtime";
+import { ILOE_CALCULATOR_PATH } from "@/lib/calculators/iloe";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
 import { SITE_URL, SITE_NAME } from "@/lib/seo";
 import { breadcrumbSchema, ORGANIZATION_ID } from "@/lib/structured-data";
@@ -243,7 +244,9 @@ export default function FinalSettlementCalculatorPage() {
               See every step of your end-of-service pay with the{" "}
               <Link href={GRATUITY_CALCULATOR_PATH}>UAE gratuity calculator</Link>, how many leave days you&apos;ve
               earned with the <Link href={LEAVE_SALARY_CALCULATOR_PATH}>UAE leave salary calculator</Link>, and any
-              unpaid extra hours with the <Link href={OVERTIME_CALCULATOR_PATH}>UAE overtime calculator</Link>. If
+              unpaid extra hours with the <Link href={OVERTIME_CALCULATOR_PATH}>UAE overtime calculator</Link>. If your
+              employer ended the job, check what unemployment insurance pays with the{" "}
+              <Link href={ILOE_CALCULATOR_PATH}>ILOE calculator</Link>. If
               you&apos;re between jobs, a plan helps the money last: track it with{" "}
               <Link href="/features/financial-savings-goals">savings goals in Fixpenses</Link>.
             </p>

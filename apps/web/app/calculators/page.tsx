@@ -11,7 +11,7 @@ import { breadcrumbSchema } from "@/lib/structured-data";
 const PAGE_URL = `${SITE_URL}${CALCULATORS_HUB_PATH}`;
 const TITLE = "Free UAE Money Calculators";
 const DESCRIPTION =
-  "Free calculators for life in the UAE: gratuity, final settlement, leave salary, overtime, zakat, the true cost of installment plans and the maximum Dubai rent increase allowed at renewal.";
+  "Free calculators for life in the UAE: gratuity, final settlement, leave salary, overtime, unemployment insurance, zakat, loans and DBR, installment plans, VAT and the maximum Dubai rent increase allowed at renewal.";
 
 export const metadata: Metadata = {
   title: TITLE,

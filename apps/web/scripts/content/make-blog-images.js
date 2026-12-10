@@ -172,6 +172,34 @@ const calculators = {
     rows: [["Split in 4, no fee", "AED 0", 0.02, "#94a3b8"], ["Bank 0% plan, 12 months", "AED 200 a month", null], ["Processing fee", "AED 51.45", 0.68, "#f59e0b"], ["Cashback lost", "AED 24", 0.32, "#ef4444"], ["True cost of the bank plan", "AED 75.45", 1]],
     chip1: "0% interest", chip2: "isn't always free",
   },
+  "dbr-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "DBR", line2: "calculator, UAE",
+    sub1: "Your debt burden ratio against", sub2: "the Central Bank's 50% limit",
+    cardLabel: "Salary AED 20,000", cardValue: "22.5%", badge: "Under 50%",
+    rows: [["Car loan installment", "AED 3,000", 0.3], ["Cards (5% of AED 30,000)", "AED 1,500", 0.15, "#f59e0b"], ["Total counted", "AED 4,500", 0.45, "#0ea5e9"], ["50% limit", "AED 10,000", 1, "#94a3b8"], ["Room left a month", "AED 5,500", null]],
+    chip1: "Personal loans: at most", chip2: "20 × salary over 48 months",
+  },
+  "loan-emi-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "Loan EMI", line2: "calculator, UAE",
+    sub1: "Personal and car loans, with", sub2: "flat rates shown as reducing",
+    cardLabel: "AED 100,000 at 6% over 48 months", cardValue: "AED 2,348.50", badge: "a month",
+    rows: [["Amount borrowed", "AED 100,000", 0.89], ["Total interest", "AED 12,728", 0.11, "#f59e0b"], ["3% flat equals", "5.67% reducing", null], ["Personal loan term", "Up to 48 months", null], ["Car loan", "80% of value, 60 months", null]],
+    chip1: "Banks must show", chip2: "The reducing rate too",
+  },
+  "vat-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "VAT", line2: "calculator, UAE",
+    sub1: "Add 5% VAT to a price, or find", sub2: "the VAT inside a total",
+    cardLabel: "Price AED 1,000 before VAT", cardValue: "AED 1,050", badge: "5%",
+    rows: [["Before VAT", "AED 1,000", 0.95], ["VAT at 5%", "AED 50", 0.05, "#f59e0b"], ["Including VAT", "AED 1,050", 1, "#0ea5e9"], ["VAT inside a total", "Total × 5 ÷ 105", null]],
+    chip1: "UAE VAT since", chip2: "1 January 2018",
+  },
+  "iloe-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "ILOE", line2: "calculator, UAE",
+    sub1: "Unemployment insurance premium", sub2: "and payout if you lose your job",
+    cardLabel: "Basic salary AED 10,000", cardValue: "AED 6,000", badge: "a month",
+    rows: [["Premium", "Up to AED 5 a month", null], ["Payout: 60% of basic", "AED 6,000", 0.6], ["Monthly cap", "AED 10,000", 1, "#94a3b8"], ["For up to", "3 months", null], ["Total", "AED 18,000", null]],
+    chip1: "Claim within", chip2: "30 days of losing your job",
+  },
 };
 
 const groups = [

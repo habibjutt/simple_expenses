@@ -7,6 +7,7 @@ import CalculatorHeader from "@/components/calculators/CalculatorHeader";
 import InstallmentCostCalculator from "@/components/calculators/InstallmentCostCalculator";
 import { INSTALLMENT_COST_CALCULATOR_PATH, INSTALLMENT_POST_PATH } from "@/lib/calculators/installment-cost";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
+import { DBR_CALCULATOR_PATH } from "@/lib/calculators/dbr";
 import { SITE_URL, SITE_NAME } from "@/lib/seo";
 import { breadcrumbSchema, ORGANIZATION_ID } from "@/lib/structured-data";
 
@@ -221,7 +222,8 @@ export default function InstallmentCostCalculatorPage() {
               <Link href={INSTALLMENT_POST_PATH}>Tabby vs Tamara vs bank installments comparison</Link>, and our
               guide to <Link href={ZERO_PERCENT_POST_PATH}>0% installment plans in the UAE</Link>. Installments on a
               credit card also interact with your billing cycle: see{" "}
-              <Link href={CARD_CYCLE_POST_PATH}>how UAE credit card statement cycles work</Link>.
+              <Link href={CARD_CYCLE_POST_PATH}>how UAE credit card statement cycles work</Link>. Card limits and
+              installments also count towards your <Link href={DBR_CALCULATOR_PATH}>debt burden ratio</Link>.
             </p>
 
             <h2>Questions about installment costs</h2>
