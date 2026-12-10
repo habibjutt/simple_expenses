@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -13,21 +14,29 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle } from "lucide-react";
-import { deleteAccount, getDeleteAccountInfo } from "@/app/api/user-action";
+import {
+  deleteAccount,
+  getDeleteAccountInfo,
+  resetAccount,
+} from "@/app/api/user-action";
 import { signOut } from "@/lib/auth-client";
 
 interface DeleteAccountModalProps {
   open: boolean;
   setOpen: (open: boolean) => void;
   userEmail: string;
+  /** "reset" wipes the data but keeps the account; default "delete". */
+  mode?: "delete" | "reset";
 }
 
 export default function DeleteAccountModal({
   open,
   setOpen,
   userEmail,
+  mode = "delete",
 }: DeleteAccountModalProps) {
   const router = useRouter();
+  const isReset = mode === "reset";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -84,13 +93,22 @@ export default function DeleteAccountModal({
     setLoading(true);
 
     try {
-      const result = await deleteAccount(
-        info.hasPassword ? { password } : { email },
+      const confirmation = info.hasPassword ? { password } : { email };
+      const result = await (isReset ? resetAccount : deleteAccount)(
+        confirmation,
       );
 
       if ("error" in result && result.error) {
         setError(result.error);
         setLoading(false);
+        return;
+      }
+
+      if (isReset) {
+        setLoading(false);
+        handleClose(true);
+        toast.success("Your account has been reset.");
+        router.refresh();
         return;
       }
 
@@ -104,8 +122,8 @@ export default function DeleteAccountModal({
     }
   };
 
-  const handleClose = () => {
-    if (!loading) {
+  const handleClose = (force = false) => {
+    if (force || !loading) {
       setOpen(false);
       setEmail("");
       setPassword("");
@@ -115,7 +133,7 @@ export default function DeleteAccountModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open={open} onOpenChange={() => handleClose()}>
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <div className="flex items-center gap-3">
@@ -123,7 +141,9 @@ export default function DeleteAccountModal({
               <AlertTriangle className="h-5 w-5 text-red-600" />
             </div>
             <div>
-              <DialogTitle className="text-red-600">Delete Account</DialogTitle>
+              <DialogTitle className="text-red-600">
+                {isReset ? "Reset Account" : "Delete Account"}
+              </DialogTitle>
               <DialogDescription className="mt-1">
                 This action is permanent and cannot be undone.
               </DialogDescription>
@@ -139,8 +159,17 @@ export default function DeleteAccountModal({
             <li>All credit cards and bank accounts</li>
             <li>All transactions and invoices</li>
             <li>Categories, spending limits, and savings goals</li>
-            <li>Your subscription and billing history</li>
-            <li>All account data with no possibility of recovery</li>
+            {isReset ? (
+              <li>
+                Your login, subscription and settings are kept; default
+                categories are restored
+              </li>
+            ) : (
+              <>
+                <li>Your subscription and billing history</li>
+                <li>All account data with no possibility of recovery</li>
+              </>
+            )}
           </ul>
         </div>
 
@@ -150,12 +179,12 @@ export default function DeleteAccountModal({
             className="text-sm text-red-600 bg-red-50 border border-red-200 p-3 rounded-md mt-2"
           >
             {info === null
-              ? "Your session has expired, so your account can't be deleted from here. Please sign in again and try once more."
+              ? `Your session has expired, so your account can't be ${isReset ? "reset" : "deleted"} from here. Please sign in again and try once more.`
               : "Could not load your account. Please check your connection, or sign in again if your session has expired, and try once more."}
           </div>
         )}
 
-        {storeName && (
+        {storeName && !isReset && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mt-2 text-sm text-amber-800">
             Your subscription is with the {storeName}, and deleting your account
             does not cancel it. Cancel it in the {storeName} first, or you will
@@ -234,7 +263,7 @@ export default function DeleteAccountModal({
             <Button
               type="button"
               variant="outline"
-              onClick={handleClose}
+              onClick={() => handleClose()}
               disabled={loading}
             >
               Cancel
@@ -244,7 +273,13 @@ export default function DeleteAccountModal({
               disabled={!canSubmit}
               className="bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
             >
-              {loading ? "Deleting…" : "Permanently Delete Account"}
+              {isReset
+                ? loading
+                  ? "Resetting…"
+                  : "Reset Account"
+                : loading
+                  ? "Deleting…"
+                  : "Permanently Delete Account"}
             </Button>
           </div>
         </form>

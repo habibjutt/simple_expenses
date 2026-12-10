@@ -70,6 +70,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
   const [alert, setAlert] = useState<AlertState>(null);
 
   const [displayName, setDisplayName] = useState("");
@@ -437,7 +438,25 @@ export default function SettingsPage() {
                 Irreversible actions — proceed with caution
               </p>
             </div>
-            <div className="px-5 py-5">
+            <div className="px-5 py-5 space-y-3">
+              <div className="flex items-center justify-between p-4 rounded-xl border border-red-100 bg-red-50/50">
+                <div>
+                  <p className="text-sm font-medium text-slate-800">
+                    Reset Account
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Erase all your data but keep your account and subscription
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowResetModal(true)}
+                  className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                >
+                  Reset Account
+                </Button>
+              </div>
               <div className="flex items-center justify-between p-4 rounded-xl border border-red-100 bg-red-50/50">
                 <div>
                   <p className="text-sm font-medium text-slate-800">
@@ -470,6 +489,12 @@ export default function SettingsPage() {
       <DeleteAccountModal
         open={showDeleteModal}
         setOpen={setShowDeleteModal}
+        userEmail={session.user.email || ""}
+      />
+      <DeleteAccountModal
+        mode="reset"
+        open={showResetModal}
+        setOpen={setShowResetModal}
         userEmail={session.user.email || ""}
       />
     </div>
