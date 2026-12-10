@@ -151,6 +151,13 @@ const calculators = {
     rows: [["Hourly rate (basic ÷ 30 ÷ 8)", "AED 25", null], ["Overtime, 20 h at +25%", "AED 625", 0.54], ["Night, 6 h at +50%", "AED 225", 0.2, "#0ea5e9"], ["Rest day, 8 h at +50%", "AED 300", 0.26, "#f59e0b"], ["Daily overtime limit", "2 hours", null]],
     chip1: "Overtime is based on", chip2: "Basic salary only",
   },
+  "zakat-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "Zakat", line2: "calculator, UAE",
+    sub1: "Cash, gold by karat, silver and", sub2: "investments, checked against nisab",
+    cardLabel: "Example: 24K gold at AED 400 a gram", cardValue: "AED 1,125", badge: "2.5%",
+    rows: [["Cash and bank", "AED 50,000", 1], ["Debts due now", "− AED 5,000", 0.1, "#ef4444"], ["Net zakatable wealth", "AED 45,000", 0.9, "#0ea5e9"], ["Nisab (85 g of gold)", "AED 34,000", 0.68, "#f59e0b"], ["Zakat at 2.5%", "AED 1,125", null]],
+    chip1: "Due after", chip2: "A full lunar year",
+  },
 };
 
 const groups = [

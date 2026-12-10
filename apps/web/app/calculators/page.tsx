@@ -11,7 +11,7 @@ import { breadcrumbSchema } from "@/lib/structured-data";
 const PAGE_URL = `${SITE_URL}${CALCULATORS_HUB_PATH}`;
 const TITLE = "Free UAE Money Calculators";
 const DESCRIPTION =
-  "Free calculators for life in the UAE: end-of-service gratuity, annual leave salary, overtime pay and the maximum Dubai rent increase allowed at renewal.";
+  "Free calculators for life in the UAE: gratuity, leave salary, overtime, zakat and the maximum Dubai rent increase allowed at renewal.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -58,7 +58,7 @@ export default function CalculatorsPage() {
         </header>
 
         <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
-          <ul className="grid gap-5 sm:grid-cols-2">
+          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {CALCULATORS.map((c) => (
               <li key={c.path}>
                 <Link
