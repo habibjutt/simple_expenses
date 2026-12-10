@@ -5,6 +5,8 @@ import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import GratuityCalculator from "@/components/calculators/GratuityCalculator";
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
+import { RENT_INCREASE_CALCULATOR_PATH } from "@/lib/calculators/rent-increase";
+import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
 import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { breadcrumbSchema, ORGANIZATION_ID } from "@/lib/structured-data";
 
@@ -106,6 +108,8 @@ export default function GratuityCalculatorPage() {
             <nav aria-label="Breadcrumb" className="mb-4 text-sm text-muted-foreground">
               <Link href="/" className="hover:text-[#1a9e5c]">Home</Link>
               <span aria-hidden> / </span>
+              <Link href={CALCULATORS_HUB_PATH} className="hover:text-[#1a9e5c]">Calculators</Link>
+              <span aria-hidden> / </span>
               <span className="text-foreground">Gratuity calculator</span>
             </nav>
             <h1 className="text-balance text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12]">
@@ -201,6 +205,10 @@ export default function GratuityCalculatorPage() {
               If you are staying, give it a job: set a{" "}
               <Link href="/features/financial-savings-goals">savings goal in Fixpenses</Link> and watch it grow.
             </p>
+            <p>
+              Moving home too? Check the most your landlord can raise the rent with our{" "}
+              <Link href={RENT_INCREASE_CALCULATOR_PATH}>Dubai rent increase calculator</Link>.
+            </p>
 
             <h2>Sources</h2>
             <ul>
@@ -223,7 +231,7 @@ export default function GratuityCalculatorPage() {
         </div>
       </main>
       <LandingFooter />
-      <JsonLd data={[webApp, breadcrumbSchema([["Gratuity calculator", GRATUITY_CALCULATOR_PATH]])]} />
+      <JsonLd data={[webApp, breadcrumbSchema([["Calculators", CALCULATORS_HUB_PATH], ["Gratuity calculator", GRATUITY_CALCULATOR_PATH]])]} />
     </div>
   );
 }

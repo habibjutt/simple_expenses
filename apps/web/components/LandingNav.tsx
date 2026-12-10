@@ -8,6 +8,7 @@ const NAV_LINKS: NavLink[] = [
   { href: "/features", label: "Features" },
   { href: "/#app", label: "Mobile app" },
   { href: "/pricing", label: "Pricing" },
+  { href: "/calculators", label: "Calculators" },
   { href: "/#faq", label: "FAQ" },
 ];
 

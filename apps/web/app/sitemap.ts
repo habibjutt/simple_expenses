@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
+import { CALCULATORS, CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
 import { listPublishedBlogPostsForSitemap } from "@/app/api/blog-action";
 import { listBlogCategoriesForSitemap } from "@/app/api/blog-category-action";
 
@@ -60,10 +61,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     },
     {
-      url: `${SITE_URL}/calculators/gratuity-uae`,
+      url: `${SITE_URL}${CALCULATORS_HUB_PATH}`,
       changeFrequency: "monthly",
-      priority: 0.8,
+      priority: 0.7,
     },
+    ...CALCULATORS.map((c) => ({
+      url: `${SITE_URL}${c.path}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.8,
+    })),
     {
       url: `${SITE_URL}/pricing`,
       changeFrequency: "monthly",

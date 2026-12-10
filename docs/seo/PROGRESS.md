@@ -28,11 +28,12 @@ Running record of SEO work, so any session (human or Claude) can pick up where t
 | Check script | `docs/seo/checks/<name>.check.mts` (run with `node`) |
 
 Also, for each calculator:
-- Add it to `sitemap.ts` and the footer "Product" column.
+- Add it to `CALCULATORS` in `apps/web/lib/calculators/registry.ts`. The `/calculators` hub and the sitemap read from that list, so no separate sitemap or footer edit is needed (the footer and header link to the hub).
 - Use `WebApplication` + `BreadcrumbList` JSON-LD. Don't add FAQPage (Google retired FAQ rich results in May 2026).
 - Shareable inputs go in the URL query; the canonical stays the clean URL.
 - Never export plain values from a `"use client"` file for use in server components. Put shared constants in `lib/calculators/*`.
-- Create a `/calculators` hub page once there are 2 or more calculators, then add "Calculators" to the header nav.
+- Breadcrumbs (visible and JSON-LD) are Home / Calculators / <calculator>.
+- Cross-link related calculators in the page body.
 
 ## Status
 
@@ -54,7 +55,8 @@ Also, for each calculator:
 | # | Calculator | Status |
 |---|---|---|
 | 1 | UAE gratuity: `/calculators/gratuity-uae` + compact embed in `/blog/gratuity-calculation-uae` | **Built 2026-12-10**, merged to `main` in PR #122. Check script passes. Needs a lawyer review of the rules before or soon after launch |
-| 2 | Dubai RERA rent increase | Next. Verify Decree 43/2013 bands and the current Smart Rental Index first |
+| 2 | Dubai rent increase (RERA): `/calculators/dubai-rent-increase` + compact embed in `/blog/rent-cheques-dubai` | **Built 2026-12-10, not committed yet.** Check script passes (17 cases) |
+| — | `/calculators` hub + "Calculators" in header nav and footer | **Built 2026-12-10, not committed yet** |
 | 3 | Leave salary / overtime / final settlement (siblings of #1) | Planned |
 | 4 | Tabby/BNPL true-cost widget in the Tabby post | Planned |
 | 5 | Zakat (live by mid-January for Ramadan) | Planned |
@@ -66,6 +68,7 @@ Also, for each calculator:
 - Mobile apps: still `coming-soon` in `launch.ts`.
 
 ## Log
+- **2026-12-10.** Built the Dubai rent increase calculator, the `/calculators` hub (`lib/calculators/registry.ts`, ItemList + breadcrumb JSON-LD), the "Calculators" header-nav link, and the footer link to the hub (replaces the single gratuity link). The sitemap now reads from the registry. The gratuity page gained a Calculators breadcrumb level and a cross-link. Rules used: Decree 43/2013 bands (≤10% gap → 0%, ≤20% → 5%, ≤30% → 10%, ≤40% → 15%, >40% → 20%; exactly 10% = no increase, following the DLD table, with a caveat on the page because some news sites say "less than 10%"), 90-day written notice (Law 26/2007 as amended), Smart Rental Index since January 2025 (changes how the average is set, not the bands). Dubai only; Abu Dhabi rules were not stated because the sources disagreed. Checked with Playwright (Chrome extension was not connected): shared URL, live recalculation, blog embed, hub, no console errors. Not committed.
 - **2026-12-10.** Production deploy verified on fixpenses.com: `/calculators/gratuity-uae` returns 200 with the right title, canonical and WebApplication schema; the blog embed renders; the nav and footer link to `/pricing`, `/features` and the calculator; the calculator is in the sitemap; the 404 page returns 404. Owner to do: request indexing for `/blog` and `/calculators/gratuity-uae` in GSC.
 - **2026-12-10.** Habib merged `seo/phase-1-quick-wins` into `main` as PR #122. Production deploy triggered. The team also gitignored `fixpenses.com-audit/`. From now on, commit SEO work directly on `main` (owner's request).
 - **2026-12-10.** Vercel preview of `seo/phase-1-quick-wins` built successfully: https://simple-expenses-3cj3l3sxq-habibjutts-projects.vercel.app (behind Vercel login). Waiting on the owner to merge into `main` (deploys to production). Owner wants future work committed directly on `main`.

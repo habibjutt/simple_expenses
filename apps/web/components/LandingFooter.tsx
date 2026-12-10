@@ -10,7 +10,7 @@ const COLUMNS = [
     links: [
       { href: "/features", label: "All features" },
       { href: "/pricing", label: "Pricing" },
-      { href: "/calculators/gratuity-uae", label: "Gratuity calculator" },
+      { href: "/calculators", label: "Calculators" },
       { href: "/#app", label: "Mobile app" },
       { href: "/request-feature", label: "Request a Feature" },
     ],
