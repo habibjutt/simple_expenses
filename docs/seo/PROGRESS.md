@@ -66,6 +66,7 @@ Also, for each calculator:
 - Mobile apps: still `coming-soon` in `launch.ts`.
 
 ## Log
+- **2026-12-10.** Vercel preview of `seo/phase-1-quick-wins` built successfully: https://simple-expenses-3cj3l3sxq-habibjutts-projects.vercel.app (behind Vercel login). Waiting on the owner to merge into `main` (deploys to production). Owner wants future work committed directly on `main`.
 - **2026-12-10.** Committed (audit docs + code) and pushed branch `seo/phase-1-quick-wins` to GitHub. The repo is **public**, so raw data dumps (`findings/google-data.json`, `crawl-data.json`, `homepage-render.json`) were deliberately left uncommitted. Next: open a PR and merge to deploy; the production DB edits go live with that deploy.
 - **2026-12-10.** With owner approval, updated the gratuity post FAQ "Is there an official calculator…" in the production DB to link to `/calculators/gratuity-uae` (guarded transaction, `updatedAt` bumped). Live after the next deploy. Original text: "…There are also many news and HR sites. Most use the divide by 30 method. Using the 4 steps above will give the same answer. All the numbers can be checked."
 - **2026-12-10.** Recommended to the owner (not yet decided): launch with the disclaimer, then add a "Reviewed by" line and `reviewedBy` schema once a UAE employment lawyer has checked the rules (pre-2022 unlimited-contract split, ADGM, counting part years by day, part-time, probation).
