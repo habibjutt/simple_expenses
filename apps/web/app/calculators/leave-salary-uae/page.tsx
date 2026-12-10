@@ -7,6 +7,7 @@ import CalculatorHeader from "@/components/calculators/CalculatorHeader";
 import LeaveSalaryCalculator from "@/components/calculators/LeaveSalaryCalculator";
 import { LEAVE_SALARY_CALCULATOR_PATH } from "@/lib/calculators/leave-salary";
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
+import { OVERTIME_CALCULATOR_PATH } from "@/lib/calculators/overtime";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
 import { SITE_URL, SITE_NAME } from "@/lib/seo";
 import { breadcrumbSchema, ORGANIZATION_ID } from "@/lib/structured-data";
@@ -195,7 +196,8 @@ export default function LeaveSalaryCalculatorPage() {
               When you resign or your contract ends, your final settlement usually includes your last salary, cash
               for unused leave and your end-of-service gratuity. Use our{" "}
               <Link href={GRATUITY_CALCULATOR_PATH}>UAE gratuity calculator</Link> for the gratuity part. Both use
-              basic salary, so a package with a low basic gives a smaller payout than the total salary suggests.
+              basic salary, so a package with a low basic gives a smaller payout than the total salary suggests. Overtime works the same way: check yours with the{" "}
+              <Link href={OVERTIME_CALCULATOR_PATH}>UAE overtime calculator</Link>.
             </p>
 
             <h2>Who this calculator doesn&apos;t cover</h2>

@@ -144,6 +144,13 @@ const calculators = {
     rows: [["Leave pay (full wage ÷ 30)", "AED 300 a day", null], ["Unused leave (basic ÷ 30)", "AED 200 a day", null], ["6 to 12 months' service", "2 days a month", 0.8, "#0ea5e9"], ["1 year or more", "30 days a year", 1]],
     chip1: "Leaving with 12 days?", chip2: "AED 2,400 cash",
   },
+  "overtime-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "Overtime", line2: "calculator, UAE",
+    sub1: "Normal, night and rest-day hours,", sub2: "worked out on basic salary",
+    cardLabel: "Basic AED 6,000, 20 + 6 + 8 hours", cardValue: "AED 1,150", badge: "34 hours",
+    rows: [["Hourly rate (basic ÷ 30 ÷ 8)", "AED 25", null], ["Overtime, 20 h at +25%", "AED 625", 0.54], ["Night, 6 h at +50%", "AED 225", 0.2, "#0ea5e9"], ["Rest day, 8 h at +50%", "AED 300", 0.26, "#f59e0b"], ["Daily overtime limit", "2 hours", null]],
+    chip1: "Overtime is based on", chip2: "Basic salary only",
+  },
 };
 
 const groups = [
