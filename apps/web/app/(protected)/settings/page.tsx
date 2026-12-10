@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_CURRENCY } from "@simple-expenses/types";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
@@ -76,7 +77,7 @@ export default function SettingsPage() {
   const [displayName, setDisplayName] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  const [preferredCurrency, setPreferredCurrency] = useState("AED");
+  const [preferredCurrency, setPreferredCurrency] = useState<string>(DEFAULT_CURRENCY);
   const [savingCurrency, setSavingCurrency] = useState(false);
 
   const [billReminderDays, setBillReminderDays] = useState<number>(1);
@@ -392,7 +393,7 @@ export default function SettingsPage() {
                 <div className="flex items-center gap-3">
                   <FormCombobox
                     value={preferredCurrency}
-                    onValueChange={(v) => setPreferredCurrency(v || "AED")}
+                    onValueChange={(v) => v && setPreferredCurrency(v)}
                     options={SUPPORTED_CURRENCIES.map((c) => ({
                       value: c.code,
                       label: `${c.code} — ${c.name}`,

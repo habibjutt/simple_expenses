@@ -1,3 +1,4 @@
+import { DEFAULT_CURRENCY } from "@simple-expenses/types";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { bearer } from "better-auth/plugins/bearer";
@@ -73,7 +74,11 @@ export const auth = betterAuth({
   // webhooks, PUT /api/v1/auth/currency).
   user: {
     additionalFields: {
-      preferredCurrency: { type: "string", defaultValue: "AED", input: false },
+      preferredCurrency: {
+        type: "string",
+        defaultValue: DEFAULT_CURRENCY,
+        input: false,
+      },
       onboardingCompleted: {
         type: "boolean",
         defaultValue: false,

@@ -49,7 +49,8 @@ export const CreditCardSchema = z.object({
       .positive("Card limit must be greater than 0")
       .max(MAX_AMOUNT, "Card limit is too large"),
   ),
-  currency: z.string().default("AED"),
+  // Create fills in the user's preferred currency when it is left out
+  currency: z.string(),
 });
 
 export type CreditCardInput = z.infer<typeof CreditCardSchema>;

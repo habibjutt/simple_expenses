@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { seedCookieUser } from "../fixtures/api";
 
+// Drives a page the dev server may still have to compile
+test.setTimeout(90_000);
+
 // Reset account (Settings > Danger Zone): asks for the password, then wipes the
 // user's data but keeps the account and restores the default categories.
 

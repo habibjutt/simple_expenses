@@ -14,7 +14,8 @@ export const BankAccountSchema = z.object({
       .min(0, "Initial balance cannot be negative")
       .max(MAX_AMOUNT, "Initial balance is too large"),
   ),
-  currency: z.string().default("AED"),
+  // Create fills in the user's preferred currency when it is left out
+  currency: z.string(),
 });
 
 export type BankAccountInput = z.infer<typeof BankAccountSchema>;

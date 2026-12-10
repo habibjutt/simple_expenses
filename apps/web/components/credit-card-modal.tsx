@@ -33,13 +33,13 @@ export default function CreditCardModal({
   setOpen,
   onSuccess,
   editCard,
-  preferredCurrency = "AED",
+  preferredCurrency,
 }: {
   open: boolean;
   setOpen: (v: boolean) => void;
   onSuccess?: () => void;
   editCard?: CreditCard | null;
-  preferredCurrency?: string;
+  preferredCurrency: string;
 }) {
   const [name, setName] = useState("");
   const [billGenerationDate, setBillGenerationDate] = useState("");

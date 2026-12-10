@@ -33,9 +33,10 @@ export const CURRENCY_LOCALE_MAP: Record<string, string> = {
 /**
  * Formats a number as currency using Intl.NumberFormat.
  * @param amount - The amount to format
- * @param currency - ISO 4217 currency code (default: "AED")
+ * @param currency - ISO 4217 currency code: the account's own, or the user's
+ *   preferred currency. Required, so nothing silently falls back to one currency.
  */
-export function formatCurrency(amount: number, currency: string = "AED"): string {
+export function formatCurrency(amount: number, currency: string): string {
   const locale = CURRENCY_LOCALE_MAP[currency] ?? "en-AE";
   return new Intl.NumberFormat(locale, {
     style: "currency",

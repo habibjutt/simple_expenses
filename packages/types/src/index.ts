@@ -4,6 +4,13 @@ import { z } from "zod";
 // Currency
 // ---------------------------------------------------------------------------
 
+/**
+ * The currency a new user starts with, until they pick their own. Everything
+ * else uses the user's preferred currency or the account's own currency: never
+ * write a currency code in app code, use this or the user's preference.
+ */
+export const DEFAULT_CURRENCY = "AED";
+
 export const SUPPORTED_CURRENCIES = [
   { code: "AED", name: "UAE Dirham" },
   { code: "USD", name: "US Dollar" },
@@ -68,7 +75,8 @@ export const createCreditCardSchema = z.object({
   billGenerationDate: z.number().int().min(1).max(31),
   paymentDate: z.number().int().min(1).max(31),
   cardLimit: z.number().positive("Card limit must be positive"),
-  currency: z.string().default("AED"),
+  // Left out: the server uses the user's preferred currency
+  currency: z.string().optional(),
 });
 
 export type CreateCreditCardInput = z.infer<typeof createCreditCardSchema>;
@@ -92,7 +100,8 @@ export interface BankAccount {
 export const createBankAccountSchema = z.object({
   name: z.string().min(1, "Name is required"),
   initialBalance: z.number().min(0, "Initial balance cannot be negative"),
-  currency: z.string().default("AED"),
+  // Left out: the server uses the user's preferred currency
+  currency: z.string().optional(),
 });
 
 export type CreateBankAccountInput = z.infer<typeof createBankAccountSchema>;

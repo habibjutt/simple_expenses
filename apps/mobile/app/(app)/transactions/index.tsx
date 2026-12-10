@@ -265,7 +265,7 @@ export default function TransactionsScreen() {
               </View>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={[s.amt, { color: kind === "income" ? colors.success : kind === "transfer" ? colors.textSub : colors.text }]}>
-                  {kind === "transfer" ? (tx.amount < 0 ? "+" : "−") : kind === "income" ? "+" : "−"}{formatCurrency(Math.abs(tx.amount), currencyOf(tx))}
+                  {kind === "transfer" ? (tx.amount < 0 ? "+" : "−") : kind === "income" ? "+" : "−"}{formatCurrency(Math.abs(tx.amount), currencyOf(tx) ?? preferredCurrency)}
                 </Text>
                 {tx.installments > 1 && (
                   <Text style={s.installment}>{tx.installmentNumber}/{tx.installments}</Text>

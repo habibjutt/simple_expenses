@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { auth } from "@simple-expenses/api";
+import { DEFAULT_CURRENCY } from "@simple-expenses/types";
 import { qk } from "../lib/query-keys";
 
-/** Shown until the profile loads; also formatCurrency's own default. */
-const FALLBACK_CURRENCY = "AED";
 
 /**
  * The signed-in user's preferred currency, for totals that aren't tied to one
@@ -18,5 +17,6 @@ export function useCurrency(): string {
     queryKey: qk.me,
     queryFn: () => auth.me(),
   });
-  return me?.preferredCurrency ?? FALLBACK_CURRENCY;
+  // Shown until the profile loads
+  return me?.preferredCurrency ?? DEFAULT_CURRENCY;
 }
