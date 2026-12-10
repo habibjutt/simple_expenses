@@ -3,15 +3,23 @@ import Link from "next/link";
 import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
+import CalculatorHeader from "@/components/calculators/CalculatorHeader";
 import LeaveSalaryCalculator from "@/components/calculators/LeaveSalaryCalculator";
 import { LEAVE_SALARY_CALCULATOR_PATH } from "@/lib/calculators/leave-salary";
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
-import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from "@/lib/seo";
+import { SITE_URL, SITE_NAME } from "@/lib/seo";
 import { breadcrumbSchema, ORGANIZATION_ID } from "@/lib/structured-data";
 
 /** Update whenever the rules on this page are re-checked against the law. */
 const RULES_CHECKED = "10 December 2026";
+
+const IMAGE = {
+  url: "/images/calculators/leave-salary-uae.jpg",
+  width: 1200,
+  height: 630,
+  alt: "UAE Leave Salary Calculator: free, with every step shown",
+};
 
 const PAGE_URL = `${SITE_URL}${LEAVE_SALARY_CALCULATOR_PATH}`;
 const TITLE = "Leave Salary Calculator UAE 2026";
@@ -30,7 +38,13 @@ export const metadata: Metadata = {
     title: `${TITLE} | ${SITE_NAME}`,
     description: DESCRIPTION,
     url: PAGE_URL,
-    images: [DEFAULT_OG_IMAGE],
+    images: [IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${TITLE} | ${SITE_NAME}`,
+    description: DESCRIPTION,
+    images: [IMAGE],
   },
 };
 
@@ -99,6 +113,7 @@ export default function LeaveSalaryCalculatorPage() {
     browserRequirements: "Requires JavaScript",
     isAccessibleForFree: true,
     inLanguage: "en-AE",
+    image: `${SITE_URL}${IMAGE.url}`,
     offers: { "@type": "Offer", price: "0", priceCurrency: "AED" },
     publisher: { "@id": ORGANIZATION_ID },
   };
@@ -107,25 +122,11 @@ export default function LeaveSalaryCalculatorPage() {
     <div className="min-h-screen bg-background flex flex-col">
       <LandingNav />
       <main id="main" className="flex-1">
-        <header className="relative overflow-hidden border-b border-[#1a9e5c]/15 bg-[#eaf7f0] dark:bg-[#0c2418]">
-          <div className="relative mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
-            <nav aria-label="Breadcrumb" className="mb-4 text-sm text-muted-foreground">
-              <Link href="/" className="hover:text-[#1a9e5c]">Home</Link>
-              <span aria-hidden> / </span>
-              <Link href={CALCULATORS_HUB_PATH} className="hover:text-[#1a9e5c]">Calculators</Link>
-              <span aria-hidden> / </span>
-              <span className="text-foreground">Leave salary</span>
-            </nav>
-            <h1 className="text-balance text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12]">
-              UAE Leave Salary Calculator
-            </h1>
-            <p className="mt-4 max-w-3xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+        <CalculatorHeader crumb="Leave salary" title="UAE Leave Salary Calculator" image={IMAGE.url} imageAlt={IMAGE.alt}>
               UAE private-sector employees get at least 30 days of fully paid annual leave a year after their first
               year, and 2 days a month between six months and one year. Leave you take is paid on your full salary;
               unused leave paid out when you leave is worked out on basic salary. Enter your salary and days below.
-            </p>
-          </div>
-        </header>
+        </CalculatorHeader>
 
         <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
           <LeaveSalaryCalculator variant="full" />

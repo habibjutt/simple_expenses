@@ -1,5 +1,6 @@
-// Generates 1200x630 featured images for blog posts (SVG source + JPEG).
+// Generates 1200x630 featured images for blog posts and calculator pages (SVG source + JPEG).
 // Usage: node scripts/content/make-blog-images.js [slug ...]  (no args = all)
+// Blog images go to public/images/blog, calculator images to public/images/calculators.
 const fs = require("fs");
 const path = require("path");
 const sharp = require("sharp");
@@ -120,18 +121,49 @@ const posts = {
   },
 };
 
-const outDir = path.join(__dirname, "../../public/images/blog");
+// Calculator pages. Example figures must match lib/calculators/* (see docs/seo/checks).
+const calculators = {
+  "gratuity-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "Gratuity", line2: "calculator, UAE",
+    sub1: "Enter your basic salary and dates,", sub2: "see every step of the sum",
+    cardLabel: "Basic AED 8,000, 6 years", cardValue: "AED 36,000", badge: "135 days",
+    rows: [["Daily wage (basic ÷ 30)", "AED 266.67", null], ["Years 1 to 5 (21 days each)", "105 days", 0.78], ["Year 6 (30 days)", "30 days", 0.22, "#0ea5e9"], ["Unpaid leave", "deducted", null], ["Cap", "2 years' basic", null]],
+    chip1: "Free to use", chip2: "No signup needed",
+  },
+  "dubai-rent-increase": {
+    eyebrow: "FREE CALCULATOR", line1: "Rent increase", line2: "calculator, Dubai",
+    sub1: "See the most your landlord", sub2: "can ask for at renewal",
+    cardLabel: "Rent AED 85,000, average AED 100,000", cardValue: "Max 5%", badge: "15% below",
+    rows: [["10% or less below average", "0%", 0.03, "#94a3b8"], ["Over 10% to 20% below", "5%", 0.25], ["Over 20% to 30% below", "10%", 0.5, "#0ea5e9"], ["Over 30% to 40% below", "15%", 0.75, "#f59e0b"], ["More than 40% below", "20%", 1, "#ef4444"]],
+    chip1: "Increase notice", chip2: "90 days before renewal",
+  },
+  "leave-salary-uae": {
+    eyebrow: "FREE CALCULATOR", line1: "Leave salary", line2: "calculator, UAE",
+    sub1: "Leave pay, unused-leave cash", sub2: "and your leave balance",
+    cardLabel: "Basic AED 6,000 + AED 3,000 allowances", cardValue: "AED 9,000", badge: "30 days",
+    rows: [["Leave pay (full wage ÷ 30)", "AED 300 a day", null], ["Unused leave (basic ÷ 30)", "AED 200 a day", null], ["6 to 12 months' service", "2 days a month", 0.8, "#0ea5e9"], ["1 year or more", "30 days a year", 1]],
+    chip1: "Leaving with 12 days?", chip2: "AED 2,400 cash",
+  },
+};
+
+const groups = [
+  [posts, path.join(__dirname, "../../public/images/blog")],
+  [calculators, path.join(__dirname, "../../public/images/calculators")],
+];
 (async () => {
   const only = process.argv.slice(2);
-  for (const [slug, cfg] of Object.entries(posts)) {
-    if (only.length && !only.includes(slug)) continue;
-    const s = svg(cfg);
-    fs.writeFileSync(path.join(__dirname, `${slug}.svg`), s);
-    const info = await sharp(Buffer.from(s), { density: 144 })
-      .resize(1200, 630)
-      .flatten({ background: "#0f5c37" })
-      .jpeg({ quality: 86, mozjpeg: true })
-      .toFile(path.join(outDir, `${slug}.jpg`));
-    console.log(slug, Math.round(info.size / 1024) + " KB");
+  for (const [items, outDir] of groups) {
+    fs.mkdirSync(outDir, { recursive: true });
+    for (const [slug, cfg] of Object.entries(items)) {
+      if (only.length && !only.includes(slug)) continue;
+      const s = svg(cfg);
+      fs.writeFileSync(path.join(__dirname, `${slug}.svg`), s);
+      const info = await sharp(Buffer.from(s), { density: 144 })
+        .resize(1200, 630)
+        .flatten({ background: "#0f5c37" })
+        .jpeg({ quality: 86, mozjpeg: true })
+        .toFile(path.join(outDir, `${slug}.jpg`));
+      console.log(slug, Math.round(info.size / 1024) + " KB");
+    }
   }
 })();
