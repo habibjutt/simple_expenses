@@ -4,6 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import Icon from "./Icon";
 import { cn } from "@/lib/utils";
+import { launch, type LaunchState } from "@/lib/launch";
+
+const APP_PLAN_NOTE: Record<LaunchState, string> = {
+  "coming-soon": "iPhone and Android apps are coming soon. When they launch, sign in with the same account.",
+  "ios-only": "Pro and Premium also work in the iPhone app. Android is coming soon.",
+  "android-only": "Pro and Premium also work in the Android app. iPhone is coming soon.",
+  live: "Pro and Premium are also available in the iPhone and Android apps.",
+};
 
 export type PlanCard = {
   id: string;
@@ -111,7 +119,7 @@ export default function PricingBoard({ plans, trial }: { plans: PlanCard[]; tria
           </p>
         </div>
         <p className="mt-2.5 text-[13px] text-hp-night-text">
-          Pro and Premium are also available in the iPhone and Android apps.
+          {APP_PLAN_NOTE[launch.state]}
         </p>
       </div>
     </section>

@@ -37,7 +37,7 @@ export const metadata: Metadata = {
 const ALL_FEATURES = [
   ...FEATURE_LINKS,
   {
-    href: "/categories",
+    href: "/features/expense-tracking",
     icon: Tags,
     label: "Custom Categories",
     description:
@@ -94,7 +94,7 @@ export default function FeaturesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {ALL_FEATURES.map(({ href, icon: Icon, label, description }) => (
               <Link
-                key={href}
+                key={label}
                 href={href}
                 className="group flex flex-col gap-4 bg-background border border-border rounded-2xl p-6 hover:border-[#1a9e5c]/40 hover:shadow-md transition-all"
               >

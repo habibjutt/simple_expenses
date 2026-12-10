@@ -1,0 +1,75 @@
+# SEO work log: fixpenses.com
+
+Running record of SEO work, so any session (human or Claude) can pick up where the last one stopped.
+**Update this file whenever SEO work is done, decided or deferred.** Newest entries first in the log.
+
+- Full audit (2026-12-10): [`fixpenses.com-audit/FULL-AUDIT-REPORT.md`](../../fixpenses.com-audit/FULL-AUDIT-REPORT.md). Score **74/100** (previous 59).
+- Prioritised plan: [`fixpenses.com-audit/ACTION-PLAN.md`](../../fixpenses.com-audit/ACTION-PLAN.md)
+- Per-area findings: `fixpenses.com-audit/findings/*.md`. The calculator research is in `findings/calculators.md`.
+
+## Things to know before changing anything
+
+- **Blog posts and categories live in the production database** (Neon Postgres, tables `blog_post`, `blog_category`), not in the repo. The local `apps/web/.env` points at that same production database. Writing to it changes live data, so get the owner's OK first. Use one transaction with exact-match `replace()` and a guard that aborts if the expected text is missing. `blog_post.metaTitle` / `metaDescription` override the title and excerpt; the layout appends ` | Fixpenses`, so keep `metaTitle` ≤ 48 characters.
+- **Live blog pages are statically cached on Vercel.** Direct DB edits appear only after a redeploy, or after the post is saved in the admin blog editor (which calls `revalidatePath`).
+- **Public marketing nav and footer:** `apps/web/components/LandingNav.tsx`, `LandingFooter.tsx`. `components/Header.tsx` is the logged-in app header, not the marketing one.
+- **Mobile-app wording** is driven by `apps/web/lib/launch.ts` (`LAUNCH_STATE`). Don't hardcode app availability anywhere else.
+- **Sitemap:** `apps/web/app/sitemap.ts`. Static routes are listed by hand, so add new public pages there.
+- **Next.js 16:** read `node_modules/next/dist/docs/` before using unfamiliar APIs (see `apps/web/AGENTS.md`).
+- **Tooling:** the claude-seo plugin, with Google APIs (GSC, PSI, CrUX) working. **GA4 is misconfigured:** property 527750473 belongs to another site. **DataForSEO** is paused (HTTP 402). **Ahrefs** (Lite plan) works via MCP; watch the unit budget.
+
+## Calculator conventions
+
+| Piece | Location |
+|---|---|
+| Pure calculation logic (no imports, unit-checkable) | `apps/web/lib/calculators/<name>.ts` |
+| Interactive client component (`variant="full" \| "compact"`) | `apps/web/components/calculators/<Name>Calculator.tsx` |
+| Page (server-rendered explanation, formula, examples, FAQ, sources, "rules last checked" date) | `apps/web/app/calculators/<slug>/page.tsx` |
+| Embed in a blog post | Add the slug to `POST_WIDGETS` in `apps/web/app/blog/[slug]/post-widgets.tsx` |
+| Check script | `docs/seo/checks/<name>.check.mts` (run with `node`) |
+
+Also, for each calculator:
+- Add it to `sitemap.ts` and the footer "Product" column.
+- Use `WebApplication` + `BreadcrumbList` JSON-LD. Don't add FAQPage (Google retired FAQ rich results in May 2026).
+- Shareable inputs go in the URL query; the canonical stays the clean URL.
+- Never export plain values from a `"use client"` file for use in server components. Put shared constants in `lib/calculators/*`.
+- Create a `/calculators` hub page once there are 2 or more calculators, then add "Calculators" to the header nav.
+
+## Status
+
+### Phase 1 quick wins (branch `seo/phase-1-quick-wins`, pushed 2026-12-10, not merged or deployed to production)
+| Item | Status |
+|---|---|
+| Header nav: Features/Pricing pointed to `/#features`, `/#pricing` anchors; now `/features`, `/pricing` | Done (code) |
+| Footer: Pricing → `/pricing`; new "Features" column (all 6 feature pages) | Done (code) |
+| `/features` "Custom Categories" card linked to robots-blocked `/categories`; now `/features/expense-tracking` | Done (code) |
+| Pricing-board app sentence hardcoded "available"; now follows `LAUNCH_STATE` | Done (code) |
+| Credit-card feature page "pulls every card" → no-bank-login wording | Done (code) |
+| 404: conflicting robots metas + bare title → `noindex` + "Page not found" | Done (code) |
+| `/pricing` meta description 181 → 148 chars | Done (code) |
+| Category page title grammar ("Credit Cards: Guides for UAE Residents") + fallback description | Done (code) |
+| Blog `metaTitle`/`metaDescription` (Tabby, gratuity, rent cheques, monthly budget) + content fixes (Tabby AED 1,250; gratuity Ex. 4 rounding; budget "over a third"; credit-card FAQ on AECB) + both category descriptions | **Done in production DB 2026-12-10** (live after next deploy) |
+| Request indexing for `https://fixpenses.com/blog` in GSC | **Owner to do** (GSC UI) |
+
+### Calculators (see `fixpenses.com-audit/findings/calculators.md`)
+| # | Calculator | Status |
+|---|---|---|
+| 1 | UAE gratuity: `/calculators/gratuity-uae` + compact embed in `/blog/gratuity-calculation-uae` | **Built 2026-12-10** (same branch, pushed). Check script passes. Needs a lawyer review of the rules before or soon after launch |
+| 2 | Dubai RERA rent increase | Next. Verify Decree 43/2013 bands and the current Smart Rental Index first |
+| 3 | Leave salary / overtime / final settlement (siblings of #1) | Planned |
+| 4 | Tabby/BNPL true-cost widget in the Tabby post | Planned |
+| 5 | Zakat (live by mid-January for Ramadan) | Planned |
+| 6 | DBR → EMI; VAT; ILOE | Planned |
+| 7 | Other post widgets (rent cheques, credit card cycle, 0% plans, emergency fund, sinking funds, budget builder) | Planned |
+
+### Open questions / pending approvals
+- Correct GA4 property ID for fixpenses.com (needed to measure calculator use and signups).
+- Mobile apps: still `coming-soon` in `launch.ts`.
+
+## Log
+- **2026-12-10.** Committed (audit docs + code) and pushed branch `seo/phase-1-quick-wins` to GitHub. The repo is **public**, so raw data dumps (`findings/google-data.json`, `crawl-data.json`, `homepage-render.json`) were deliberately left uncommitted. Next: open a PR and merge to deploy; the production DB edits go live with that deploy.
+- **2026-12-10.** With owner approval, updated the gratuity post FAQ "Is there an official calculator…" in the production DB to link to `/calculators/gratuity-uae` (guarded transaction, `updatedAt` bumped). Live after the next deploy. Original text: "…There are also many news and HR sites. Most use the divide by 30 method. Using the 4 steps above will give the same answer. All the numbers can be checked."
+- **2026-12-10.** Recommended to the owner (not yet decided): launch with the disclaimer, then add a "Reviewed by" line and `reviewedBy` schema once a UAE employment lawyer has checked the rules (pre-2022 unlimited-contract split, ADGM, counting part years by day, part-time, probation).
+- **2026-12-10.** Built the UAE gratuity calculator (logic, component, page, blog embed via `POST_WIDGETS`, sitemap, footer link). Verified in the browser: shared URL loads, live recalculation, ÷365 method, DIFC notice, no console errors.
+- **2026-12-10.** Ahrefs calculator research → `findings/calculators.md` (about 7.6k units). Top picks: gratuity (~85k/mo, KD ~10) and RERA rent increase (~9.5k/mo, KD 0–2). fixpenses.com has DR 0.
+- **2026-12-10.** Phase 1 code fixes on branch `seo/phase-1-quick-wins`. Applied the blog SQL (`UPDATE` × 7) to production after owner approval.
+- **2026-12-10.** Full SEO audit (12 specialist reviews) → score 74/100. Files in `fixpenses.com-audit/`.

@@ -8,6 +8,7 @@ import {
 } from "@/app/api/blog-action";
 import { readingMinutes, withHeadingAnchors } from "@/lib/blog";
 import { TocInline, TocSidebar } from "./TableOfContents";
+import { POST_WIDGETS } from "./post-widgets";
 import BlogCard from "../BlogCard";
 import { BlogCtaBanner } from "../BlogSections";
 import LandingNav from "@/components/LandingNav";
@@ -188,6 +189,7 @@ export default async function BlogPostPage({
                   <TocInline items={toc} />
                 </div>
               )}
+              {POST_WIDGETS[post.slug]?.()}
               {/* content is sanitized server-side in blog-action.ts before storage */}
               <div
                 className="blog-content text-foreground"
