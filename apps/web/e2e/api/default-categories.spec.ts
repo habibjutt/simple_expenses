@@ -10,7 +10,7 @@ import { DEFAULT_CATEGORIES } from "../../lib/category-data";
 //
 // None of these tests signs a user up through /api/v1/auth/signup: a real
 // sign-up sends a verification email (see auth-rate-limit.spec.ts), and a test
-// can't stub lib/email in the server it calls. Email and GitHub/Google sign-up
+// can't stub lib/email in the server it calls. Email and Google/Apple sign-up
 // create the user through the same Better Auth call as createUser, so they run
 // the same hook.
 

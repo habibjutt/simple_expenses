@@ -132,7 +132,7 @@ export function AppShowcase() {
 
 export function Steps() {
   const steps = [
-    ["01", "Create your account", "Sign up on the web with email, Google or GitHub."],
+    ["01", "Create your account", "Sign up on the web with email or Google."],
     ["02", "Add your cards and accounts", "Enter your starting balances and card billing dates."],
     ["03", "Start tracking", "Record purchases, bills and instalments as they happen."],
   ];

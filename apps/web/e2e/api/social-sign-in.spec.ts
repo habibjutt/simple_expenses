@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-// Mobile social sign-in: Apple (native identity token) and Google/GitHub
+// Mobile social sign-in: Apple (native identity token) and Google
 // (browser OAuth through Better Auth's expo plugin). The providers themselves
 // can't be reached from a test, so these cover what the server decides alone.
 

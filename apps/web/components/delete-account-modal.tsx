@@ -45,7 +45,7 @@ export default function DeleteAccountModal({
   // and the server answered with a redirect to the login page)
   const [loadFailed, setLoadFailed] = useState(false);
   // undefined until loaded, null if there is no session (it expired). An
-  // account with a password confirms with it, one that signed in with GitHub or
+  // account with a password confirms with it, one that signed in with Apple or
   // Google only by typing its email.
   const [info, setInfo] = useState<
     Awaited<ReturnType<typeof getDeleteAccountInfo>> | undefined
