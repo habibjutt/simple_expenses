@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import DbrCalculator from "@/components/calculators/DbrCalculator";
 import { DBR_CALCULATOR_PATH } from "@/lib/calculators/dbr";
 import { LOAN_EMI_CALCULATOR_PATH } from "@/lib/calculators/loan-emi";
@@ -204,6 +205,7 @@ export default function DbrCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={DBR_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd

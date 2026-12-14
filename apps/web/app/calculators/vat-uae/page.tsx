@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import VatCalculator from "@/components/calculators/VatCalculator";
 import { VAT_CALCULATOR_PATH } from "@/lib/calculators/vat";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
@@ -185,6 +186,7 @@ export default function VatCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={VAT_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd

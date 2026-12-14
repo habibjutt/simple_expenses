@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import IloeCalculator from "@/components/calculators/IloeCalculator";
 import { ILOE_CALCULATOR_PATH } from "@/lib/calculators/iloe";
 import { FINAL_SETTLEMENT_CALCULATOR_PATH } from "@/lib/calculators/final-settlement";
@@ -201,6 +202,7 @@ export default function IloeCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={ILOE_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd

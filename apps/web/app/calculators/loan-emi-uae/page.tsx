@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import LoanEmiCalculator from "@/components/calculators/LoanEmiCalculator";
 import { LOAN_EMI_CALCULATOR_PATH } from "@/lib/calculators/loan-emi";
 import { DBR_CALCULATOR_PATH } from "@/lib/calculators/dbr";
@@ -210,6 +211,7 @@ export default function LoanEmiCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={LOAN_EMI_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd

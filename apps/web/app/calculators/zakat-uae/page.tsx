@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import ZakatCalculator from "@/components/calculators/ZakatCalculator";
 import { GOLD_NISAB_GRAMS, SILVER_NISAB_GRAMS, ZAKAT_CALCULATOR_PATH } from "@/lib/calculators/zakat";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
@@ -250,6 +251,7 @@ export default function ZakatCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={ZAKAT_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd

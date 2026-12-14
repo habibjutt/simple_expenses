@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import FinalSettlementCalculator from "@/components/calculators/FinalSettlementCalculator";
 import { FINAL_SETTLEMENT_CALCULATOR_PATH } from "@/lib/calculators/final-settlement";
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
@@ -280,6 +281,7 @@ export default function FinalSettlementCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={FINAL_SETTLEMENT_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd

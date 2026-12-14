@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import InstallmentCostCalculator from "@/components/calculators/InstallmentCostCalculator";
 import { INSTALLMENT_COST_CALCULATOR_PATH, INSTALLMENT_POST_PATH } from "@/lib/calculators/installment-cost";
 import { CALCULATORS_HUB_PATH } from "@/lib/calculators/registry";
@@ -247,6 +248,7 @@ export default function InstallmentCostCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={INSTALLMENT_COST_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd

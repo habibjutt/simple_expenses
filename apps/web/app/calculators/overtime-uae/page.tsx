@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import OvertimeCalculator from "@/components/calculators/OvertimeCalculator";
 import { OVERTIME_CALCULATOR_PATH } from "@/lib/calculators/overtime";
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
@@ -241,6 +242,7 @@ export default function OvertimeCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={OVERTIME_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd

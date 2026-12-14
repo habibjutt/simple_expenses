@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import GratuityCalculator from "@/components/calculators/GratuityCalculator";
 import { GRATUITY_CALCULATOR_PATH } from "@/lib/calculators/gratuity";
 import { RENT_INCREASE_CALCULATOR_PATH } from "@/lib/calculators/rent-increase";
@@ -238,6 +239,7 @@ export default function GratuityCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={GRATUITY_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd data={[webApp, breadcrumbSchema([["Calculators", CALCULATORS_HUB_PATH], ["Gratuity calculator", GRATUITY_CALCULATOR_PATH]])]} />

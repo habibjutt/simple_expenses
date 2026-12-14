@@ -4,6 +4,7 @@ import LandingNav from "@/components/LandingNav";
 import LandingFooter from "@/components/LandingFooter";
 import JsonLd from "@/components/JsonLd";
 import CalculatorHeader from "@/components/calculators/CalculatorHeader";
+import RelatedCalculators from "@/components/calculators/RelatedCalculators";
 import RentIncreaseCalculator from "@/components/calculators/RentIncreaseCalculator";
 import {
   DLD_RENTAL_INDEX_URL,
@@ -237,6 +238,7 @@ export default function RentIncreaseCalculatorPage() {
             </p>
           </div>
         </div>
+        <RelatedCalculators current={RENT_INCREASE_CALCULATOR_PATH} />
       </main>
       <LandingFooter />
       <JsonLd
