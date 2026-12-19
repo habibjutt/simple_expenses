@@ -15,7 +15,7 @@ Running record of SEO work, so any session (human or Claude) can pick up where t
 - **Mobile-app wording** is driven by `apps/web/lib/launch.ts` (`LAUNCH_STATE`). Don't hardcode app availability anywhere else.
 - **Sitemap:** `apps/web/app/sitemap.ts`. Static routes are listed by hand, so add new public pages there.
 - **Next.js 16:** read `node_modules/next/dist/docs/` before using unfamiliar APIs (see `apps/web/AGENTS.md`).
-- **Tooling:** the claude-seo plugin, with Google APIs (GSC, PSI, CrUX) working. **GA4 is misconfigured:** property 527750473 belongs to another site. **DataForSEO** is paused (HTTP 402). **Ahrefs** (Lite plan) works via MCP; watch the unit budget.
+- **Tooling:** the claude-seo plugin, with Google APIs (GSC, PSI, CrUX) working. **GA4:** the site's tracking is fine (`G-4GM75YQBWJ` in `app/layout.tsx`, live on every page). The plugin's config `~/.config/claude-seo/google-api.json` defaults to property 527750473, which is trackagent.ai's, and its service account `trackagent@trackagent-510411.iam.gserviceaccount.com` can't see the Fixpenses property (checked 2026-12-20: it sees only Trackagent.ai, RecordSplit, Jobeelink). Fix: owner adds that service account as Viewer on the Fixpenses GA4 property, then pass `-p <numeric id>` to `ga4_report.py`. Don't change the config default; other projects use it. **DataForSEO** is paused (HTTP 402). **Ahrefs** (Lite plan) works via MCP; watch the unit budget.
 
 ## Calculator conventions
 
