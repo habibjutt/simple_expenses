@@ -78,6 +78,7 @@ type Transaction = {
   isRecurring: boolean;
   isRecurringActive: boolean;
   recurringFrequency: string | null;
+  recurringEndDate: Date | null;
   parentRecurringId: string | null;
   paidInvoiceId: string | null;
   isBillPayment: boolean;

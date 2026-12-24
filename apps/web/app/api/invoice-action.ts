@@ -15,7 +15,7 @@ async function sessionUserId() {
 }
 
 export async function deleteInvoice(invoiceId: string): Promise<ActionResult> {
-  const idParse = IdSchema.safeParse({ id: invoiceId });
+  const idParse = IdSchema.safeParse(invoiceId);
   if (!idParse.success) {
     return { error: idParse.error.issues[0].message };
   }
@@ -52,7 +52,7 @@ export async function editInvoice(
 }
 
 export async function unpayInvoice(invoiceId: string): Promise<ActionResult> {
-  const idParse = IdSchema.safeParse({ id: invoiceId });
+  const idParse = IdSchema.safeParse(invoiceId);
   if (!idParse.success) {
     return { error: idParse.error.issues[0].message };
   }

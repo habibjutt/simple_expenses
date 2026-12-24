@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import type { ActionResult } from "@/lib/validations";
+import { IdSchema } from "@/lib/validations/invoice";
 import * as bankAccountService from "@/lib/services/bank-accounts";
 import { toActionError } from "@/lib/services/errors";
 
@@ -105,9 +106,15 @@ export async function getBankAccountTransactions(
     throw new Error("Unauthorized");
   }
 
+  // Arguments of a server action are untrusted: only a plain string is an id
+  const id = IdSchema.safeParse(accountId);
+  if (!id.success) {
+    throw new Error("Bank account not found or unauthorized");
+  }
+
   // Get the bank account and verify ownership
   const account = await db.bank_account.findFirst({
-    where: { id: accountId, userId: session.user.id },
+    where: { id: id.data, userId: session.user.id },
   });
 
   if (!account) {
@@ -125,7 +132,7 @@ export async function getBankAccountTransactions(
   // Get transactions for the month
   const transactions = await db.transaction.findMany({
     where: {
-      bankAccountId: accountId,
+      bankAccountId: account.id,
       date: {
         gte: startDate,
         lte: endDate,
