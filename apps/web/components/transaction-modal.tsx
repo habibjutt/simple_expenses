@@ -37,7 +37,7 @@ import type { GuardResult } from "@/lib/plan-guards";
 type TransactionType = "expense" | "income" | "transfer";
 type RecurringFrequency = "daily" | "weekly" | "monthly" | "yearly";
 
-type EditTransaction = {
+export type EditTransaction = {
   id: string;
   name: string;
   amount: number;
@@ -47,11 +47,13 @@ type EditTransaction = {
   installments: number;
   creditCardId: string | null;
   bankAccountId: string | null;
-  isRecurring?: boolean;
-  recurringFrequency?: string | null;
-  recurringEndDate?: Date | null;
+  // Required: the form always saves these, so a page that leaves them out
+  // would switch the repeat off
+  isRecurring: boolean;
+  recurringFrequency: string | null;
+  recurringEndDate: Date | null;
   /** Set on a repeat made by a recurring transaction */
-  parentRecurringId?: string | null;
+  parentRecurringId: string | null;
 };
 
 export default function TransactionModal({
@@ -147,11 +149,6 @@ export default function TransactionModal({
       cancelled = true;
     };
   }, [open, transactionType]);
-
-  // Reset selected category when transaction type changes
-  useEffect(() => {
-    setCategory("");
-  }, [transactionType]);
 
   // Debounced suggestion fetch — runs when the name field changes
   const fetchSuggestions = useCallback(
@@ -458,7 +455,10 @@ export default function TransactionModal({
                     key={type}
                     type="button"
                     onClick={() => {
+                      if (type === transactionType) return;
                       setTransactionType(type);
+                      // Categories belong to a type
+                      setCategory("");
                       if (type === "transfer") {
                         setIsInstallments(false);
                         setIsRecurring(false);

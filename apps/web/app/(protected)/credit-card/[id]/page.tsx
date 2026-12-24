@@ -33,7 +33,9 @@ import {
   Plus,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import TransactionModal from "@/components/transaction-modal";
+import TransactionModal, {
+  type EditTransaction,
+} from "@/components/transaction-modal";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import {
@@ -47,16 +49,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { FormCombobox } from "@/components/ui/form-combobox";
 
-type Transaction = {
-  id: string;
-  name: string;
-  amount: number;
-  date: Date;
-  category: string;
-  installments: number;
-  notes: string | null;
-  createdAt: Date;
-};
+type Transaction = EditTransaction & { createdAt: Date };
 
 type BankAccount = {
   id: string;
@@ -138,17 +131,7 @@ export default function CreditCardDetailsPage() {
 
   // Transaction edit/delete state
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
-  const [editingTransaction, setEditingTransaction] = useState<{
-    id: string;
-    name: string;
-    amount: number;
-    date: Date;
-    category: string;
-    installments: number;
-    notes: string | null;
-    creditCardId: string | null;
-    bankAccountId: string | null;
-  } | null>(null);
+  const [editingTransaction, setEditingTransaction] = useState<EditTransaction | null>(null);
   const [isDeleteTransactionConfirmOpen, setIsDeleteTransactionConfirmOpen] =
     useState(false);
   const [deletingTransactionId, setDeletingTransactionId] = useState<
@@ -423,17 +406,7 @@ export default function CreditCardDetailsPage() {
   };
 
   const handleEditTransaction = (transaction: Transaction) => {
-    setEditingTransaction({
-      id: transaction.id,
-      name: transaction.name,
-      amount: transaction.amount,
-      date: transaction.date,
-      category: transaction.category,
-      installments: transaction.installments,
-      notes: transaction.notes ?? null,
-      creditCardId: cardId,
-      bankAccountId: null,
-    });
+    setEditingTransaction(transaction);
     setIsTransactionModalOpen(true);
   };
 

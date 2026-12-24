@@ -24,7 +24,9 @@ import {
   X,
   Plus,
 } from "lucide-react";
-import TransactionModal from "@/components/transaction-modal";
+import TransactionModal, {
+  type EditTransaction,
+} from "@/components/transaction-modal";
 import {
   Dialog,
   DialogContent,
@@ -39,16 +41,7 @@ import { FormCombobox } from "@/components/ui/form-combobox";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 
-type Transaction = {
-  id: string;
-  name: string;
-  amount: number;
-  date: Date;
-  category: string;
-  installments: number;
-  notes: string | null;
-  createdAt: Date;
-};
+type Transaction = EditTransaction & { createdAt: Date };
 
 type BankAccountData = {
   monthStartDate: Date;
@@ -79,17 +72,7 @@ export default function BankAccountDetailsPage() {
 
   // Transaction edit/delete state
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
-  const [editingTransaction, setEditingTransaction] = useState<{
-    id: string;
-    name: string;
-    amount: number;
-    date: Date;
-    category: string;
-    installments: number;
-    notes: string | null;
-    creditCardId: string | null;
-    bankAccountId: string | null;
-  } | null>(null);
+  const [editingTransaction, setEditingTransaction] = useState<EditTransaction | null>(null);
   const [isDeleteTransactionConfirmOpen, setIsDeleteTransactionConfirmOpen] =
     useState(false);
   const [deletingTransactionId, setDeletingTransactionId] = useState<
@@ -189,17 +172,7 @@ export default function BankAccountDetailsPage() {
   };
 
   const handleEditTransaction = (transaction: Transaction) => {
-    setEditingTransaction({
-      id: transaction.id,
-      name: transaction.name,
-      amount: transaction.amount,
-      date: transaction.date,
-      category: transaction.category,
-      installments: transaction.installments,
-      notes: transaction.notes ?? null,
-      creditCardId: null,
-      bankAccountId: accountId,
-    });
+    setEditingTransaction(transaction);
     setIsTransactionModalOpen(true);
   };
 

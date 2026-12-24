@@ -41,6 +41,16 @@ async function getUserById(userId: string) {
 }
 
 export async function POST(req: NextRequest) {
+  // Without a secret the signature proves nothing, so accept no events
+  const webhookSecret = env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) {
+    console.error("Stripe webhook: STRIPE_WEBHOOK_SECRET not configured");
+    return NextResponse.json(
+      { error: "Webhook not configured" },
+      { status: 503 },
+    );
+  }
+
   const body = await req.text();
   const sig = req.headers.get("stripe-signature");
 
@@ -53,11 +63,7 @@ export async function POST(req: NextRequest) {
 
   let event: Stripe.Event;
   try {
-    event = getStripe().webhooks.constructEvent(
-      body,
-      sig,
-      env.STRIPE_WEBHOOK_SECRET ?? "",
-    );
+    event = getStripe().webhooks.constructEvent(body, sig, webhookSecret);
   } catch {
     return NextResponse.json(
       { error: "Webhook signature verification failed" },
