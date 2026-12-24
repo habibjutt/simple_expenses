@@ -96,18 +96,26 @@ function StatusBadge({ user }: { user: User }) {
   );
 }
 
-export function UsersTable({ users }: { users: User[] }) {
+export function UsersTable({
+  users,
+  currentUserId,
+}: {
+  users: User[];
+  currentUserId: string;
+}) {
   const [, startTransition] = useTransition();
   const [banTarget, setBanTarget] = useState<string | null>(null);
   const [banReason, setBanReason] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const router = useRouter();
 
-  const allSelected = users.length > 0 && selected.size === users.length;
+  // The admin can't delete, ban or demote themselves
+  const others = users.filter((u) => u.id !== currentUserId);
+  const allSelected = others.length > 0 && selected.size === others.length;
   const someSelected = selected.size > 0 && !allSelected;
 
   const toggleAll = () => {
-    setSelected(allSelected ? new Set() : new Set(users.map((u) => u.id)));
+    setSelected(allSelected ? new Set() : new Set(others.map((u) => u.id)));
   };
 
   const toggleOne = (id: string) => {
@@ -120,7 +128,11 @@ export function UsersTable({ users }: { users: User[] }) {
 
   const handleSetRole = (userId: string, role: "user" | "admin") => {
     startTransition(async () => {
-      await setUserRole(userId, role);
+      const result = await setUserRole(userId, role);
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
       toast.success(`Role updated to ${role}`);
       router.refresh();
     });
@@ -129,7 +141,11 @@ export function UsersTable({ users }: { users: User[] }) {
   const handleBan = (userId: string) => {
     if (!banReason.trim()) return;
     startTransition(async () => {
-      await banUser(userId, banReason);
+      const result = await banUser(userId, banReason);
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
       setBanTarget(null);
       setBanReason("");
       toast.success("User banned");
@@ -153,7 +169,11 @@ export function UsersTable({ users }: { users: User[] }) {
     )
       return;
     startTransition(async () => {
-      await adminDeleteUser(userId);
+      const result = await adminDeleteUser(userId);
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
       toast.success("User deleted");
       router.refresh();
     });
@@ -168,9 +188,22 @@ export function UsersTable({ users }: { users: User[] }) {
     )
       return;
     startTransition(async () => {
-      await adminBulkDeleteUsers(ids);
-      setSelected(new Set());
-      toast.success(`${ids.length} user${ids.length !== 1 ? "s" : ""} deleted`);
+      const result = await adminBulkDeleteUsers(ids);
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
+      const { deleted, failedIds, reason } = result;
+      // The ones that are still there stay selected
+      setSelected(new Set(failedIds));
+      if (deleted > 0) {
+        toast.success(`${deleted} user${deleted !== 1 ? "s" : ""} deleted`);
+      }
+      if (failedIds.length > 0) {
+        toast.error(
+          `${failedIds.length} user${failedIds.length !== 1 ? "s" : ""} not deleted. ${reason}`,
+        );
+      }
       router.refresh();
     });
   };
@@ -255,6 +288,8 @@ export function UsersTable({ users }: { users: User[] }) {
                 <Checkbox
                   checked={selected.has(u.id)}
                   onCheckedChange={() => toggleOne(u.id)}
+                  disabled={u.id === currentUserId}
+                  aria-label={`Select ${u.name ?? u.email}`}
                   className="mt-0.5 shrink-0"
                 />
                 <div className="flex-1 min-w-0">
@@ -295,13 +330,17 @@ export function UsersTable({ users }: { users: User[] }) {
                     })()}
                   </div>
                 </div>
-                <ActionMenu
-                  u={u}
-                  onSetRole={handleSetRole}
-                  onBan={setBanTarget}
-                  onUnban={handleUnban}
-                  onDelete={handleDelete}
-                />
+                {u.id === currentUserId ? (
+                  <span className="text-xs text-muted-foreground">You</span>
+                ) : (
+                  <ActionMenu
+                    u={u}
+                    onSetRole={handleSetRole}
+                    onBan={setBanTarget}
+                    onUnban={handleUnban}
+                    onDelete={handleDelete}
+                  />
+                )}
               </div>
             ))
           )}
@@ -355,6 +394,7 @@ export function UsersTable({ users }: { users: User[] }) {
                       <Checkbox
                         checked={selected.has(u.id)}
                         onCheckedChange={() => toggleOne(u.id)}
+                        disabled={u.id === currentUserId}
                         aria-label={`Select ${u.name ?? u.email}`}
                       />
                     </TableCell>
@@ -398,13 +438,19 @@ export function UsersTable({ users }: { users: User[] }) {
                       {new Date(u.createdAt).toLocaleDateString("en-US")}
                     </TableCell>
                     <TableCell>
-                      <ActionMenu
-                        u={u}
-                        onSetRole={handleSetRole}
-                        onBan={setBanTarget}
-                        onUnban={handleUnban}
-                        onDelete={handleDelete}
-                      />
+                      {u.id === currentUserId ? (
+                        <span className="text-xs text-muted-foreground">
+                          You
+                        </span>
+                      ) : (
+                        <ActionMenu
+                          u={u}
+                          onSetRole={handleSetRole}
+                          onBan={setBanTarget}
+                          onUnban={handleUnban}
+                          onDelete={handleDelete}
+                        />
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

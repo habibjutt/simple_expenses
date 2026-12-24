@@ -171,12 +171,33 @@ export async function getDeleteAccountInfo(
 }
 
 /**
+ * Cancels a Stripe subscription at once. Call it before deleting a user: the
+ * subscription id goes with the row, so afterwards nobody can stop the charges
+ * from here. If Stripe can't cancel it this throws, and the user must stay.
+ */
+export async function cancelStripeSubscription(
+  subscriptionId: string | null,
+): Promise<void> {
+  if (!subscriptionId) return;
+  try {
+    await getStripe().subscriptions.cancel(subscriptionId);
+  } catch (err) {
+    // Already cancelled, or gone at Stripe: nothing left to charge for
+    if ((err as { code?: string }).code === "resource_missing") return;
+    console.error("Failed to cancel Stripe subscription:", err);
+    throw new ServiceError(
+      "We couldn't cancel the subscription, so the account was not deleted. Please try again in a few minutes.",
+    );
+  }
+}
+
+/**
  * Deletes the user's account and everything in it. Whoever holds the session
  * must also give the account's password, or its email if it has no password
  * (Google or Apple sign-in only), so a session left open on a lost device
  * can't wipe the data.
  *
- * Cancels a Stripe subscription. An App Store or Google Play one can't be
+ * Cancels a Stripe subscription first, and deletes nothing if that fails. An App Store or Google Play one can't be
  * cancelled from here; getDeleteAccountInfo tells the caller to warn the user.
  */
 export async function deleteAccount(
@@ -187,19 +208,9 @@ export async function deleteAccount(
   // confirmIdentity has already checked the body parses
   const { appleAuthorizationCode } = DeleteAccountSchema.parse(input);
 
-  // A failed cancellation must not stop the user deleting their account
-  if (user.stripeSubscriptionId) {
-    try {
-      await getStripe().subscriptions.cancel(user.stripeSubscriptionId);
-    } catch (err) {
-      console.error(
-        "Failed to cancel Stripe subscription during account deletion:",
-        err,
-      );
-    }
-  }
+  await cancelStripeSubscription(user.stripeSubscriptionId);
 
-  // Sign in with Apple: revoke the user's Apple tokens. Like the Stripe
+  // Sign in with Apple: revoke the user's Apple tokens. Unlike the Stripe
   // cancellation, a failure is logged and doesn't stop the deletion. Without a
   // code (deleted on the website or Android) there is nothing to revoke with.
   if (await hasAppleSignIn(userId)) {
