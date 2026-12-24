@@ -211,6 +211,9 @@ export const auth = betterAuth({
   // where they get their categories. A failure is logged and swallowed, not
   // thrown, so it can't fail the sign-up; the dashboard and categories pages
   // seed again when they load.
+  // Deletes the user without cancelling their Stripe subscription. The admin
+  // panel uses adminDeleteUser (app/api/admin-action.ts) instead.
+  disabledPaths: ["/admin/remove-user"],
   databaseHooks: {
     user: {
       create: {

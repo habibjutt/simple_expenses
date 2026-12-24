@@ -1,4 +1,5 @@
 import { listAdminUsers } from "@/app/api/admin-action";
+import { requireAdmin } from "@/lib/permissions";
 import { Users } from "lucide-react";
 import { UsersTable } from "./UsersTable";
 import UserSearch from "./UserSearch";
@@ -15,6 +16,7 @@ export default async function AdminUsersPage({
     banned?: string;
   }>;
 }) {
+  const session = await requireAdmin();
   const params = await searchParams;
   const page = Number(params.page ?? 1);
   const search = params.search ?? "";
@@ -51,7 +53,7 @@ export default async function AdminUsersPage({
         defaultBanned={banned}
       />
 
-      <UsersTable users={users} />
+      <UsersTable users={users} currentUserId={session.user.id} />
 
       {pages > 1 && (
         <div className="flex items-center justify-between">

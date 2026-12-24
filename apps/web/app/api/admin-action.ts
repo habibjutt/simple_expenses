@@ -4,6 +4,13 @@ import { db } from "@/lib/db";
 import { sanitizeString } from "@/lib/sanitize";
 import { requireAdmin } from "@/lib/permissions";
 import { logAuditEvent } from "@/lib/audit";
+import { IdSchema } from "@/lib/validations/invoice";
+import { cancelStripeSubscription } from "@/lib/services/account";
+import {
+  NotFoundError,
+  ServiceError,
+  toActionError,
+} from "@/lib/services/errors";
 import { revalidatePath } from "next/cache";
 
 // ─── Stats ───────────────────────────────────────────────────────────────────
@@ -81,8 +88,20 @@ export async function listAdminUsers({
   return { users, total, pages: Math.ceil(total / limit) };
 }
 
+/** Null if the admin may change this user, else why not: nobody locks out or deletes themselves. */
+function refuseTarget(adminId: string, userId: string) {
+  // Actions get any value, and an object here would work as a Prisma filter
+  if (!IdSchema.safeParse(userId).success) return { error: "Invalid user" };
+  if (userId === adminId) {
+    return { error: "You can't do this to your own account." };
+  }
+  return null;
+}
+
 export async function setUserRole(userId: string, role: "user" | "admin") {
   const session = await requireAdmin();
+  const refused = refuseTarget(session.user.id, userId);
+  if (refused) return refused;
   await db.user.update({ where: { id: userId }, data: { role } });
   await logAuditEvent({
     userId: session.user.id,
@@ -92,10 +111,13 @@ export async function setUserRole(userId: string, role: "user" | "admin") {
     metadata: { newRole: role },
   });
   revalidatePath("/admin/users");
+  return { success: true };
 }
 
 export async function banUser(userId: string, reason: string) {
   const session = await requireAdmin();
+  const refused = refuseTarget(session.user.id, userId);
+  if (refused) return refused;
   await db.user.update({
     where: { id: userId },
     data: { banned: true, banReason: sanitizeString(reason) },
@@ -111,6 +133,7 @@ export async function banUser(userId: string, reason: string) {
     metadata: { reason },
   });
   revalidatePath("/admin/users");
+  return { success: true };
 }
 
 export async function unbanUser(userId: string) {
@@ -128,32 +151,61 @@ export async function unbanUser(userId: string) {
   revalidatePath("/admin/users");
 }
 
-export async function adminDeleteUser(userId: string) {
-  const session = await requireAdmin();
-  await db.user.delete({ where: { id: userId } });
+/** Cancels the user's Stripe subscription, then deletes the user. Throws if either fails. */
+async function deleteUserAs(adminId: string, userId: string) {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { stripeSubscriptionId: true },
+  });
+  if (!user) throw new NotFoundError("User not found");
+
+  await cancelStripeSubscription(user.stripeSubscriptionId);
+  await db.user.deleteMany({ where: { id: userId } });
   await logAuditEvent({
-    userId: session.user.id,
+    userId: adminId,
     action: "user.deleted",
     entityType: "user",
     entityId: userId,
   });
-  revalidatePath("/admin/users");
 }
 
+export async function adminDeleteUser(userId: string) {
+  const session = await requireAdmin();
+  const refused = refuseTarget(session.user.id, userId);
+  if (refused) return refused;
+
+  try {
+    await deleteUserAs(session.user.id, userId);
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidatePath("/admin/users");
+  return { success: true };
+}
+
+/** Deletes the users it can. `failedIds` are the ones that are still there. */
 export async function adminBulkDeleteUsers(userIds: string[]) {
   const session = await requireAdmin();
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-  await Promise.all(
-    userIds.map((id) =>
-      logAuditEvent({
-        userId: session.user.id,
-        action: "user.deleted",
-        entityType: "user",
-        entityId: id,
-      }),
-    ),
+  if (!Array.isArray(userIds)) return { error: "Invalid user" };
+  const ids = [...new Set(userIds)];
+  for (const id of ids) {
+    const refused = refuseTarget(session.user.id, id);
+    if (refused) return refused;
+  }
+
+  const results = await Promise.allSettled(
+    ids.map((id) => deleteUserAs(session.user.id, id)),
   );
+  const failedIds: string[] = [];
+  let reason = "Please try again.";
+  results.forEach((result, i) => {
+    if (result.status === "fulfilled") return;
+    failedIds.push(ids[i]);
+    if (result.reason instanceof ServiceError) reason = result.reason.message;
+    else console.error("Failed to delete user:", result.reason);
+  });
   revalidatePath("/admin/users");
+  return { deleted: ids.length - failedIds.length, failedIds, reason };
 }
 
 // ─── Feature Flags ────────────────────────────────────────────────────────────
