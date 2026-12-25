@@ -74,7 +74,7 @@ const posts = {
     eyebrow: "BUY NOW, PAY LATER", line1: "Tabby vs Tamara", line2: "vs bank installments",
     sub1: "Fees, late payments and credit", sub2: "limits compared in AED",
     cardLabel: "Same AED 2,400 phone", cardValue: "Paid on time", badge: "Compared",
-    rows: [["Tabby Pay in 4", "4 x 600", 1], ["Tamara split in 4", "4 x 600", 1, "#0ea5e9"], ["Bank 0% plan", "12 x 200", 1, "#8b5cf6"], ["Fees (Tabby / Tamara)", "AED 0", null], ["Fees (bank plan)", "about AED 75", null]],
+    rows: [["Tabby Pay in 4", "4 x 600", 1], ["Tamara split in 4", "4 x 600", 1, "#0ea5e9"], ["Bank 0% plan", "12 x 200", 1, "#8b5cf6"], ["Tabby / Tamara fees", "AED 0 / up to 25", null], ["Bank plan cost", "about AED 75", null]],
     chip1: "Late on your card?", chip2: "AED 241.50 fee",
   },
   "credit-card-statement-cycle-uae": {

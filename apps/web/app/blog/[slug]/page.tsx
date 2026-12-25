@@ -8,7 +8,7 @@ import {
 } from "@/app/api/blog-action";
 import { readingMinutes, withHeadingAnchors } from "@/lib/blog";
 import { TocInline, TocSidebar } from "./TableOfContents";
-import { POST_WIDGETS } from "./post-widgets";
+import { POST_WIDGETS, WIDGET_AFTER_INTRO } from "./post-widgets";
 import BlogCard from "../BlogCard";
 import { BlogCtaBanner } from "../BlogSections";
 import LandingNav from "@/components/LandingNav";
@@ -67,6 +67,12 @@ export default async function BlogPostPage({
   const image = post.ogImage || post.featuredImage;
   const { html, toc } = withHeadingAnchors(post.content);
   const showToc = toc.length >= 3;
+  const widget = POST_WIDGETS[post.slug]?.();
+  const firstHeading = html.indexOf("<h2");
+  const introEnd =
+    widget && WIDGET_AFTER_INTRO.has(post.slug) && firstHeading > 0
+      ? firstHeading
+      : 0;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -189,11 +195,17 @@ export default async function BlogPostPage({
                   <TocInline items={toc} />
                 </div>
               )}
-              {POST_WIDGETS[post.slug]?.()}
               {/* content is sanitized server-side in blog-action.ts before storage */}
+              {introEnd > 0 && (
+                <div
+                  className="blog-content text-foreground"
+                  dangerouslySetInnerHTML={{ __html: html.slice(0, introEnd) }}
+                />
+              )}
+              {widget}
               <div
                 className="blog-content text-foreground"
-                dangerouslySetInnerHTML={{ __html: html }}
+                dangerouslySetInnerHTML={{ __html: html.slice(introEnd) }}
               />
             </article>
           </div>

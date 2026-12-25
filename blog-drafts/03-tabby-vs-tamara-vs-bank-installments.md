@@ -3,6 +3,7 @@ title: "Tabby vs Tamara vs Bank Installments: Which Is Cheapest in the UAE?"
 meta_title: "Tabby vs Tamara vs Bank Installments (UAE Costs)"
 meta_description: "Tabby, Tamara or a 0% credit card plan? Compare fees, late payment rules, credit limits and rewards in AED, and see which option suits each purchase."
 slug: tabby-vs-tamara-vs-bank-installments
+superseded: "2026-12-25. DO NOT republish this draft. Its Tamara fee and plan-length claims are wrong; the live post in the database was corrected. See docs/seo/PROGRESS.md."
 primary_keyword: Tabby vs Tamara
 secondary_keywords: [buy now pay later UAE, BNPL UAE, Tabby or Tamara which is better, credit card installment UAE]
 category: Credit Cards

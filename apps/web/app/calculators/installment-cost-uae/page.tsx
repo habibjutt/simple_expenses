@@ -13,7 +13,8 @@ import { SITE_URL, SITE_NAME } from "@/lib/seo";
 import { breadcrumbSchema, ORGANIZATION_ID } from "@/lib/structured-data";
 
 /** Update whenever the fees quoted on this page are re-checked. Matches the comparison post. */
-const FIGURES_CHECKED = "September 2026";
+const APP_FEES_CHECKED = "December 2026";
+const BANK_FEES_CHECKED = "September 2026";
 
 const IMAGE = {
   url: "/images/calculators/installment-cost-uae.jpg",
@@ -56,6 +57,15 @@ const EXAMPLES = [
       "No fee, and each payment by a 1% cashback card still earns AED 24",
     ],
     total: "AED 0 extra",
+  },
+  {
+    title: "Same phone, split in 4 with Tamara's 1% processing fee",
+    steps: [
+      "4 payments of AED 600, plus the fee with the first payment",
+      "1% of AED 2,400 is AED 24, or AED 25.20 with VAT",
+      "Works out like borrowing at about 8.5% a year",
+    ],
+    total: "AED 25.20 extra",
   },
   {
     title: "Same phone on a 12-month bank 0% plan",
@@ -101,7 +111,7 @@ const FAQ = [
   },
   {
     q: "Which option is cheapest?",
-    a: "If you pay on time and can clear the purchase in four months, split-in-4 plans from Tabby or Tamara usually cost nothing. If you need longer, compare the app's service fee with the bank's processing fee and lost cashback. Paying in full from money you already have is always the cheapest.",
+    a: "If you pay on time and can clear the purchase in four months, Tabby Pay in 4 has no fees. Tamara lists no fee for 2 or 3 payments, but can add a 1% processing fee on 4 or more. If you need longer, compare the app's fees with the bank's processing fee and lost cashback. Paying in full from money you already have is always the cheapest.",
   },
   {
     q: "What happens if I pay late?",
@@ -208,8 +218,11 @@ export default function InstallmentCostCalculatorPage() {
                 </tr>
                 <tr>
                   <td>Tamara</td>
-                  <td>None</td>
-                  <td>Up to 4 payments over 4 months</td>
+                  <td>
+                    None on 2 or 3 payments. A 1% processing fee can apply on 4 or more, and longer plans can add a
+                    service fee (<a href="https://tamara.co/en-ae/key-fact-statement">Tamara&apos;s key facts</a>)
+                  </td>
+                  <td>2 to 12 payments, depending on the store and your eligibility</td>
                 </tr>
                 <tr>
                   <td>Bank 0% plan</td>
@@ -242,7 +255,8 @@ export default function InstallmentCostCalculatorPage() {
             </p>
 
             <p className="text-sm text-muted-foreground">
-              Fees quoted on this page were checked in {FIGURES_CHECKED} and change often, so confirm them with the
+              Tabby and Tamara fees on this page were checked in {APP_FEES_CHECKED} and bank fees in{" "}
+              {BANK_FEES_CHECKED}. They change often, so confirm them with the
               provider or your bank. This calculator gives an estimate for general information and is not financial
               advice.
             </p>

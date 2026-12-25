@@ -30,6 +30,8 @@ check(
   run({ payments: 12, fee: 51.45, firstPaymentAtCheckout: false }),
   { each: 200, lost: 0, extra: 51.45, pct: 2.1, apr: 4 },
 );
+// Tamara split in 4 with 1% fee + 5% VAT (key facts statement, April 2026): Newton gives 8.5%.
+check("split in 4 with 1% fee plus VAT", run({ fee: 25.2 }), { each: 600, lost: 0, extra: 25.2, pct: 1, apr: 8.5 });
 // BNPL 12 payments, first at checkout, AED 120 service fee: Newton gives 11.4%.
 check("BNPL 12 months with AED 120 fee", run({ payments: 12, fee: 120 }), { each: 200, lost: 0, extra: 120, pct: 5, apr: 11.4 });
 // Same fee hurts more on a shorter, smaller plan: 6 × 200 on 1,200, Newton gives 15.2%.

@@ -124,7 +124,7 @@ export default function InstallmentCostCalculator({ variant = "full", className 
     {
       key: "app",
       title: "Longer app plan",
-      subtitle: "e.g. Tabby, up to 12 payments",
+      subtitle: "Tabby or Tamara, up to 12 payments",
       calc: plan(Math.round(num(form.appPayments)), form.appFee, true, false),
     },
     {
@@ -228,6 +228,11 @@ export default function InstallmentCostCalculator({ variant = "full", className 
                       className={inputCls}
                     />
                   </PlanField>
+                )}
+                {p.key === "split" && (
+                  <p className="col-span-2 text-xs text-muted-foreground">
+                    Tabby Pay in 4 has no fee. Tamara can add 1% plus VAT: enter the fee shown at checkout.
+                  </p>
                 )}
                 {p.key === "app" && (
                   <>
