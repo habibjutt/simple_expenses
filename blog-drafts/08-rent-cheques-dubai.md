@@ -3,6 +3,7 @@ title: "Rent Cheques in Dubai: 1, 2, 4 or 12, Which Saves You More?"
 meta_title: "Rent Cheques in Dubai: 1, 2, 4 or 12, Which Saves You More?"
 meta_description: "Paying rent in 1, 2, 4 or 12 cheques in Dubai? See the real yearly cost of each in AED, what monthly rent platforms charge, and how to save up for one cheque."
 slug: rent-cheques-dubai
+superseded: "2026-12-25. DO NOT republish this draft. The live post in the database has fact corrections this file lacks. See docs/seo/PROGRESS.md."
 primary_keyword: rent cheques Dubai
 secondary_keywords: [how many cheques for rent in Dubai, single cheque rent Dubai, 12 cheques rent Dubai, monthly rent payment Dubai, 1 cheque vs 4 cheques]
 category: Budgeting

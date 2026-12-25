@@ -3,6 +3,7 @@ title: "How to Budget on a AED 10,000 Salary in Dubai"
 meta_title: "How to Budget on a AED 10,000 Salary in Dubai"
 meta_description: "Three full AED 10,000 budgets for Dubai that add up to the dirham: flat-share, studio and car, with rent cheques, money sent home and yearly costs included."
 slug: budget-aed-10000-salary-dubai
+superseded: "2026-12-25. DO NOT republish this draft. The live post in the database has fact corrections this file lacks. See docs/seo/PROGRESS.md."
 primary_keyword: AED 10,000 salary Dubai
 secondary_keywords: [10000 AED salary in Dubai, is 10000 AED a good salary in Dubai, budget on 10000 AED Dubai, living in Dubai on 10000 AED, Dh10,000 salary budget]
 category: Budgeting

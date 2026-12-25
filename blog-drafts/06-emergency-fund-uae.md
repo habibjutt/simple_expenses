@@ -3,6 +3,7 @@ title: "How to Build an Emergency Fund in the UAE"
 meta_title: "Emergency Fund UAE: How Much to Save and Where"
 meta_description: "Losing a job in the UAE can start your visa clock too. Work out how big your emergency fund should be, where to keep it, and how ILOE and gratuity fit in."
 slug: emergency-fund-uae
+superseded: "2026-12-25. DO NOT republish this draft. The live post in the database has fact corrections this file lacks. See docs/seo/PROGRESS.md."
 primary_keyword: emergency fund UAE
 secondary_keywords: [how much emergency fund UAE, emergency savings Dubai, ILOE unemployment insurance, job loss UAE savings]
 category: Budgeting

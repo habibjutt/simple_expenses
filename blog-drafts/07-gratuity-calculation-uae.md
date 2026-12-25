@@ -3,6 +3,7 @@ title: "Gratuity Calculation UAE: How to Calculate Your End-of-Service Pay"
 meta_title: "Gratuity Calculation UAE: How to Calculate Your End-of-Service Pay"
 meta_description: "Work out your UAE end-of-service gratuity in four steps, with worked AED examples for resignation, part years, unpaid leave and the two-year cap."
 slug: gratuity-calculation-uae
+superseded: "2026-12-25. DO NOT republish this draft. The live post in the database has fact corrections this file lacks. See docs/seo/PROGRESS.md."
 primary_keyword: gratuity calculation UAE
 secondary_keywords: [how to calculate gratuity in UAE, end of service gratuity UAE, gratuity calculator UAE, UAE labour law gratuity, gratuity on resignation UAE]
 category: Budgeting

@@ -3,6 +3,7 @@ title: "0% Installment Plans in the UAE: Are They Really Free?"
 meta_title: "0% Installment Plans in the UAE: The Real Cost"
 meta_description: "0% credit card installment plans in the UAE come with processing fees, lost rewards and blocked limits. See the real cost in AED and when taksit makes sense."
 slug: 0-installment-plans-uae
+superseded: "2026-12-25. DO NOT republish this draft. The live post in the database has fact corrections this file lacks. See docs/seo/PROGRESS.md."
 primary_keyword: credit card installment plan UAE
 secondary_keywords: [0% installment plan UAE, taksit UAE, easy payment plan credit card, EPP UAE]
 category: Credit Cards
