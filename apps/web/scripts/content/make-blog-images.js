@@ -119,6 +119,13 @@ const posts = {
     rows: [["Rent and bills", "2,800", 0.28], ["Food and transport", "1,500", 0.15, "#0ea5e9"], ["Money sent home", "1,500", 0.15, "#f59e0b"], ["Yearly costs fund", "600", 0.06, "#8b5cf6"], ["Savings", "2,000", 0.2, "#10b981"]],
     chip1: "Saved in a year", chip2: "AED 24,000",
   },
+  "ramadan-budget-uae": {
+    eyebrow: "BUDGETING GUIDE", line1: "Ramadan budget", line2: "in the UAE",
+    sub1: "What Ramadan and Eid cost, and", sub2: "which payday pays for what",
+    cardLabel: "Family of four, extra cost", cardValue: "AED 3,800", badge: "Example",
+    rows: [["Ramadan costs", "2,400", 0.53], ["Eid costs", "2,100", 0.47, "#0ea5e9"], ["Saved on lunches, takeaways", "-700", 0.16, "#f59e0b"], ["From January salary", "1,700", null], ["From February salary", "2,100", null]],
+    chip1: "Expected start", chip2: "8 February 2027",
+  },
 };
 
 // Calculator pages. Example figures must match lib/calculators/* (see docs/seo/checks).
