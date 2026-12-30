@@ -69,6 +69,18 @@ RUN cd apps/web && npx prisma generate
 RUN cd apps/web && npx next build --webpack
 
 
+# ── Migrations (docker build --target migrate) ───────────────────────────────
+# The runtime image has no Prisma CLI, and the production database is not public.
+# Keep the versions equal to package-lock.json.
+FROM base AS migrate
+WORKDIR /app
+RUN npm init -y >/dev/null && npm install --no-audit --no-fund prisma@7.10.0 dotenv@17.4.2
+COPY apps/web/prisma.config.ts ./
+COPY apps/web/prisma ./prisma
+USER node
+CMD ["npx", "prisma", "migrate", "deploy"]
+
+
 # ── Stage 3: Runtime ─────────────────────────────────────────────────────────
 FROM node:22-alpine AS runner
 WORKDIR /app

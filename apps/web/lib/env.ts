@@ -3,6 +3,8 @@ import { z } from "zod";
 
 export const env = createEnv({
   skipValidation: !!process.env.SKIP_ENV_VALIDATION,
+  // Docker Compose passes an unset variable as "", which must count as missing.
+  emptyStringAsUndefined: true,
   server: {
     // Database
     DATABASE_URL: z.string().url(),
